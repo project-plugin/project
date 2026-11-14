@@ -12,6 +12,63 @@
 
 에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 마일스톤(안건 검토부터 merge·회고까지)은 [milestone/README.md](milestone/README.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다.
 
+## council과 milestone
+
+한 줄로: **council은 정하고, milestone은 만든다.** milestone이 진행 중에 council을 불러 쓴다.
+
+| | council (회의체) | milestone (마일스톤) |
+| --- | --- | --- |
+| 목적 | 안건 하나를 **결정·검토**한다 | 기능·모델 하나를 **merge까지 완성**한다 |
+| 결과물 | 지적 표(L2) 또는 회의록·리포트(L3): 결론, 기각한 반론과 이유, 사람이 정할 질문 | 설계(AC 표·QA 시나리오), 기능 원장·저장소 issue, 코드, MR, QA 판정, 마일스톤 기록, 회고 |
+| 코드 변경 | 없음 | 있음 |
+| 에이전트 | `council-member`(역할별, 읽기 전용) | `council-member` + `implementer`(구현) + `runner`(실행·측정) |
+| 사람 | 결론 중 최종 결정 | 착수안 컨펌, 원장 컨펌, merge, 회고 승격 |
+| 원본 문서 | [council/README.md](council/README.md), [회의 절차](council/meeting.md) | [milestone/README.md](milestone/README.md) |
+
+### council 흐름
+
+```text
+안건 → 단계 고르기 ─┬─ 답변 / L0 / L1 ──→ 회의 없이 진행 (L1은 역할 1~2명 검토)
+                    ├─ 확인 먼저 ───────→ 물어볼 목록만 넘김 → 답이 오면 다시 단계 고르기
+                    ├─ L2 검증 ─────────→ 반론자 + 관련 역할 1명이 가져온 안의 결함만 찾음 → 지적 표
+                    └─ L3 회의 ─────────→ 필요한 역할 소집(반론자 포함) → 독립 의견 → 쟁점 추출 → 반박(최대 2라운드) → 회의록·리포트
+                                           → 사람이 결정
+```
+
+역할은 기획·테크 리드·AI 모델러·BE·FE·인프라·QA·도메인 전문가·반론자 중 안건에 필요한 만큼만 부른다. 반론자는 근거와 심각도(blocker/major/minor)로만 반론하고, 기각된 반론도 이유와 함께 남는다.
+
+### milestone 흐름
+
+```text
+0 안건 검토 (council 단계 판단) → 착수안 ─────── ★ 컨펌
+1 설계: 기능 명세, AC 표, QA 시나리오 (반론자·QA 리뷰)
+2 원장 작성: GitLab 마일스톤·원장 issue·저장소 작업 지시서 ── ★ 컨펌
+3 구현 (implementer, 로컬 커밋까지)
+4 검수 (runner가 verify 재실행 + 다른 컨텍스트의 리뷰어)
+5 Draft MR (push·MR은 마스터만)
+6 구동·검증 (runner가 AC 측정)
+7 merge 전 QA (runner 실행, QA 판정 → Draft 게이트)
+8 merge ──────────────────────────────────── ★ 사람이
+9 회고: 측정값으로 하네스·스킬·과제 문서 승격 ─ ★ 승인
+```
+
+### 언제 무엇을 쓰나
+
+| 상황 | 쓰는 것 | 예 (일반) |
+| --- | --- | --- |
+| 바꾸는 것 없이 묻거나 설명을 원한다 | 둘 다 아님 (답변) | 사용법·차이 질문 |
+| 판단이 필요 없는 수정 | 둘 다 아님 (L0, [Git 절차](rules/git-workflow.md)만) | 오타, 링크, 설정 한 줄, 기본 branch 변경 반영 |
+| 판단의 핵심 사실이 아직 확인되지 않았다 | council → **확인 먼저** (회의 안 함) | 데이터를 받아 봐야 아는 것, 현장·외부 답변이 필요한 것 |
+| "어떻게 할까"처럼 열려 있고 대안이 둘 이상 | **council L3 회의** | 기능을 어느 저장소에 둘지, 기술 스택, 저장소 경계 변경 |
+| 새로 정할 것이 있는데 사람이 안을 만들어 왔다 | **council L2 검증** | 직접 쓴 설계·화면 정의·API 초안, 다른 곳에서 한 분석 |
+| 계약 신설·의미 변경, 제약 문서·판정 기준 변경 | council L2 또는 L3 | 저장소 사이 입출력 형식 신설 |
+| 결과가 merge돼야 한다 (기능·모델 구현) | **milestone** (0단계에서 council 자동 호출) | 서버 뼈대, 모델 구현, 화면 기능 |
+| 승인된 설계·계약 **안에서** 구현만 한다 | milestone (0단계가 L1로 가볍게 지남) | council 결론을 그대로 구현 |
+
+되돌리기 어렵거나 비용이 큰 일(데이터·파일 삭제, 인프라 변경, 고객에게 나가는 산출물)은 어느 단계든 **⚠ 사람 승인**을 한 번 받는다. 단계 기준의 원본은 [단계 고르기](council/README.md#단계-고르기)다.
+
+**흔한 순서:** 방향이 열려 있으면 council(L3)로 먼저 정하고, 그 결론을 안건으로 milestone을 시작한다. 승인된 안이므로 0단계는 L1이다. 애매하면 `council`에 안건을 그냥 넘긴다. 스킬이 먼저 단계를 판단하고, L0이나 확인 먼저면 회의를 열지 않는다.
+
 ## 새 과제에 붙이기
 
 1. `project/`를 workspace에 clone한다.
