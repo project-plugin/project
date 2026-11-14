@@ -35,6 +35,6 @@ allow_globs = []
 max_file_mb = 5
 
 [verify]
-# 저장소마다 테스트·lint를 한 번에 돌리는 명령. 마일스톤 4단계에서 실행자가 돌리고 exit code로 판정한다.
+# 저장소마다 테스트·lint를 한 번에 돌리는 명령. 마일스톤 4단계에서 실행자가 돌리고 마스터가 exit code를 본다.
 # 저장소 폴더 이름 = "명령". 아직 없으면 비워 두고, 첫 저장소 issue에서 만든다.
 # ax-model = "python -m pytest -q"
