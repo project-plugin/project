@@ -10,7 +10,7 @@
 └── <구현 저장소들>/
 ```
 
-에이전트 규칙은 [AGENTS.md](AGENTS.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다.
+에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다.
 
 ## 새 과제에 붙이기
 
