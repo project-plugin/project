@@ -1,6 +1,6 @@
 ---
 name: council-member
-description: 회의체 멤버 한 명. 마스터가 프롬프트에 역할 이름(planner, tech-lead, ai-modeler, backend, frontend, infra, qa, domain-expert, challenger), 회의 단계, 안건서와 넘길 자료 경로를 넣어 부른다. 모델은 마스터가 등급에 맞게 지정한다.
+description: 회의체 멤버 또는 사이클 리뷰어 한 명. 마스터가 프롬프트에 역할 이름(planner, tech-lead, ai-modeler, backend, frontend, infra, qa, domain-expert, challenger, reviewer), 단계, 안건서·넘길 자료 경로를 넣어 부른다. 모델은 마스터가 등급에 맞게 지정한다.
 tools: Read, Grep, Glob
 ---
 
