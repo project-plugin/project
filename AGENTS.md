@@ -31,11 +31,12 @@
 | --- | --- |
 | [rules/](rules/) | 과제 무관 작업 규칙 (Git 절차·신원) |
 | [council/](council/) | 회의체: 역할, 회의 절차, 모델 등급, 템플릿 (툴 중립) |
-| [cycle/](cycle/) | 사이클 절차와 로그 템플릿 |
+| [cycle/](cycle/) | 사이클 절차, 로그·설계 템플릿 |
 | [skills/](skills/) | 재사용 스킬 (`SKILL.md` 표준). 증류 결과가 쌓이는 곳 |
+| [tools/](tools/) | 스킬이 쓰는 도구 (화면 시안 PNG·PPT 생성) |
 | [agents/](agents/) | Claude Code용 얇은 에이전트 파일(`council-member`). 내용은 `council/roles/`를 가리킨다 |
 | [harness/](harness/) | git hook과 검사 스크립트. 툴과 무관하게 강제된다 |
-| [templates/](templates/) | 새 과제용 `project.toml` 견본 |
+| [templates/](templates/) | 새 과제용 견본: `project.toml`, 톤앤매너, 화면 시안 틀 |
 
 ## 이 폴더를 고칠 때
 

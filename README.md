@@ -10,7 +10,7 @@
 └── <구현 저장소들>/
 ```
 
-에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다.
+에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 사이클(안건 검토·설계)은 [cycle/README.md](cycle/README.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다.
 
 ## 새 과제에 붙이기
 
@@ -29,6 +29,14 @@
 | Claude Code | 저장소 `CLAUDE.md`에 `@../project/AGENTS.md` | plugin 설치: `/plugin marketplace add <workspace>/project` → `/plugin install project@project` |
 | Codex | 저장소 `AGENTS.md` 첫머리에 `../project/AGENTS.md`를 먼저 읽으라고 적음 | plugin 설치 (`.codex-plugin/plugin.json`) |
 | Antigravity | 저장소 `AGENTS.md`(위와 같음) | 저장소 `.agents/skills`를 `../project/skills`로 연결(junction) |
+
+5. 화면 시안 도구를 쓰려면 한 번 준비한다: `pip install playwright`, `cd project/tools/mockup && npm install` ([도구 설명](tools/mockup/README.md)).
+
+| 스킬 | 언제 |
+| --- | --- |
+| `cycle` | 안건을 사이클로 진행 (0단계 안건 검토, 1단계 설계) |
+| `council` | 0단계 회의체(L2) 회의 |
+| `ui-mockup` | 화면 시안 HTML → PNG → 검토용 PPT |
 
 툴별 plugin 형식은 자주 바뀐다. 설치할 때 각 툴 문서로 매니페스트 형식을 다시 확인한다(마지막 확인 2026-11-14, Codex 매니페스트는 미검증).
 
