@@ -5,12 +5,19 @@
 [user]
 tools = ["claude-code"]          # 쓰는 툴: claude-code, codex, antigravity, ...
 
+# 메인 대화(마스터) 모델. 툴에서 사용자가 직접 고른다.
+[master]
+model = "<최상위 모델>"
+alias = "<툴에서 쓰는 이름>"
+effort = "high"
+
+# alias: 툴에서 하위 에이전트를 부를 때 넘기는 모델 이름
 [tiers]
 high = [
-  { model = "<최상위 모델>",     effort = "high" },
-  { model = "<그 아래 모델>",    effort = "high" },
+  { model = "<최상위 모델>",     alias = "<이름>", effort = "high" },
+  { model = "<그 아래 모델>",    alias = "<이름>", effort = "high" },
 ]
 mid = [
-  { model = "<일반 코딩 모델>",  effort = "medium" },
-  { model = "<경량 모델>" },
+  { model = "<일반 코딩 모델>",  alias = "<이름>", effort = "medium" },  # 구현 에이전트
+  { model = "<경량 모델>",       alias = "<이름>" },                      # 조회·사실 확인
 ]

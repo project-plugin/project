@@ -160,7 +160,7 @@ QA는 **merge 전에** 한다. merge 후에 결함이 나오면 bugfix issue가 
 1. GitLab 그룹 마일스톤 `<slug>`를 만든다(없으면).
 2. 이번 마일스톤의 기능 ID마다 문서 저장소에 **기능 원장 issue**를 만든다. 라벨 `ledger`, 마일스톤 `<slug>`. 본문은 [템플릿](templates/feature-ledger.md)을 따른다.
 3. 기능이 건드리는 **구현 저장소마다 issue**를 만든다. 목적, 범위, 완료 조건, 설계·계약 링크, 원장 링크를 적고 같은 마일스톤을 건다. 원장 본문의 표에 행으로 넣는다.
-4. 저장소 issue마다 **구현 에이전트를 배정**한다. 역할(예: [AI 모델러](../council/roles/ai-modeler.md), [BE](../council/roles/backend.md), [FE](../council/roles/frontend.md))과 모델 등급([models.md](../council/models.md))을 원장에 적는다. 툴은 무엇이든 된다. issue 본문만 읽고 작업할 수 있게 쓴다.
+4. 저장소 issue마다 **구현 에이전트를 배정**한다. 역할(예: [AI 모델러](../council/roles/ai-modeler.md), [BE](../council/roles/backend.md), [FE](../council/roles/frontend.md))과 모델 등급(기본 mid 상단, [models.md](../council/models.md))을 원장에 적는다. 툴은 무엇이든 된다. issue 본문만 읽고 작업할 수 있게 쓴다. Claude Code에서는 [implementer](../agents/implementer.md) 에이전트를 쓰고, 모델을 반드시 지정한다.
 5. **계약을 확인한다.** 기능이 저장소 2개 이상에 걸치면 저장소 사이 입출력이 `[docs] contracts`에 확정돼 있어야 한다. 확정돼 있지 않으면 병렬로 시작하지 않고 0단계로 돌아간다(계약 변경은 L2).
 6. merge 순서를 적는다. 계약을 만드는 쪽이 먼저다(예: 모델 → 서버 → 화면).
 7. 마일스톤 기록의 "기능 원장" 표를 채우고 **사용자 컨펌**을 받는다.
@@ -173,6 +173,7 @@ QA는 **merge 전에** 한다. merge 후에 결함이 나오면 bugfix issue가 
 
 - 저장소 issue 하나에 branch 하나: `feature/<issue 번호>-<계정>` ([Git 절차](../rules/git-workflow.md)). 같은 저장소에서 동시에 작업하면 worktree를 나눈다.
 - 입력: 저장소 issue, 설계 문서(기능 명세), 계약, 완료 조건. 다른 에이전트의 진행 상황에 기대지 않고 계약대로 만든다.
+- 구현 에이전트의 할 일·멈출 때·하지 않는 것·최종 보고 형식은 [implementer](../agents/implementer.md)에 있다. 다른 툴에서도 같은 내용을 넘긴다.
 - 깊이 "깊음"인 기능은 설계의 사례를 테스트로 쓴다. 테스트 이름에 기능 ID를 넣는다.
 - 설계 빈칸은 [빈칸 규칙](#빈칸-규칙)을 따른다. 결과에 영향을 주는 빈칸이면 멈추고 원장에 댓글로 올린다.
 - 계약·설계의 의미를 바꿔야 하면 멈추고 0단계로 돌아간다. 다른 저장소 에이전트도 원장에서 멈춤을 확인한다.
