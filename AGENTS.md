@@ -34,7 +34,7 @@
 | [milestone/](milestone/) | 마일스톤 절차(안건 검토 → 설계 → 원장 → 구현 → QA → merge → 회고), 기록·기능 원장·설계 템플릿 |
 | [skills/](skills/) | 재사용 스킬 (`SKILL.md` 표준). 증류 결과가 쌓이는 곳 |
 | [tools/](tools/) | 스킬이 쓰는 도구 (화면 시안 PNG·PPT 생성) |
-| [agents/](agents/) | Claude Code용 얇은 에이전트 파일(`council-member`). 내용은 `council/roles/`를 가리킨다 |
+| [agents/](agents/) | Claude Code용 얇은 에이전트 파일: `council-member`(회의·리뷰·QA, 읽기 전용), `implementer`(마일스톤 3단계 구현). 모델은 적지 않고 마스터가 [등급](council/models.md)으로 지정한다 |
 | [harness/](harness/) | git hook과 검사 스크립트. 툴과 무관하게 강제된다 |
 | [templates/](templates/) | 새 과제용 견본: `project.toml`, 톤앤매너, 화면 시안 틀 |
 
