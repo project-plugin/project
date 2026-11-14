@@ -20,6 +20,11 @@ meetings = "docs/meetings/"
 # 인수인계서: 아키텍처, 완료된 기능, 흐름. merge 뒤 바뀐 부분만 고친다
 handoff = "docs/handoff.md"
 
+[design]
+# 화면 시안·톤앤매너의 기본 디자인 시스템. "moduops"(templates/design-systems/moduops/) 또는 "none"(고객 CI 등 과제 기준 사용)
+# 없으면 톤앤매너가 없을 때 moduops를 제안한다
+system = "moduops"
+
 [git]
 host = "<git 호스트>"
 group = "<그룹 경로>"

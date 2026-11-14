@@ -1,0 +1,443 @@
+/* =============================================================
+   ModuOps Design Tokens
+   Source of truth: Figma Page 1
+   Do NOT hardcode these values elsewhere — always reference a variable.
+   When Figma updates, update ONLY this file.
+   ============================================================= */
+
+:root {
+
+  /* -----------------------------------------------------------
+     COLOR — Base Palettes
+     Raw color scales. Use semantic tokens below in components.
+  ----------------------------------------------------------- */
+
+  /* Teal (brand base) */
+  --color-teal-50:   #f0fdfa;
+  --color-teal-100:  #cbfbf1;
+  --color-teal-150:  #b8f0e3;
+  --color-teal-200:  #96f7e4;
+  --color-teal-300:  #46ecd5;
+  --color-teal-400:  #00d5be;
+  --color-teal-500:  #00bba7;
+  --color-teal-600:  #009689;
+  --color-teal-700:  #00786f;
+  --color-teal-800:  #005f5a;
+  --color-teal-900:  #0b4f4a;
+  --color-teal-950:  #022f2e;
+
+  /* Mist (neutral) */
+  --color-mist-50:   #f8fbfb;
+  --color-mist-100:  #eef3f3;
+  --color-mist-200:  #e3e7e8;
+  --color-mist-300:  #d0d6d8;
+  --color-mist-400:  #9ca8ab;
+  --color-mist-500:  #67787c;
+  --color-mist-600:  #4b585b;
+  --color-mist-700:  #394447;
+  --color-mist-800:  #22292b;
+  --color-mist-900:  #161b1d;
+  --color-mist-950:  #090b0c;
+
+  /* Red */
+  --color-red-50:    #fef2f2;
+  --color-red-100:   #ffe2e2;
+  --color-red-200:   #ffc9c9;
+  --color-red-300:   #ffa2a2;
+  --color-red-400:   #ff6467;
+  --color-red-500:   #fb2c36;
+  --color-red-600:   #e7000b;
+  --color-red-700:   #c10007;
+  --color-red-800:   #9f0712;
+  --color-red-900:   #82181a;
+  --color-red-950:   #460809;
+
+  /* Amber */
+  --color-amber-50:  #fffbeb;
+  --color-amber-100: #fef3c6;
+  --color-amber-200: #fee685;
+  --color-amber-300: #ffd230;
+  --color-amber-400: #ffb900;
+  --color-amber-500: #fe9a00;
+  --color-amber-600: #e17100;
+  --color-amber-700: #bb4d00;
+  --color-amber-800: #973c00;
+  --color-amber-900: #7b3306;
+  --color-amber-950: #461901;
+
+  /* Lime */
+  --color-lime-50:   #f7fee7;
+  --color-lime-100:  #ecfcca;
+  --color-lime-200:  #d8f999;
+  --color-lime-300:  #bbf451;
+  --color-lime-400:  #9ae600;
+  --color-lime-500:  #7ccf00;
+  --color-lime-600:  #5ea500;
+  --color-lime-700:  #497d00;
+  --color-lime-800:  #3c6300;
+  --color-lime-900:  #35530e;
+  --color-lime-950:  #192e03;
+
+  /* Sky */
+  --color-sky-50:    #f0f9ff;
+  --color-sky-100:   #dff2fe;
+  --color-sky-200:   #b8e6fe;
+  --color-sky-300:   #74d4ff;
+  --color-sky-400:   #00bcff;
+  --color-sky-500:   #00a6f4;
+  --color-sky-600:   #0084d1;
+  --color-sky-700:   #0069a8;
+  --color-sky-800:   #00598a;
+  --color-sky-900:   #024a70;
+  --color-sky-950:   #052f4a;
+
+  /* Extension palettes (user custom / 확장 팔레트) */
+
+  /* Pink */
+  --color-pink-50:   #fdf2f8;
+  --color-pink-100:  #fce7f3;
+  --color-pink-200:  #fccee8;
+  --color-pink-300:  #fda5d5;
+  --color-pink-400:  #fb64b6;
+  --color-pink-500:  #f6339a;
+  --color-pink-600:  #e60076;
+  --color-pink-700:  #c6005c;
+  --color-pink-800:  #a3004c;
+  --color-pink-900:  #861043;
+  --color-pink-950:  #510424;
+
+  /* Orange */
+  --color-orange-50:  #fff7ed;
+  --color-orange-100: #ffedd4;
+  --color-orange-200: #ffd6a8;
+  --color-orange-300: #ffb86a;
+  --color-orange-400: #ff8904;
+  --color-orange-500: #ff6900;
+  --color-orange-600: #f54900;
+  --color-orange-700: #ca3500;
+  --color-orange-800: #9f2d00;
+  --color-orange-900: #7e2a0c;
+  --color-orange-950: #441306;
+
+  /* Green */
+  --color-green-50:   #f0fdf4;
+  --color-green-100:  #dcfce7;
+  --color-green-200:  #b9f8cf;
+  --color-green-300:  #7bf1a8;
+  --color-green-400:  #05df72;
+  --color-green-500:  #00c950;
+  --color-green-600:  #00a63e;
+  --color-green-700:  #008236;
+  --color-green-800:  #016630;
+  --color-green-900:  #0d542b;
+  --color-green-950:  #032e15;
+
+  /* Indigo */
+  --color-indigo-50:  #eef2ff;
+  --color-indigo-100: #e0e7ff;
+  --color-indigo-200: #c6d2ff;
+  --color-indigo-300: #a3b3ff;
+  --color-indigo-400: #7c86ff;
+  --color-indigo-500: #615fff;
+  --color-indigo-600: #4f39f6;
+  --color-indigo-700: #432dd7;
+  --color-indigo-800: #372aac;
+  --color-indigo-900: #312c85;
+  --color-indigo-950: #1e1a4d;
+
+  /* Purple */
+  --color-purple-50:  #faf5ff;
+  --color-purple-100: #f3e8ff;
+  --color-purple-200: #e9d4ff;
+  --color-purple-300: #dab2ff;
+  --color-purple-400: #c27aff;
+  --color-purple-500: #ad46ff;
+  --color-purple-600: #9810fa;
+  --color-purple-700: #8200db;
+  --color-purple-800: #6e11b0;
+  --color-purple-900: #59168b;
+  --color-purple-950: #3c0366;
+
+
+  /* Neutral */
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+
+  /* -----------------------------------------------------------
+     COLOR — Semantic Tokens
+     These are what components should reference.
+     Named by ROLE, not by color.
+  ----------------------------------------------------------- */
+
+  /* Surface (배경색) */
+  --surface-primary:    #ffffff;
+  --surface-secondary:  #f5f5f5;
+  --surface-brand:      var(--color-teal-500);   /* #00bba7 */
+  --surface-brand-mild: var(--color-teal-100);   /* #cbfbf1 */
+  --surface-brand-subtle: var(--color-teal-50);  /* #f0fdfa — 가장 옅은 brand 강조 */
+  --surface-invert:     var(--color-mist-900);   /* #161b1d */
+  --surface-inactive:   var(--color-mist-100);   /* #eef3f3 */
+  --overlay-dim:        rgba(0, 0, 0, 0.4);      /* 모달/드로어 배경 딤 처리 */
+
+  /* Surface — status */
+  --surface-success: var(--color-lime-100);    /* #ecfcca */
+  --surface-caution: var(--color-amber-100);   /* #fef3c6 */
+  --surface-warning: var(--color-red-100);     /* #ffe2e2 */
+  --surface-info:    var(--color-sky-100);     /* #dff2fe */
+
+  /* Surface — extension (확장 팔레트 기반) */
+  --surface-extension-01: var(--color-pink-100);    /* #fce7f3 */
+  --surface-extension-02: var(--color-orange-100);  /* #ffedd4 */
+  --surface-extension-03: var(--color-green-100);   /* #dcfce7 */
+  --surface-extension-04: var(--color-indigo-100);  /* #e0e7ff */
+  --surface-extension-05: var(--color-purple-100);  /* #f3e8ff */
+
+  /* Text (글자색) */
+  --text-primary:   var(--color-mist-950);   /* #090b0c */
+  --text-secondary: var(--color-mist-600);   /* #4b585b */
+  --text-tertiary:  var(--color-mist-400);   /* #9ca8ab */
+  --text-invert:    var(--color-mist-50);    /* #f8fbfb */
+  --text-brand:     var(--color-teal-600);   /* #009689 */
+  --text-inactive:  var(--color-mist-700);   /* #394447 */
+
+  /* Text — status */
+  --text-success: var(--color-lime-700);    /* #497d00 */
+  --text-caution: var(--color-amber-700);   /* #bb4d00 */
+  --text-warning: var(--color-red-700);     /* #c10007 */
+  --text-info:    var(--color-sky-700);     /* #0069a8 */
+
+  /* Text — extension (확장 팔레트 기반) */
+  --text-extension-01: var(--color-pink-700);    /* #c6005c */
+  --text-extension-02: var(--color-orange-700);  /* #ca3500 */
+  --text-extension-03: var(--color-green-700);   /* #008236 */
+  --text-extension-04: var(--color-indigo-700);  /* #432dd7 */
+  --text-extension-05: var(--color-purple-700);  /* #8200db */
+
+  /* Border (테두리색) */
+  --border-primary:  #e5e5e5;
+  --border-secondary: #a1a1a1;                /* Figma border/color/secondary — 팔레트 밖 값(하드코딩) */
+  --border-brand:    var(--color-teal-500);   /* #00bba7 */
+  --border-focus:    var(--color-teal-500);   /* #00bba7 */
+  --border-inactive: var(--color-mist-400);   /* #9ca8ab */
+  --border-invert:   #737373;
+
+  /* Border — status */
+  --border-success: var(--color-lime-400);    /* #9ae600 */
+  --border-caution: var(--color-amber-400);   /* #ffb900 */
+  --border-warning: var(--color-red-400);     /* #ff6467 */
+  --border-info:    var(--color-sky-400);     /* #00bcff */
+
+  /* Badge — pastel style, Component layer 토큰.
+     Figma badge 컴포넌트 값(배경 200-level + 텍스트 700-level)을 primitive로 직접 고정.
+     status surface semantic(100-level)과는 의도적으로 다른 층이므로 alias하지 않는다. */
+  --badge-success-surface:  var(--color-lime-200);   /* #d8f999 */
+  --badge-success-text:     var(--color-lime-700);   /* #497d00 */
+  --badge-caution-surface:  var(--color-amber-200);  /* #fee685 */
+  --badge-caution-text:     var(--color-amber-700);  /* #bb4d00 */
+  --badge-warning-surface:  var(--color-red-200);    /* #ffc9c9 */
+  --badge-warning-text:     var(--color-red-700);    /* #c10007 */
+  --badge-info-surface:     var(--color-sky-200);    /* #b8e6fe */
+  --badge-info-text:        var(--color-sky-700);    /* #0069a8 */
+  --badge-inactive-surface: var(--color-mist-200);   /* #e3e7e8 */
+  --badge-inactive-text:    var(--color-mist-700);   /* #394447 */
+
+  /* Button — component layer.
+     Figma Elements > ButtonFill / ButtonOutline 의 button/* 변수 포팅. 모두 primitive 팔레트 참조.
+     surface default(white)=--surface-primary, inactive surface=--surface-inactive,
+     텍스트는 --text-invert / --text-secondary / --text-brand / --text-tertiary 재사용. */
+  --button-primary-surface:             var(--color-teal-600);  /* #009689 */
+  --button-primary-surface-hover:       var(--color-teal-700);  /* #00786f */
+  --button-primary-surface-pressed:     var(--color-teal-800);  /* #005f5a */
+  --button-primary-surface-subtle:      var(--color-teal-50);   /* #f0fdfa — outline hover/pressed */
+  --button-primary-border:              var(--color-teal-600);  /* #009689 */
+
+  --button-destructive-surface:         var(--color-red-600);   /* #e7000b */
+  --button-destructive-surface-hover:   var(--color-red-700);   /* #c10007 */
+  --button-destructive-surface-pressed: var(--color-red-800);   /* #9f0712 */
+  --button-destructive-surface-subtle:  var(--color-red-50);    /* #fef2f2 — outline hover/pressed */
+  --button-destructive-border:          var(--color-red-500);   /* #fb2c36 */
+  --button-destructive-text:            var(--color-red-500);   /* #fb2c36 — outline text */
+
+  --button-secondary-surface-hover:     var(--color-mist-200);  /* #e3e7e8 */
+  --button-secondary-surface-pressed:   var(--color-mist-300);  /* #d0d6d8 */
+  --button-secondary-border:            var(--color-mist-600);  /* #4b585b */
+
+  --button-border-inactive:             var(--color-mist-300);  /* #d0d6d8 — outline inactive border */
+
+  /* Timeline — component layer.
+     운영 상태 히스토리 Timeline의 상태 채움색. Figma Timeline > TimeBlock 값(vivid 500-level)을
+     primitive로 직접 고정. status surface semantic(100-level pastel)과는 의도적으로 다른 층이므로 alias하지 않는다.
+     '중지'는 기존 --surface-inactive를 재사용한다. */
+  --timeline-operating: var(--color-lime-500);    /* #7ccf00 — 운영 중 */
+  --timeline-fault:     var(--color-red-500);     /* #fb2c36 — 장애 */
+  --timeline-stopped:   var(--surface-inactive);  /* #eef3f3 — 중지 */
+
+  /* Code block */
+  --code-surface-primary:   var(--color-mist-950);  /* #090b0c — 어두운 배경 */
+  --code-surface-secondary: var(--color-mist-100);  /* #eef3f3 — 밝은 배경 */
+  --code-surface-inline:    var(--color-mist-100);  /* #eef3f3 — 인라인 코드 */
+  --code-border:            var(--color-mist-500);  /* #67787c */
+  --code-text-primary:      var(--color-mist-50);   /* #f8fbfb */
+  --code-text-secondary:    var(--color-mist-950);  /* #090b0c */
+
+  /* Code syntax highlighting */
+  --code-syntax-comment:     var(--color-mist-300);   /* #d0d6d8 */
+  --code-syntax-keyword:     var(--color-teal-300);   /* #46ecd5 */
+  --code-syntax-string:      var(--color-amber-300);  /* #ffd230 */
+  --code-syntax-literal:     var(--color-red-300);    /* #ffa2a2 */
+  --code-syntax-function:    var(--color-sky-300);    /* #74d4ff */
+  --code-syntax-type:        var(--color-lime-300);   /* #bbf451 */
+  --code-syntax-property:    var(--color-sky-300);    /* #74d4ff */
+  --code-syntax-punctuation: var(--color-mist-300);   /* #d0d6d8 */
+  --code-syntax-invalid:     var(--color-red-300);    /* #ffa2a2 */
+
+
+  /* -----------------------------------------------------------
+     TYPOGRAPHY
+     font-size는 px 단위로 명시. line-height는 비율.
+  ----------------------------------------------------------- */
+
+  /* Font families */
+  --font-sans: 'Pretendard Variable', Pretendard, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  /* Font sizes */
+  --font-size-title-lg:    32px;  /* Title/Large   — 페이지 타이틀 */
+  --font-size-title-md:    24px;  /* Title/Medium  — 섹션 타이틀 */
+  --font-size-headline-lg: 20px;  /* Headline/Large */
+  --font-size-headline-md: 18px;  /* Headline/Medium */
+  --font-size-body-md:     16px;  /* Body/Medium */
+  --font-size-body-sm:     14px;  /* Body/Small, Callout/Medium */
+  --font-size-caption-lg:  14px;  /* Caption/Large  — Caption 1 */
+  --font-size-caption-md:  13px;  /* Caption/Medium — Caption 2, 뱃지, 보조텍스트 */
+  --font-size-caption-sm:  12px;  /* Caption/Small  — Caption 3, Footnote */
+
+  /* Font weights */
+  --font-weight-extrabold: 800;  /* Title 계열 */
+  --font-weight-semibold:  600;  /* 강조 body */
+  --font-weight-regular:   400;  /* 기본 */
+
+  /* Line heights */
+  --line-height-title-lg:    48px;
+  --line-height-title-md:    38px;
+  --line-height-headline-lg: 32px;
+  --line-height-headline-md: 28px;
+  --line-height-body-md:     24px;
+  --line-height-body-sm:     20px;
+  --line-height-caption-lg:  20px;
+  --line-height-caption-md:  18px;
+  --line-height-caption-sm:  16px;
+
+
+  /* -----------------------------------------------------------
+     SPACING — Component
+     컴포넌트 내부 padding, gap 등
+  ----------------------------------------------------------- */
+
+  --spacing-comp-2xs:  4px;
+  --spacing-comp-xs:   8px;
+  --spacing-comp-sm:  12px;
+  --spacing-comp-md:  16px;
+  --spacing-comp-lg:  20px;
+  --spacing-comp-xl:  24px;
+
+
+  /* -----------------------------------------------------------
+     SPACING — Layout
+     페이지 섹션 간격, 컨테이너 패딩 등
+  ----------------------------------------------------------- */
+
+  --spacing-layout-xs:  24px;
+  --spacing-layout-sm:  32px;
+  --spacing-layout-md:  48px;
+  --spacing-layout-lg:  64px;
+  --spacing-layout-xl:  96px;
+
+
+  /* -----------------------------------------------------------
+     BORDER RADIUS
+  ----------------------------------------------------------- */
+
+  --radius-none: 0px;
+  --radius-sm:   4px;
+  --radius-md:   8px;
+  --radius-lg:   12px;   /* 컴포넌트 기본값 */
+  --radius-xl:   16px;
+  --radius-full: 9999px; /* pill/badge */
+
+
+  /* -----------------------------------------------------------
+     SHADOW
+  ----------------------------------------------------------- */
+
+  --shadow-sm: 0 1px 6px rgba(0, 0, 0, 0.08);
+
+
+  /* -----------------------------------------------------------
+     BORDER WIDTH
+  ----------------------------------------------------------- */
+
+  --border-width-1: 1px;
+  --border-width-2: 2px;
+
+
+  /* -----------------------------------------------------------
+     SIZE — Component Width
+     컴포넌트 너비 스케일 (Figma DesignSystem > Component Width)
+  ----------------------------------------------------------- */
+
+  --size-comp-w-2xs:   200px;
+  --size-comp-w-xs:    280px;
+  --size-comp-w-sm:    400px;
+  --size-comp-w-md:    520px;
+  --size-comp-w-lg:    600px;
+  --size-comp-w-xl:    800px;
+  --size-comp-w-2xl:  1000px;
+
+
+  /* -----------------------------------------------------------
+     SIZE — Layout Width
+     페이지 콘텐츠 컨테이너 폭. component 스케일과 분리된 layout 층이다.
+  ----------------------------------------------------------- */
+
+  --size-layout-content-max:    1440px;  /* 목록·대시보드 등 넓은 표 화면 */
+  --size-layout-content-narrow:  880px;  /* 등록·수정 폼과 상세 화면 */
+
+
+  /* -----------------------------------------------------------
+     SIZE — Component Height
+     컴포넌트 높이 스케일 (Figma DesignSystem > Component Height)
+  ----------------------------------------------------------- */
+
+  --size-comp-h-4xs:   8px;
+  --size-comp-h-3xs:  12px;
+  --size-comp-h-2xs:  16px;
+  --size-comp-h-xs:   20px;
+  --size-comp-h-sm:   24px;
+  --size-comp-h-md:   28px;
+  --size-comp-h-lg:   32px;
+  --size-comp-h-xl:   40px;
+  --size-comp-h-2xl:  48px;
+  --size-comp-h-3xl:  72px;
+  --size-comp-h-4xl:  96px;
+
+
+  /* -----------------------------------------------------------
+     DIMENSION — 고정 크기 참고값
+     TODO: 필요에 따라 확장
+  ----------------------------------------------------------- */
+
+  --sidebar-width:           248px;
+  --sidebar-width-collapsed:  64px;
+  --topnav-height:             60px;
+  --desktop-height:          1024px;
+  --toggle-switch-width:      36px;
+  --toggle-switch-height:     20px;
+  --toggle-switch-handle:     16px;
+  --toggle-switch-padding:     2px;
+
+  /* PageHeader + FilterChips + 여백을 제외한 테이블 최대 높이 */
+  --table-scroll-height: calc(100vh - 200px);
+
+}

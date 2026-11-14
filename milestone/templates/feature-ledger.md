@@ -10,6 +10,7 @@
 ## 기능
 
 - 기능 ID: `F-<영역>-<번호>`
+- 이어서 키: `<slug>/F-<영역>-<번호>` (멈췄을 때 `/project:milestone 이어서 <키>`)
 - 한 줄 설명:
 - 깊이: 깊음 / 얕음
 - 마일스톤 기록: `[docs] plans`/<user>-<YYYY-MM-DD>-<slug>.md
