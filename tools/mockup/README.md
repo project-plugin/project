@@ -48,7 +48,7 @@ v<n>/
 | `output` | PPT 파일 이름 |
 | `viewport` | 화면 크기 `[1440, 900]` (PNG는 2배 해상도) |
 | `screens` | (선택) 뽑을 화면 ID. 없으면 `screen` 슬라이드의 `image` |
-| `theme.font`, `theme.colors` | 글꼴, 색(`primary`, `ink`, `text`, `sub`, `muted`, `line`, `panel`, `dark`) |
+| `theme.font`, `theme.colors` | 글꼴, 색(`primary`, `ink`, `text`, `sub`, `muted`, `line`, `panel`). 표지·챕터 슬라이드: 바탕 `dark`, 글자 `darkText`·`darkSub`, 번호·사각형 `darkAccent`(기본 `primary`), 바닥글 `darkFoot`. 바탕을 톤앤매너 브랜드 색으로 바꿀 때는 `darkAccent`를 바탕과 구분되는 색으로 준다 |
 | `slides` | 슬라이드 목록. 모두 `notes`(발표자 노트)를 받을 수 있다 |
 
 | `type` | 필드 |
