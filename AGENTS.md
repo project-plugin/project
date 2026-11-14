@@ -23,12 +23,13 @@
    - 코드로 검사할 수 있으면 → `harness/` 검사
    - 판단 절차면 → `skills/` 스킬
    - 과제에만 해당하면 → 과제 문서(제약사항·설계)
-7. **Git 절차는 과제 설정 `[git]`을 따른다.** merge는 사람이 한다.
+7. **Git은 [작업 절차](rules/git-workflow.md)와 [신원 원칙](rules/git-identity.md)을 따른다.** 과제 값은 과제 설정 `[git]`에 있다. merge는 사람이 한다.
 
 ## 이 폴더 구성
 
 | 폴더 | 내용 |
 | --- | --- |
+| [rules/](rules/) | 과제 무관 작업 규칙 (Git 절차·신원) |
 | [council/](council/) | 회의체 역할 정의 (툴 중립) |
 | [cycle/](cycle/) | 사이클 절차와 로그 템플릿 |
 | [skills/](skills/) | 재사용 스킬 (`SKILL.md` 표준). 증류 결과가 쌓이는 곳 |
