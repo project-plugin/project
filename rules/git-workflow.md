@@ -11,7 +11,7 @@ issue 생성 → default branch 확인 → 작업 branch → [#n] 커밋 → pus
 ## 1. issue 먼저
 
 - 변경 전에 **대상 저장소마다** issue를 만든다. 여러 저장소를 함께 바꾸면 저장소마다 issue를 따로 두고 서로 링크한다.
-- issue에는 목적, 범위, 완료 조건을 적는다.
+- issue에는 목적, 범위, 완료 조건을 적는다. 마일스톤 issue는 완료 조건 문장 대신 AC ID와 기능 명세 링크를 적는다.
 - [마일스톤](../milestone/README.md)에 속한 일이면 GitLab 그룹 마일스톤(`<slug>`)을 걸고, 기능 원장 issue 링크를 적는다.
 - glab 인증이나 issue 생성이 안 되면 branch 생성과 커밋을 하지 않고 막힌 이유를 보고한다.
 
@@ -58,11 +58,15 @@ GitLab 계정명은 `glab api user`의 `username`이다.
 
 - 대상은 2절의 `default_branch`. 설명에 `Closes #<issue 번호>`를 넣어 merge 시 issue가 닫히게 한다.
 - 만들 때 merge 후 source branch 삭제(`remove_source_branch`)를 켠다.
-- 마일스톤에 속한 MR은 같은 그룹 마일스톤을 걸고 설명에 기능 원장 링크를 넣는다. QA를 통과할 때까지 Draft로 둔다.
+- 마일스톤에 속한 MR은 같은 그룹 마일스톤을 걸고 설명에 기능 원장 링크를 넣는다. QA를 통과할 때까지 Draft로 둔다. Draft는 마스터가 [Draft 게이트](../milestone/README.md#draft-게이트)를 확인하고 푼다. 푼 뒤 head가 바뀌면 다시 Draft로 돌린다.
 - 아직 검토할 상태가 아니면 Draft로 올린다.
 - 설명에는 변경 내용, 확인한 것, 확인하지 않은 것을 나눠 적는다.
 
-## 6. merge는 사람이
+## 6. 누가 무엇을
+
+- 마일스톤에서 push, MR 생성, issue·댓글·라벨 쓰기, Draft 해제는 **마스터만** 한다. 구현자는 로컬 커밋까지, 실행자는 실행과 보고 파일까지만 한다([마일스톤 주체와 권한](../milestone/README.md#주체와-권한)). 이 구분은 지시문이며, 에이전트 전용 자격 증명(Developer 권한)이 생기면 서버 보호 설정으로 강제한다.
+
+### merge는 사람이
 
 - 에이전트는 `glab mr merge`, merge API, auto-merge, 기본 branch 직접 push로 병합하지 않는다.
 - merge 권한자가 diff와 설명을 보고 GitLab에서 직접 merge한다.
