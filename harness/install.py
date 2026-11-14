@@ -1,0 +1,52 @@
+"""과제 설정에 적힌 저장소마다 하네스를 건다.
+
+    python project/harness/install.py docs/project.toml          # 걸기
+    python project/harness/install.py docs/project.toml --remove # 풀기
+
+workspace는 project.toml이 든 폴더의 상위 폴더다. 저장소 로컬 git 설정만 바꾸고
+작업 트리는 건드리지 않는다.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+HOOKS = (Path(__file__).parent / "hooks").resolve()
+
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8")
+
+
+def git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(repo), *args], check=False)
+
+
+def main() -> None:
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    config = Path(sys.argv[1]).resolve()
+    remove = "--remove" in sys.argv[2:]
+    with config.open("rb") as f:
+        cfg = tomllib.load(f)
+    workspace = config.parent.parent
+    for name in cfg.get("workspace", {}).get("repos", []):
+        repo = workspace / name
+        if not (repo / ".git").exists():
+            print(f"건너뜀: {repo} (git 저장소 아님)")
+            continue
+        if remove:
+            git(repo, "config", "--unset", "core.hooksPath")
+            git(repo, "config", "--unset", "project.config")
+            print(f"해제: {name}")
+        else:
+            git(repo, "config", "core.hooksPath", HOOKS.as_posix())
+            git(repo, "config", "project.config", config.as_posix())
+            print(f"연결: {name} -> {HOOKS.as_posix()}")
+
+
+if __name__ == "__main__":
+    main()
