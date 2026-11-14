@@ -1,0 +1,84 @@
+# Git 작업 절차 (issue·branch·커밋·MR)
+
+과제의 모든 저장소에서 코드·문서·설정을 바꿀 때 따르는 순서다. GitLab 기준이다. 호스트, 그룹, 보호 branch, 커밋 형식 같은 과제 값은 과제 설정 `project.toml`의 `[git]`에서 읽는다. 커밋 신원은 [Git 신원 원칙](git-identity.md)을 따른다.
+
+```text
+issue 생성 → default branch 확인 → 작업 branch → [#n] 커밋 → push → MR (Draft 가능) → 사람 review·merge
+```
+
+`하네스`로 표시한 항목은 `../harness/`의 git hook이 막는다. 나머지는 에이전트와 사람이 지킨다.
+
+## 1. issue 먼저
+
+- 변경 전에 **대상 저장소마다** issue를 만든다. 여러 저장소를 함께 바꾸면 저장소마다 issue를 따로 두고 서로 링크한다.
+- issue에는 목적, 범위, 완료 조건을 적는다.
+- glab 인증이나 issue 생성이 안 되면 branch 생성과 커밋을 하지 않고 막힌 이유를 보고한다.
+
+## 2. 기준 branch
+
+작업 기준과 MR 대상은 GitLab의 현재 `default_branch`다. 로컬 `origin/HEAD`나 문서에 적힌 branch를 기준으로 삼지 않는다.
+
+```bash
+glab api --hostname <[git] host> projects/<project-id> | jq -r .default_branch
+git fetch origin
+git switch -c <branch> origin/<default_branch>
+```
+
+- `[git] protected_branches`에는 직접 커밋하지 않는다. `하네스`
+- 사용자 지시나 저장소 정책으로 다른 대상을 쓰면, 그 근거를 MR 설명에 적는다.
+
+## 3. branch 이름
+
+`<작업 유형>/<issue 번호>-<GitLab 계정명>`
+
+| 작업 유형 | 용도 | 예 |
+| --- | --- | --- |
+| `feature` | 새 기능·모델 구현 | `feature/12-<계정>` |
+| `bugfix` | 결함 수정 | `bugfix/15-<계정>` |
+| `hotfix` | 운영 중 긴급 수정 | `hotfix/16-<계정>` |
+| `docs` | 문서만 변경 | `docs/1-<계정>` |
+| `chore` | 설정·의존성·저장소 관리 | `chore/20-<계정>` |
+
+GitLab 계정명은 `glab api user`의 `username`이다.
+
+## 4. 커밋 메시지
+
+모든 커밋은 issue 번호 접두어로 시작한다. 형식은 `[git] commit_pattern`이다. `하네스`
+
+```text
+[#12] feat: 헤드 목표 출력 일 중앙값 집계 추가
+```
+
+- 접두어 뒤는 `feat`, `fix`, `docs`, `chore`, `refactor`, `test` 중 하나와 한 줄 요약.
+- 커밋 전후 author·committer가 [Git 신원 원칙](git-identity.md)과 같은지 확인한다. `하네스`(`[git] identity`)
+- 보호 데이터가 stage되지 않았는지 `git diff --cached --stat`으로 확인한다. `하네스`(`[data]`)
+
+## 5. MR
+
+- 대상은 2절의 `default_branch`. 설명에 `Closes #<issue 번호>`를 넣어 merge 시 issue가 닫히게 한다.
+- 만들 때 merge 후 source branch 삭제(`remove_source_branch`)를 켠다.
+- 아직 검토할 상태가 아니면 Draft로 올린다.
+- 설명에는 변경 내용, 확인한 것, 확인하지 않은 것을 나눠 적는다.
+
+## 6. merge는 사람이
+
+- 에이전트는 `glab mr merge`, merge API, auto-merge, 기본 branch 직접 push로 병합하지 않는다.
+- merge 권한자가 diff와 설명을 보고 GitLab에서 직접 merge한다.
+- merge 후 issue 종료와 원격 source branch 삭제를 확인한다.
+
+## 7. issue·MR 본문 입력
+
+Markdown 본문을 셸 인자로 직접 넣지 않는다. backtick, `$()`, 따옴표, 줄바꿈이 셸에서 바뀔 수 있다.
+
+```bash
+glab api --hostname <[git] host> -X POST projects/<id>/issues \
+  -f "title=<제목>" -F "description=@issue.md"
+```
+
+제목은 `-f`(문자열 그대로)로 넘긴다. `-F`는 값을 JSON으로 해석하므로 `[#1] ...`처럼 `[`로 시작하는 제목이 오류가 난다. 본문 파일(`@file`)과 `true` 같은 값만 `-F`로 넘긴다.
+
+등록 직후 같은 issue·MR을 다시 조회해 저장된 본문이 원본 파일과 같은지 확인한다. Windows에서는 콘솔 인코딩 때문에 비교가 틀리게 나올 수 있으므로 응답을 파일로 받아 UTF-8로 비교한다(`python -X utf8`). 토큰이나 비밀값은 본문 파일·명령줄·로그에 남기지 않는다.
+
+## 예외
+
+저장소를 새로 만들 때의 첫 커밋(README, AGENTS, .gitignore 등)은 issue 없이 기본 branch에 push할 수 있다. 하네스도 첫 커밋은 검사에서 뺀다. 그 이후 변경은 모두 이 절차를 따른다.
