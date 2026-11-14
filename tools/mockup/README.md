@@ -1,0 +1,64 @@
+# 화면 시안 도구
+
+화면 시안 원본(HTML)을 PNG로 뽑고, PNG와 내용 파일로 검토용 PPT를 만든다. 화면은 PPT로 그리지 않는다. PPT에는 화면 PNG와 설명만 둔다.
+
+절차와 규칙은 [사이클 1단계의 화면 설계](../../cycle/README.md#화면-설계)와 `ui-mockup` 스킬에 있다.
+
+## 준비 (한 번)
+
+```bash
+pip install playwright          # Chrome이 없으면: playwright install chromium
+cd <project>/tools/mockup && npm install
+```
+
+글꼴은 시안이 쓰는 글꼴(예: Pretendard)이 설치되어 있어야 같은 모양으로 나온다.
+
+## 사용
+
+시안 버전 폴더(`<docs design>/<화면 저장소>/mockups/v<n>/`) 하나를 넘긴다.
+
+```bash
+python <project>/tools/mockup/shoot.py <버전 폴더>        # src/index.html → png/*.png
+node   <project>/tools/mockup/build-deck.js <버전 폴더>   # png/ + src/deck.json → <output>.pptx
+```
+
+- `shoot.py`는 화면에 스크립트 오류가 있거나 화면이 비어 있으면 그 화면을 저장하지 않고 실패로 끝난다.
+- `build-deck.js`는 ZIP 폴더 항목을 지우고 쓴다(클라우드 저장소에서 열리지 않는 문제 방지).
+
+## 버전 폴더
+
+```text
+v<n>/
+  README.md         화면 목록, 가정, 설계 미정
+  src/index.html    ?s=<화면 ID> 로 화면 하나를 연다
+  src/app.js        화면 그리기
+  src/app.css       모양. 맨 위 :root 값이 톤앤매너 값
+  src/deck.json     PPT 내용
+  png/              shoot.py 결과
+  <output>.pptx     build-deck.js 결과
+```
+
+새 시안은 [templates/mockup](../../templates/mockup/)을 복사해 시작한다.
+
+## deck.json
+
+| 필드 | 내용 |
+| --- | --- |
+| `title`, `author`, `footer` | 문서 속성, 바닥글 |
+| `output` | PPT 파일 이름 |
+| `viewport` | 화면 크기 `[1440, 900]` (PNG는 2배 해상도) |
+| `screens` | (선택) 뽑을 화면 ID. 없으면 `screen` 슬라이드의 `image` |
+| `theme.font`, `theme.colors` | 글꼴, 색(`primary`, `ink`, `text`, `sub`, `muted`, `line`, `panel`, `dark`) |
+| `slides` | 슬라이드 목록. 모두 `notes`(발표자 노트)를 받을 수 있다 |
+
+| `type` | 필드 |
+| --- | --- |
+| `cover` | `title`, `subtitle`, `line`, `note` |
+| `contents` | `kicker`, `title`, `subtitle`, `rows: [[번호, 제목, 쪽]]` |
+| `divider` | `num`, `title`, `desc`, `items` |
+| `screen` | `image`(화면 ID), `kicker`, `title`, `subtitle`, `callouts: [[제목, 설명]] ×3`, `caption` |
+| `flow` | `columns: [[{id, title, desc, main, to: [id]}]]`, `panel: {title, bullets}` |
+| `swatches` | `colors: [[색, 이름, 값]]`, `chipsTitle`, `chips: [[글자, 배경, 글자색]]`, `bullets`, `panel: [[글, 크기, 굵게]]` |
+| `table` | `columns: [[이름, 폭(인치)]]`, `rows`, `footnote` |
+
+`screen` 슬라이드의 설명 3개는 기본으로 "시작 상태 / 화면 조작 / 결과와 다음 단계"를 쓴다.

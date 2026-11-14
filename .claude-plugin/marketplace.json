@@ -1,11 +1,13 @@
 {
   "name": "project",
-  "owner": { "name": "local" },
+  "owner": {
+    "name": "local"
+  },
   "plugins": [
     {
       "name": "project",
       "source": "./",
-      "description": "들고 다니는 작업 방식: 사이클 스킬, 반론·리뷰 역할"
+      "description": "들고 다니는 작업 방식: 사이클(안건 검토·설계)·회의체·화면 시안 스킬, 반론·리뷰 역할"
     }
   ]
 }
