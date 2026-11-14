@@ -1,0 +1,4 @@
+# hook과 스크립트는 OS와 무관하게 LF로 둔다 (sh가 CRLF에서 실패할 수 있음)
+harness/hooks/* text eol=lf
+*.py text eol=lf
+*.sh text eol=lf
