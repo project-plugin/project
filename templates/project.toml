@@ -16,6 +16,7 @@ sitemap = "docs/SITEMAP.md"
 design = "docs/design/"
 contracts = "docs/contracts/"
 plans = "docs/plans/"
+meetings = "docs/meetings/"
 
 [git]
 host = "<git 호스트>"

@@ -1,0 +1,16 @@
+# 사용자 모델 설정 견본. ~/.config/project/models.toml 에 복사해 자기 툴·계정에 맞게 채운다.
+# 등급 정의는 project/council/models.md. 목록의 앞쪽이 등급 상단이다.
+# effort: low | medium | high | xhigh | max (모델이 지원하는 값)
+
+[user]
+tools = ["claude-code"]          # 쓰는 툴: claude-code, codex, antigravity, ...
+
+[tiers]
+high = [
+  { model = "<최상위 모델>",     effort = "high" },
+  { model = "<그 아래 모델>",    effort = "high" },
+]
+mid = [
+  { model = "<일반 코딩 모델>",  effort = "medium" },
+  { model = "<경량 모델>" },
+]
