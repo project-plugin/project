@@ -1,6 +1,6 @@
 # project — 들고 다니는 작업 방식
 
-과제가 바뀌어도 그대로 쓰는 작업 방식(규칙·회의체·사이클·스킬·하네스)이다. 새 과제에서는 이 폴더를 가져오고 **무엇을 만드는가**(과제 설정 + 문서)만 새로 쓴다.
+과제가 바뀌어도 그대로 쓰는 작업 방식(규칙·회의체·마일스톤·스킬·하네스)이다. 새 과제에서는 이 폴더를 가져오고 **무엇을 만드는가**(과제 설정 + 문서)만 새로 쓴다.
 
 ```
 <workspace>/
@@ -10,7 +10,7 @@
 └── <구현 저장소들>/
 ```
 
-에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 사이클(안건 검토·설계)은 [cycle/README.md](cycle/README.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다.
+에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 마일스톤(안건 검토부터 merge·회고까지)은 [milestone/README.md](milestone/README.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다.
 
 ## 새 과제에 붙이기
 
@@ -34,7 +34,7 @@
 
 | 스킬 | 언제 |
 | --- | --- |
-| `cycle` | 안건을 사이클로 진행 (0단계 안건 검토, 1단계 설계) |
+| `milestone` | 안건을 마일스톤으로 진행 (안건 검토 → 설계 → 원장 → 병렬 구현 → 검수 → MR → 구동·검증 → QA → merge → 회고) |
 | `council` | 0단계 회의체(L2) 회의 |
 | `ui-mockup` | 화면 시안 HTML → PNG → 검토용 PPT |
 

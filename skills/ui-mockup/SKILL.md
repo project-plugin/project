@@ -5,7 +5,7 @@ description: 화면 시안을 HTML로 만들고 PNG와 검토용 PPT로 뽑는�
 
 # 화면 시안
 
-규칙의 원본은 작업 방식 폴더의 `cycle/README.md` "화면 설계"이고, 도구 설명은 `tools/mockup/README.md`다. workspace에서는 보통 `../project/`에 있다.
+규칙의 원본은 작업 방식 폴더의 `milestone/README.md` "화면 설계"이고, 도구 설명은 `tools/mockup/README.md`다. workspace에서는 보통 `../project/`에 있다.
 
 ## 원칙
 
