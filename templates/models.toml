@@ -5,11 +5,13 @@
 [user]
 tools = ["claude-code"]          # 쓰는 툴: claude-code, codex, antigravity, ...
 
-# 메인 대화(마스터) 모델. 툴에서 사용자가 직접 고른다.
+# 메인 대화(마스터)의 기본 모델. 툴에서 사용자가 직접 고른다. 기본은 high 하단(일반 모델).
 [master]
-model = "<최상위 모델>"
+model = "<그 아래 모델>"
 alias = "<툴에서 쓰는 이름>"
 effort = "high"
+# L2 마일스톤에서 전환을 검토할 모델. 없으면 지운다.
+l2_candidate = { model = "<최상위 모델>", alias = "<이름>", effort = "high" }
 
 # alias: 툴에서 하위 에이전트를 부를 때 넘기는 모델 이름
 [tiers]
