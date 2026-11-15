@@ -35,7 +35,7 @@ group = "<그룹 경로>"
 merge = "human"
 protected_branches = ["main"]
 # identity = "<이름> <이메일>"
-# assignee = "<GitLab username>"  # issue·MR 담당자(사람). 없으면 만드는 계정. 에이전트 전용 계정으로 만들면 필수
+# 담당자(assignee)는 사람마다 달라 여기에 두지 않는다. 개인 설정 ~/.config/project/user.toml (견본 templates/user.toml)
 commit_pattern = '^\[#\d+\] (feat|fix|docs|chore|refactor|test): .+'
 
 [data]

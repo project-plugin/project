@@ -35,8 +35,9 @@
 | [skills/](skills/) | 재사용 스킬 (`SKILL.md` 표준). 증류 결과가 쌓이는 곳 |
 | [tools/](tools/) | 스킬이 쓰는 도구 (화면 시안 PNG·PPT 생성) |
 | [agents/](agents/) | Claude Code용 얇은 에이전트 파일: `council-member`(회의·검증·리뷰·QA 판정, 읽기 전용), `implementer`(마일스톤 3단계 구현), `runner`(verify·구동·QA 시나리오 실행, 편집 없음). 모델은 적지 않고 마스터가 [등급](council/models.md)으로 지정한다 |
-| [harness/](harness/) | git hook과 검사 스크립트. 툴과 무관하게 강제된다 |
-| [templates/](templates/) | 새 과제용 견본: `project.toml`, 톤앤매너, 화면 시안 틀, 기본 디자인 시스템(`design-systems/moduops/`: ModuOps 디자인 토큰, 공용 톤앤매너, 시안 틀) |
+| [harness/](harness/) | git hook과 검사 스크립트. 툴과 무관하게 강제된다. MR 본문 검사(`checks/mr_body.py`)는 hook이 아니라 CI와 손으로 돌린다 |
+| [ci/](ci/) | 구현 저장소 `.gitlab-ci.yml`이 불러 쓰는 GitLab CI 템플릿 (MR 본문 검사) |
+| [templates/](templates/) | 새 과제용 견본: `project.toml`, 개인 설정 `user.toml`·`models.toml`, 톤앤매너, 화면 시안 틀, 기본 디자인 시스템(`design-systems/moduops/`: ModuOps 디자인 토큰, 공용 톤앤매너, 시안 틀) |
 
 ## 이 폴더를 고칠 때
 

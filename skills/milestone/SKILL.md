@@ -43,8 +43,8 @@ description: 기능·모델 단위 안건을 마일스톤으로 끝까지 진행
 ## 2. 원장 작성 (마스터)
 
 1. GitLab 그룹 마일스톤 `<slug>`를 만든다(`[git] group`).
-2. 기능 ID마다 문서 저장소에 원장 issue를 만든다: 제목 `[<기능 ID>] <한 줄 설명>`, 라벨 `ledger`, 마일스톤 `<slug>`, 담당자 `[git] assignee`(Git 절차 1절), 본문은 `feature-ledger.md`.
-3. 기능이 건드리는 구현 저장소마다 `repo-issue.md`로 작업 지시서를 만든다: AC ID, 변경 예상 지점 ID, 기능 명세 링크, `설계@SHA`, `verify`와 복잡도 상한, 바꿀 경로, 예상 회차(기록용). issue 본문만 읽고 작업할 수 있게 쓴다.
+2. 기능 ID마다 문서 저장소에 원장 issue를 만든다: 제목 `[<기능 ID>] <한 줄 설명>`, 라벨 `ledger`·`docs`·`<기능 ID>`, 마일스톤 `<slug>`, 담당자(개인 설정 `user.toml`의 `assignee`, Git 절차 1절), 본문은 `feature-ledger.md`. 먼저 기능 ID 라벨을 그룹 라벨로 만든다.
+3. 기능이 건드리는 구현 저장소마다 `repo-issue.md`로 작업 지시서를 만든다(라벨: 유형 + `<기능 ID>`): AC ID, 변경 예상 지점 ID, 기능 명세 링크, `설계@SHA`, `verify`와 복잡도 상한, 바꿀 경로, 예상 회차(기록용). issue 본문만 읽고 작업할 수 있게 쓴다.
 4. 저장소 issue마다 구현 에이전트를 고른다: 역할과 모델 등급을 원장에 적는다.
 5. 과제 설정 `[verify]`에 저장소 명령이 없으면 issue의 verify 칸에 "이 issue에서 만든다(후보)"를 적는다. 4단계 전에 마스터가 확정해 issue와 문서 MR의 `[verify]`에 적고, 리뷰어가 테스트·lint·포맷·복잡도 상한·AC 테스트를 모두 도는지 본다.
 6. 저장소 2개 이상이면 계약이 확정됐는지 본다. 기존 계약 안이면 진행, 계약 신설·의미 변경이 필요하면 멈추고 0단계로.
@@ -57,7 +57,7 @@ description: 기능·모델 단위 안건을 마일스톤으로 끝까지 진행
 - 구현자는 로컬 커밋까지 하고 고정 형식 보고를 남긴다. 멈춤(설계 미정, 의미 변경, 하네스, `paths` 밖)이면 원장 상태를 `멈춤(<사유>)`으로 바꾸고 처리한다.
 - 검수: 마스터가 head SHA로 새 worktree를 만들어 `runner`(모델 mid 지정)에게 넘기고, runner가 `verify`를 다시 돌려 exit code와 AC ID별 테스트 결과를 남긴다. 마스터가 "테스트" AC 행을 채운다. 마스터가 `git diff $(git merge-base origin/<default_branch> <head>)..<head>`를 저장소 밖 파일로 만들어 `council/roles/reviewer.md` 리뷰어(high, 마스터와 다른 모델)에게 경로를 넘긴다. 보안·데이터 경로면 인프라, 데이터 처리·평가면 AI 모델러 추가. 리뷰어는 설계 적합성과 구조(원칙 4·6절)를 본다. 수정은 같은 branch, blocker·major를 고치고 2회까지. minor·스타일은 고치지 않아도 된다.
 - 끝나는 조건: 최신 head에서 runner의 `verify` exit 0, 리뷰 blocker·major 0.
-- MR: 마스터가 push하고 Draft MR(마일스톤 `<slug>`, 담당자, `Closes #n`, 원장 링크, 확인한 것 / 안 한 것, 설계에 추가한 결정, verify 결과)을 올린다.
+- MR: 마스터가 push하고 Draft MR(마일스톤 `<slug>`, 담당자, 라벨(유형 + `<기능 ID>`), `Closes #n`, 원장 링크, 확인한 것 / 안 한 것, 설계에 추가한 결정, verify 결과, `영역 산출물:` 줄)을 올린다. 올리기 전에 본문 파일에 `harness/checks/mr_body.py --file`을 돌린다(구현 저장소 MR 파이프라인도 같은 검사를 한다).
 
 ## 6~7. 구동·검증, QA (merge 전)
 

@@ -1,0 +1,29 @@
+# MR 본문 "영역 산출물" 줄 검사 (Git 절차 5절, harness/checks/mr_body.py).
+# 구현 저장소의 .gitlab-ci.yml에서 불러 쓴다. 문서 저장소에는 걸지 않는다.
+#
+#   include:
+#     - project: '<[git] group>/project'   # 이 작업 방식 저장소
+#       ref: dev                            # 작업 방식 저장소의 기본 branch
+#       file: 'ci/mr-body.yml'
+#   variables:
+#     PROJECT_PLUGIN_PATH: '<[git] group>/project'
+#     PROJECT_PLUGIN_REF: dev
+#
+# 준비 (Maintainer, 한 번):
+# - 작업 방식 저장소 Settings > CI/CD > Job token permissions에 구현 저장소를 허용한다(검사 스크립트를 받아 오려고).
+# - 구현 저장소 Settings > Merge requests > "Pipelines must succeed"를 켠다(실패하면 merge 버튼이 막힌다).
+#
+# MR 설명을 고친 뒤에는 MR 화면의 "Run pipeline"으로 새 파이프라인을 돌린다.
+# 설명은 파이프라인을 만들 때 변수로 들어가므로, 이전 잡을 Retry하면 옛 설명을 다시 검사한다.
+
+mr-body:
+  stage: test
+  image: python:3.13.18-trixie   # git이 들어 있는 Debian 이미지 (slim에는 git이 없다)
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_STRATEGY: none           # 구현 저장소 코드는 받지 않는다
+  script:
+    - test -n "$PROJECT_PLUGIN_PATH" || { echo "[mr-body] PROJECT_PLUGIN_PATH가 없습니다"; exit 2; }
+    - git clone --quiet --depth 1 --branch "${PROJECT_PLUGIN_REF:-dev}" "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${PROJECT_PLUGIN_PATH}.git" /tmp/project-plugin
+    - python /tmp/project-plugin/harness/checks/mr_body.py
