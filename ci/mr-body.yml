@@ -8,14 +8,14 @@
 #   variables:
 #     PROJECT_PLUGIN_PATH: '<작업 방식 저장소 경로>'   # include의 project와 같은 값
 #     PROJECT_PLUGIN_REF: '<branch 또는 태그>'        # include의 ref와 같은 값. 비우면 기본 branch
-#     PROJECT_CI_RUNNER_TAG: '<runner 태그>'          # 이 GitLab의 Docker runner 태그. runner가 태그 없는 잡을 받으면 비워도 된다
+#     PROJECT_CI_RUNNER_TAG: '<runner 태그>'          # 이 GitLab의 Docker runner 태그. 항상 준다(비웠을 때의 동작은 확인하지 않았다)
 #
 # ref를 branch로 두면 작업 방식 저장소의 변경이 곧바로 모든 구현 저장소의 merge 관문을 바꾼다.
 # 고정하려면 태그를 쓴다.
 #
 # 전제:
 # - 구현 저장소의 stages에 test가 있다(stages를 따로 정하지 않았으면 기본값에 있다).
-# - runner 태그: runner가 태그 없는 잡을 받지 않으면(run_untagged=false) PROJECT_CI_RUNNER_TAG를 준다. 안 주면 잡이 pending에 머문다.
+# - runner 태그: PROJECT_CI_RUNNER_TAG를 항상 준다. runner가 태그 없는 잡을 받지 않으면(run_untagged=false) 태그 없이는 잡이 pending에 머문다.
 # - runner가 Docker 이미지로 잡을 돌린다(shell 실행이면 image가 무시된다. 그래도 돌도록 임시 폴더를 쓴다).
 #
 # 준비 (Maintainer, 한 번):

@@ -16,7 +16,8 @@ MR 본문은 커밋이 아니라 git hook이 볼 수 없다. 그래서 두 곳�
 - "갱신 필요"는 산출물을 고칠 문서 저장소 issue를 저장소까지 적은 참조(`doc#21`, `group/doc#21`, issue URL)로 가리킨다.
   맨 `#21`은 MR이 있는 구현 저장소의 issue로 읽히므로 받지 않는다.
 - "필요 없음"은 이유가 있어야 한다. `<이유>`처럼 견본 자리표시자를 그대로 두면 실패다.
-- 코드 블록(```), HTML 주석, 인용(`>`) 안의 줄은 보지 않는다.
+- 울타리 코드 블록(``` 또는 ~~~), HTML 주석, 인용(`>`) 안의 줄은 보지 않는다(들여쓴 코드 블록은 센다).
+- CI에서는 참조가 MR이 있는 구현 저장소 자신(`CI_PROJECT_PATH`)을 가리키면 실패다.
 """
 
 from __future__ import annotations
@@ -32,10 +33,13 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8")
 
 LINE = re.compile(r"^[ \t*_\-]*영역 산출물[*_ \t]*[:：][*_ \t]*(갱신 필요|필요 없음)(.*)$", re.MULTILINE)
-ISSUE_REF = re.compile(r"(?:(?<![\w#/])[\w.\-]+(?:/[\w.\-]+)*#\d+)|(?:https?://\S+/-/issues/\d+)")
+ISSUE_REF = re.compile(
+    r"(?:(?<![\w#/.\-])([A-Za-z0-9][A-Za-z0-9_.\-]*(?:/[A-Za-z0-9][A-Za-z0-9_.\-]*)*)#\d+)"
+    r"|(?:https?://[^/\s]+/((?:[^/\s]+/)*[^/\s]+)/-/issues/\d+)"
+)
 PLACEHOLDER = re.compile(r"<[^<>]+>")
 SEPARATORS = " \t-—–:,()·*_"
-CODE_BLOCK = re.compile(r"^[ \t]*```.*?^[ \t]*```[^\n]*$", re.MULTILINE | re.DOTALL)
+CODE_BLOCK = re.compile(r"^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$", re.MULTILINE | re.DOTALL)
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 QUOTE = re.compile(r"^[ \t]*>.*$", re.MULTILINE)
 TRUNCATED_NOTE = " (CI 변수는 MR 설명 앞 2700자만 담습니다. 줄을 설명 첫머리로 옮기세요)"
@@ -60,8 +64,14 @@ def check(body: str) -> str | None:
     rest = rest.strip().strip(SEPARATORS)
     if PLACEHOLDER.fullmatch(rest):
         return "'영역 산출물' 줄에 견본 자리표시자가 그대로 있습니다"
-    if kind == "갱신 필요" and not ISSUE_REF.search(rest):
-        return "'영역 산출물: 갱신 필요' 뒤에 문서 저장소 issue를 저장소까지 적은 참조(예: doc#21)가 없습니다"
+    if kind == "갱신 필요":
+        ref = ISSUE_REF.search(rest)
+        if not ref:
+            return "'영역 산출물: 갱신 필요' 뒤에 문서 저장소 issue를 저장소까지 적은 참조(예: doc#21)가 없습니다"
+        target = ref.group(1) or ref.group(2) or ""
+        own = os.environ.get("CI_PROJECT_PATH", "")
+        if own and target in (own, own.rsplit("/", 1)[-1]):
+            return "'영역 산출물: 갱신 필요'의 참조가 이 구현 저장소의 issue입니다. 문서 저장소 issue를 적습니다"
     if kind == "필요 없음" and not rest:
         return "'영역 산출물: 필요 없음' 뒤에 이유가 없습니다"
     return None

@@ -42,11 +42,26 @@ class CheckTest(unittest.TestCase):
             ("```\n영역 산출물: 필요 없음 — 예시\n```", "줄이 없습니다"),
             ("<!-- 영역 산출물: 필요 없음 — 예시 -->", "줄이 없습니다"),
             ("> 영역 산출물: 필요 없음 — 인용", "줄이 없습니다"),
+            ("~~~\n영역 산출물: 필요 없음 — 예시\n~~~", "줄이 없습니다"),
+            ("영역 산출물: 갱신 필요 — 이슈#21", "저장소까지"),
+            ("영역 산출물: 갱신 필요 — 참고 -#21", "저장소까지"),
+            ("영역 산출물: 갱신 필요 — 참고 .#21", "저장소까지"),
         ):
             with self.subTest(body=body):
                 reason = check(body)
                 self.assertIsNotNone(reason)
                 self.assertIn(word, reason or "")
+
+    def test_own_repo_reference_fails_in_ci(self) -> None:
+        os.environ["CI_PROJECT_PATH"] = "g/app"
+        try:
+            for body in ("영역 산출물: 갱신 필요 — app#12", "영역 산출물: 갱신 필요 — g/app#12",
+                         "영역 산출물: 갱신 필요 — https://h/g/app/-/issues/12"):
+                with self.subTest(body=body):
+                    self.assertIn("이 구현 저장소", check(body) or "")
+            self.assertIsNone(check("영역 산출물: 갱신 필요 — g/doc#3"))
+        finally:
+            del os.environ["CI_PROJECT_PATH"]
 
     def test_main_reads_env_and_file(self) -> None:
         env = "CI_MERGE_REQUEST_DESCRIPTION"
