@@ -5,7 +5,7 @@ description: 기능·모델 단위 안건을 마일스톤으로 끝까지 진행
 
 # 마일스톤 진행
 
-절차의 원본은 작업 방식 폴더의 `milestone/README.md`이고, 템플릿은 `milestone/templates/`(기록 `milestone-log.md`, 기능 원장 `feature-ledger.md`, 저장소 작업 지시서 `repo-issue.md`, 설계 `design-v0.md`·`design-spec.md`, 인수인계서 `handoff.md`)다. workspace에서는 보통 `../project/milestone/`에 있다. 이 스킬은 요약이다. 애매하면 README를 따른다.
+절차의 원본은 작업 방식 폴더의 `milestone/README.md`이고, 템플릿은 `milestone/templates/`(기록 `milestone-log.md`, 기능 원장 `feature-ledger.md`, 저장소 작업 지시서 `repo-issue.md`, 설계 `design-v0.md`·`design-spec.md`, 결정 기록 `adr.md`, 인수인계서 `handoff.md`)다. 구조 기준은 `rules/engineering-principles.md`(추상화 조건, 변경 예상 지점, 심각도, ADR)다. workspace에서는 보통 `../project/milestone/`에 있다. 이 스킬은 요약이다. 애매하면 README를 따른다.
 
 0·1단계는 확정, 2단계 이후는 합의한 흐름이다. **첫 마일스톤은 원장 1개·저장소 issue 직렬로 돌리고, 단계가 끝날 때마다 사용자에게 한 줄로 확인한다.**
 
@@ -35,18 +35,18 @@ description: 기능·모델 단위 안건을 마일스톤으로 끝까지 진행
 3. "밖에서 관찰할 수 있는 동작"까지만 쓴다. 기능 명세에 **AC 표**(AC ID, 기준, 증거 종류, 측정 방법)를 둔다.
 4. **QA 역할이 QA 시나리오를 AC와 함께 쓴다.** 깊음이면 QA가 리뷰어로 모든 AC가 잴 수 있는지 확인한다.
 5. 빈칸을 조용히 채우지 않는다. 결과에 영향이 있으면 `설계 미정`으로 묻는다. (잠정) 데이터로 조정할 기준값은 초기값을 고정해 AC로 쓰고 조정을 뗄 수 있다. 데이터 없이 정한 값이면 AC에 적는다.
-6. 그림은 조건이 맞을 때만 Mermaid로 넣는다.
+6. 그림은 조건이 맞을 때만 Mermaid로 넣는다. 영역 v0에 변경 예상 지점(`CP-<번호>`, 동작 단위, 원본)을 두고 기능 명세는 ID만 적는다. 0단계에서 정한 구조 결정은 ADR로 쓴다.
 7. **화면이 있는 기능이면 `ui-mockup` 스킬을 부른다.** 순서는 톤앤매너 → 화면 흐름 → 화면 정의 → 시안이다. 시안 PNG·PPT 경로를 사용자에게 보여 주고 **눈으로 확인받는다.** 고칠 점은 같은 버전에서 반영하고, 확인 뒤에 리뷰로 넘긴다. 이번 범위 밖 화면을 방향 확인용으로 함께 그렸으면 화면마다 해당 마일스톤을 표시한다.
-8. 다른 컨텍스트의 리뷰어(기본 반론자, 완료 조건이 중요하거나 깊음이면 QA)에게 넘긴다. blocker는 수정 2회까지, `설계 이의`면 0단계로.
+8. 다른 컨텍스트의 리뷰어(기본 반론자, 완료 조건이 중요하거나 깊음이면 QA, v0·변경 예상 지점·ADR을 바꾸거나 0단계 구조 결정이 있었으면 테크 리드)에게 넘긴다. 판단이 갈리면 마스터는 원칙 9절로 권고만 한다. 착수안을 함께 넘기고, blocker·major는 수정 2회까지(원칙 6절), `설계 이의`면 0단계로.
 9. 기록 1절을 채운다.
 
 ## 2. 원장 작성 (마스터)
 
 1. GitLab 그룹 마일스톤 `<slug>`를 만든다(`[git] group`).
 2. 기능 ID마다 문서 저장소에 원장 issue를 만든다: 제목 `[<기능 ID>] <한 줄 설명>`, 라벨 `ledger`, 마일스톤 `<slug>`, 본문은 `feature-ledger.md`.
-3. 기능이 건드리는 구현 저장소마다 `repo-issue.md`로 작업 지시서를 만든다: AC ID, 기능 명세 링크, `설계@SHA`, `verify`, 바꿀 경로, 예상 회차(기록용). issue 본문만 읽고 작업할 수 있게 쓴다.
+3. 기능이 건드리는 구현 저장소마다 `repo-issue.md`로 작업 지시서를 만든다: AC ID, 변경 예상 지점 ID, 기능 명세 링크, `설계@SHA`, `verify`와 복잡도 상한, 바꿀 경로, 예상 회차(기록용). issue 본문만 읽고 작업할 수 있게 쓴다.
 4. 저장소 issue마다 구현 에이전트를 고른다: 역할과 모델 등급을 원장에 적는다.
-5. 과제 설정 `[verify]`에 저장소 명령이 없으면 issue의 verify 칸에 "이 issue에서 만든다(후보)"를 적는다. 4단계 전에 마스터가 확정해 issue와 문서 MR의 `[verify]`에 적고, 리뷰어가 테스트·lint·AC 테스트를 모두 도는지 본다.
+5. 과제 설정 `[verify]`에 저장소 명령이 없으면 issue의 verify 칸에 "이 issue에서 만든다(후보)"를 적는다. 4단계 전에 마스터가 확정해 issue와 문서 MR의 `[verify]`에 적고, 리뷰어가 테스트·lint·포맷·복잡도 상한·AC 테스트를 모두 도는지 본다.
 6. 저장소 2개 이상이면 계약이 확정됐는지 본다. 기존 계약 안이면 진행, 계약 신설·의미 변경이 필요하면 멈추고 0단계로.
 7. merge 순서(문서 MR → 계약을 만드는 쪽 → 소비하는 쪽)를 적는다.
 8. 기록 2절을 채우고 **사용자 컨펌**을 받는다.
@@ -55,8 +55,8 @@ description: 기능·모델 단위 안건을 마일스톤으로 끝까지 진행
 
 - 마스터가 branch(`feature/<n>-<계정>`)를 만들어 `implementer`에게 넘긴다(모델 mid 상단 지정). 넘기는 것: 저장소 issue, 기능 명세·계약 경로, branch, 실행 폴더.
 - 구현자는 로컬 커밋까지 하고 고정 형식 보고를 남긴다. 멈춤(설계 미정, 의미 변경, 하네스, `paths` 밖)이면 원장 상태를 `멈춤(<사유>)`으로 바꾸고 처리한다.
-- 검수: 마스터가 head SHA로 새 worktree를 만들어 `runner`(모델 mid 지정)에게 넘기고, runner가 `verify`를 다시 돌려 exit code와 AC ID별 테스트 결과를 남긴다. 마스터가 "테스트" AC 행을 채운다. 마스터가 `git diff $(git merge-base origin/<default_branch> <head>)..<head>`를 저장소 밖 파일로 만들어 `council/roles/reviewer.md` 리뷰어(high, 마스터와 다른 모델)에게 경로를 넘긴다. 보안·데이터 경로면 인프라, 데이터 처리·평가면 AI 모델러 추가. 수정은 같은 branch, blocker 수정 2회까지.
-- 끝나는 조건: 최신 head에서 runner의 `verify` exit 0, 리뷰 blocker 0.
+- 검수: 마스터가 head SHA로 새 worktree를 만들어 `runner`(모델 mid 지정)에게 넘기고, runner가 `verify`를 다시 돌려 exit code와 AC ID별 테스트 결과를 남긴다. 마스터가 "테스트" AC 행을 채운다. 마스터가 `git diff $(git merge-base origin/<default_branch> <head>)..<head>`를 저장소 밖 파일로 만들어 `council/roles/reviewer.md` 리뷰어(high, 마스터와 다른 모델)에게 경로를 넘긴다. 보안·데이터 경로면 인프라, 데이터 처리·평가면 AI 모델러 추가. 리뷰어는 설계 적합성과 구조(원칙 4·6절)를 본다. 수정은 같은 branch, blocker·major를 고치고 2회까지. minor·스타일은 고치지 않아도 된다.
+- 끝나는 조건: 최신 head에서 runner의 `verify` exit 0, 리뷰 blocker·major 0.
 - MR: 마스터가 push하고 Draft MR(마일스톤 `<slug>`, `Closes #n`, 원장 링크, 확인한 것 / 안 한 것, 설계에 추가한 결정, verify 결과)을 올린다.
 
 ## 6~7. 구동·검증, QA (merge 전)

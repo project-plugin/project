@@ -19,6 +19,8 @@ plans = "docs/plans/"
 meetings = "docs/meetings/"
 # 인수인계서: 아키텍처, 완료된 기능, 흐름. merge 뒤 바뀐 부분만 고친다
 handoff = "docs/handoff.md"
+# 결정 기록(ADR): 구조 결정만. 작업 방식 rules/engineering-principles.md 8절
+adr = "docs/adr/"
 
 [design]
 # 화면 시안·톤앤매너의 기본 디자인 시스템. "moduops"(templates/design-systems/moduops/) 또는 "none"(고객 CI 등 과제 기준 사용)
@@ -40,6 +42,6 @@ allow_globs = []
 max_file_mb = 5
 
 [verify]
-# 저장소마다 테스트·lint를 한 번에 돌리는 명령. 마일스톤 4단계에서 실행자가 돌리고 마스터가 exit code를 본다.
+# 저장소마다 테스트·lint·포맷 검사·복잡도 상한을 한 번에 돌리는 명령(작업 방식 rules/engineering-principles.md 5절). 마일스톤 4단계에서 실행자가 돌리고 마스터가 exit code를 본다.
 # 저장소 폴더 이름 = "명령". 아직 없으면 비워 두고, 첫 저장소 issue에서 만든다.
 # ax-model = "python -m pytest -q"

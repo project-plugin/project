@@ -29,7 +29,7 @@
 
 | 폴더 | 내용 |
 | --- | --- |
-| [rules/](rules/) | 과제 무관 작업 규칙 (Git 절차·신원) |
+| [rules/](rules/) | 과제 무관 작업 규칙 (Git 절차·신원, [엔지니어링 원칙](rules/engineering-principles.md): 설계·구현·리뷰·검증·QA가 함께 쓰는 구조 기준, 변경 예상 지점, ADR) |
 | [council/](council/) | 회의체: 역할, 회의 절차, 모델 등급, 템플릿 (툴 중립) |
 | [milestone/](milestone/) | 마일스톤 절차(안건 검토 → 설계 → 원장 → 구현 → QA → merge → 회고), 기록·기능 원장·설계 템플릿 |
 | [skills/](skills/) | 재사용 스킬 (`SKILL.md` 표준). 증류 결과가 쌓이는 곳 |
