@@ -84,7 +84,7 @@ glab api --hostname <[git] host> -X POST projects/<id>/issues \
 
 제목은 `-f`(문자열 그대로)로 넘긴다. `-F`는 값을 JSON으로 해석하므로 `[#1] ...`처럼 `[`로 시작하는 제목이 오류가 난다. 본문 파일(`@file`)과 `true` 같은 값만 `-F`로 넘긴다.
 
-담당자는 사용자 id로 넘긴다(`-F "assignee_ids=<id>"`, id는 `glab api "users?username=<username>"`). 등록 직후 같은 issue·MR을 다시 조회해 저장된 본문이 원본 파일과 같은지, 담당자가 들어갔는지 확인한다. Windows에서는 콘솔 인코딩 때문에 비교가 틀리게 나올 수 있으므로 응답을 파일로 받아 UTF-8로 비교한다(`python -X utf8`). 토큰이나 비밀값은 본문 파일·명령줄·로그에 남기지 않는다.
+담당자는 사용자 id로 넘긴다(`-F "assignee_id=<id>"`. `assignee_ids`는 glab에서 배열로 넘어가지 않아 무시된다, id는 `glab api "users?username=<username>"`). 등록 직후 같은 issue·MR을 다시 조회해 저장된 본문이 원본 파일과 같은지, 담당자가 들어갔는지 확인한다. Windows에서는 콘솔 인코딩 때문에 비교가 틀리게 나올 수 있으므로 응답을 파일로 받아 UTF-8로 비교한다(`python -X utf8`). 토큰이나 비밀값은 본문 파일·명령줄·로그에 남기지 않는다.
 
 ## 예외
 
