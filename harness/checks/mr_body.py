@@ -7,13 +7,16 @@ MR 본문은 커밋이 아니라 git hook이 볼 수 없다. 그래서 두 곳�
 
     python <project>/harness/checks/mr_body.py --file mr.md
 
-통과하는 줄 (앞의 `- `·`* `·`**` 는 있어도 된다):
+통과하는 줄. 한 줄로 쓰고, 본문 **첫머리 가까이** 둔다(CI 변수는 MR 설명 앞 2700자만 담는다).
+앞의 `- `·`* `·`**`는 있어도 된다.
 
     영역 산출물: 갱신 필요 — doc#21
     영역 산출물: 필요 없음 — <이유>
 
-- "갱신 필요"는 산출물을 고칠 문서 issue 링크(`<저장소>#<번호>`, `#<번호>`, issue URL)가 있어야 한다.
-- "필요 없음"은 이유가 있어야 한다.
+- "갱신 필요"는 산출물을 고칠 문서 저장소 issue를 저장소까지 적은 참조(`doc#21`, `group/doc#21`, issue URL)로 가리킨다.
+  맨 `#21`은 MR이 있는 구현 저장소의 issue로 읽히므로 받지 않는다.
+- "필요 없음"은 이유가 있어야 한다. `<이유>`처럼 견본 자리표시자를 그대로 두면 실패다.
+- 코드 블록(```), HTML 주석, 인용(`>`) 안의 줄은 보지 않는다.
 """
 
 from __future__ import annotations
@@ -28,22 +31,37 @@ for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8")
 
-LINE = re.compile(r"^[\s>*_\-]*영역 산출물[*_\s]*[:：][*_\s]*(갱신 필요|필요 없음)(.*)$", re.MULTILINE)
-ISSUE_REF = re.compile(r"(?:[\w.\-/]*#\d+)|(?:/-/issues/\d+)")
+LINE = re.compile(r"^[ \t*_\-]*영역 산출물[*_ \t]*[:：][*_ \t]*(갱신 필요|필요 없음)(.*)$", re.MULTILINE)
+ISSUE_REF = re.compile(r"(?:(?<![\w#/])[\w.\-]+(?:/[\w.\-]+)*#\d+)|(?:https?://\S+/-/issues/\d+)")
+PLACEHOLDER = re.compile(r"<[^<>]+>")
 SEPARATORS = " \t-—–:,()·*_"
+CODE_BLOCK = re.compile(r"^[ \t]*```.*?^[ \t]*```[^\n]*$", re.MULTILINE | re.DOTALL)
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+QUOTE = re.compile(r"^[ \t]*>.*$", re.MULTILINE)
+TRUNCATED_NOTE = " (CI 변수는 MR 설명 앞 2700자만 담습니다. 줄을 설명 첫머리로 옮기세요)"
+
+
+def visible(body: str) -> str:
+    """줄바꿈을 맞추고 코드 블록·HTML 주석·인용을 뺀다."""
+    text = (body or "").replace("\r\n", "\n").replace("\r", "\n")
+    for pattern in (CODE_BLOCK, HTML_COMMENT, QUOTE):
+        text = pattern.sub("", text)
+    return text
 
 
 def check(body: str) -> str | None:
     """문제가 없으면 None, 있으면 사유 한 줄."""
-    matches = LINE.findall(body or "")
+    matches = LINE.findall(visible(body))
     if not matches:
         return "MR 본문에 '영역 산출물: 갱신 필요 — <문서 issue>' 또는 '영역 산출물: 필요 없음 — <이유>' 줄이 없습니다"
     if len(matches) > 1:
         return "'영역 산출물' 줄이 둘 이상입니다. 하나만 둡니다"
     kind, rest = matches[0]
-    rest = rest.strip(SEPARATORS)
+    rest = rest.strip().strip(SEPARATORS)
+    if PLACEHOLDER.fullmatch(rest):
+        return "'영역 산출물' 줄에 견본 자리표시자가 그대로 있습니다"
     if kind == "갱신 필요" and not ISSUE_REF.search(rest):
-        return "'영역 산출물: 갱신 필요' 뒤에 산출물을 고칠 문서 issue 링크(예: doc#21)가 없습니다"
+        return "'영역 산출물: 갱신 필요' 뒤에 문서 저장소 issue를 저장소까지 적은 참조(예: doc#21)가 없습니다"
     if kind == "필요 없음" and not rest:
         return "'영역 산출물: 필요 없음' 뒤에 이유가 없습니다"
     return None
@@ -62,6 +80,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     reason = check(body)
     if reason:
+        if not args.file and os.environ.get("CI_MERGE_REQUEST_DESCRIPTION_IS_TRUNCATED") == "true":
+            reason += TRUNCATED_NOTE
         print(f"[mr-body] {reason}", file=sys.stderr)
         return 1
     print("[mr-body] 영역 산출물 줄 확인")

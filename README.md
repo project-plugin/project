@@ -73,13 +73,14 @@
 
 1. `project/`를 workspace에 clone한다.
 2. 문서 저장소에 [templates/project.toml](templates/project.toml)을 복사해 과제 값을 채운다. 작업자마다 개인 설정 `~/.config/project/user.toml`([견본](templates/user.toml): issue·MR 담당자)과 `~/.config/project/models.toml`([견본](templates/models.toml))을 둔다.
-3. 하네스를 건다. 설정에 적힌 저장소마다 `core.hooksPath`와 `project.config`를 지정한다.
+3. GitLab 그룹 라벨을 만든다: 유형 라벨 `feature`, `bugfix`, `hotfix`, `docs`, `chore` ([Git 절차](rules/git-workflow.md) 1절).
+4. 하네스를 건다. 설정에 적힌 저장소마다 `core.hooksPath`와 `project.config`를 지정한다.
 
    ```bash
    python project/harness/install.py docs/project.toml
    ```
 
-4. 툴을 연결한다.
+5. 툴을 연결한다.
 
 | 툴 | 규칙 | 스킬·역할 |
 | --- | --- | --- |
@@ -87,8 +88,8 @@
 | Codex | 저장소 `AGENTS.md` 첫머리에 `../project/AGENTS.md`를 먼저 읽으라고 적음 | plugin 설치 (`.codex-plugin/plugin.json`) |
 | Antigravity | 저장소 `AGENTS.md`(위와 같음) | 저장소 `.agents/skills`를 `../project/skills`로 연결(junction) |
 
-5. 구현 저장소의 `.gitlab-ci.yml`에 [ci/mr-body.yml](ci/mr-body.yml)을 불러 MR 본문의 "영역 산출물" 줄을 검사한다(준비는 파일 머리말).
-6. 화면 시안 도구를 쓰려면 한 번 준비한다: `pip install playwright`, `cd project/tools/mockup && npm install` ([도구 설명](tools/mockup/README.md)).
+6. 구현 저장소의 `.gitlab-ci.yml`에 [ci/mr-body.yml](ci/mr-body.yml)을 불러 MR 본문의 "영역 산출물" 줄을 검사한다(준비는 파일 머리말).
+7. 화면 시안 도구를 쓰려면 한 번 준비한다: `pip install playwright`, `cd project/tools/mockup && npm install` ([도구 설명](tools/mockup/README.md)).
 
 | 스킬 | 언제 |
 | --- | --- |
