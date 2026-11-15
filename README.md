@@ -10,7 +10,7 @@
 └── <구현 저장소들>/
 ```
 
-에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 마일스톤(안건 검토부터 merge·회고까지)은 [milestone/README.md](milestone/README.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다. 설계·구현·리뷰·검증·QA가 함께 쓰는 구조 기준(추상화 조건, 변경 예상 지점, 공통 질문 8개, ADR)은 [rules/engineering-principles.md](rules/engineering-principles.md)에 있다.
+에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 마일스톤(안건 검토부터 merge·회고까지)은 [milestone/README.md](milestone/README.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다. 설계·구현·리뷰·검증·QA가 함께 쓰는 구조 기준(추상화 조건, 변경 예상 지점, 공통 질문 8개, ADR)은 [rules/engineering-principles.md](rules/engineering-principles.md)에, 데이터 분석·모델링·평가가 함께 쓰는 신뢰 기준(누수·분할·베이스라인, 정답 없는 평가, 같은 조건 비교, 모델 결정 기록)은 [rules/data-ai-principles.md](rules/data-ai-principles.md)에 있다.
 
 ## council과 milestone
 
@@ -35,7 +35,7 @@
                                            → 사람이 결정
 ```
 
-역할은 기획·테크 리드·AI 모델러·BE·FE·인프라·QA·도메인 전문가·반론자 중 안건에 필요한 만큼만 부른다. 반론자는 근거와 심각도(blocker/major/minor)로만 반론하고, 기각된 반론도 이유와 함께 남는다.
+역할은 기획·테크 리드·AI 모델러·BE·FE·인프라·QA·도메인 전문가·데이터 도메인·데이터 분석·반론자 중 안건에 필요한 만큼만 부른다. 반론자는 근거와 심각도(blocker/major/minor)로만 반론하고, 기각된 반론도 이유와 함께 남는다.
 
 ### milestone 흐름
 
