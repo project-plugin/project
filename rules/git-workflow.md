@@ -13,6 +13,7 @@ issue 생성 → default branch 확인 → 작업 branch → [#n] 커밋 → pus
 - 변경 전에 **대상 저장소마다** issue를 만든다. 여러 저장소를 함께 바꾸면 저장소마다 issue를 따로 두고 서로 링크한다.
 - issue에는 목적, 범위, 완료 조건을 적는다. 마일스톤 issue는 완료 조건 문장 대신 AC ID와 기능 명세 링크를 적는다.
 - [마일스톤](../milestone/README.md)에 속한 일이면 GitLab 그룹 마일스톤(`<slug>`)을 걸고, 기능 원장 issue 링크를 적는다.
+- **담당자(Assignee)를 사람으로 지정한다.** 담당자는 과제 설정 `[git] assignee`(GitLab username)이고, 없으면 issue를 만드는 GitLab 계정이다. 에이전트 전용 계정으로 만들 때는 그 계정을 담당자로 두지 않는다. `[git] assignee`가 없으면 멈추고 사용자에게 묻는다. 실제 작업한 에이전트(역할·모델)는 담당자가 아니라 원장·보고에 적는다.
 - glab 인증이나 issue 생성이 안 되면 branch 생성과 커밋을 하지 않고 막힌 이유를 보고한다.
 
 ## 2. 기준 branch
@@ -57,7 +58,7 @@ GitLab 계정명은 `glab api user`의 `username`이다.
 ## 5. MR
 
 - 대상은 2절의 `default_branch`. 설명에 `Closes #<issue 번호>`를 넣어 merge 시 issue가 닫히게 한다.
-- 만들 때 merge 후 source branch 삭제(`remove_source_branch`)를 켠다.
+- 만들 때 merge 후 source branch 삭제(`remove_source_branch`)를 켜고, 담당자를 1절과 같은 사람으로 지정한다.
 - 마일스톤에 속한 MR은 같은 그룹 마일스톤을 걸고 설명에 기능 원장 링크를 넣는다. QA를 통과할 때까지 Draft로 둔다. Draft는 마스터가 [Draft 게이트](../milestone/README.md#draft-게이트)를 확인하고 푼다. 푼 뒤 head가 바뀌면 다시 Draft로 돌린다.
 - 아직 검토할 상태가 아니면 Draft로 올린다.
 - 설명에는 변경 내용, 확인한 것, 확인하지 않은 것을 나눠 적는다.
@@ -83,7 +84,7 @@ glab api --hostname <[git] host> -X POST projects/<id>/issues \
 
 제목은 `-f`(문자열 그대로)로 넘긴다. `-F`는 값을 JSON으로 해석하므로 `[#1] ...`처럼 `[`로 시작하는 제목이 오류가 난다. 본문 파일(`@file`)과 `true` 같은 값만 `-F`로 넘긴다.
 
-등록 직후 같은 issue·MR을 다시 조회해 저장된 본문이 원본 파일과 같은지 확인한다. Windows에서는 콘솔 인코딩 때문에 비교가 틀리게 나올 수 있으므로 응답을 파일로 받아 UTF-8로 비교한다(`python -X utf8`). 토큰이나 비밀값은 본문 파일·명령줄·로그에 남기지 않는다.
+담당자는 사용자 id로 넘긴다(`-F "assignee_ids=<id>"`, id는 `glab api "users?username=<username>"`). 등록 직후 같은 issue·MR을 다시 조회해 저장된 본문이 원본 파일과 같은지, 담당자가 들어갔는지 확인한다. Windows에서는 콘솔 인코딩 때문에 비교가 틀리게 나올 수 있으므로 응답을 파일로 받아 UTF-8로 비교한다(`python -X utf8`). 토큰이나 비밀값은 본문 파일·명령줄·로그에 남기지 않는다.
 
 ## 예외
 

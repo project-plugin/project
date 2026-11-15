@@ -35,6 +35,7 @@ group = "<그룹 경로>"
 merge = "human"
 protected_branches = ["main"]
 # identity = "<이름> <이메일>"
+# assignee = "<GitLab username>"  # issue·MR 담당자(사람). 없으면 만드는 계정. 에이전트 전용 계정으로 만들면 필수
 commit_pattern = '^\[#\d+\] (feat|fix|docs|chore|refactor|test): .+'
 
 [data]
