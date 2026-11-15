@@ -194,7 +194,7 @@
 - 시안에서 임시로 정한 값은 그 버전 README의 "설계 미정"에 적고 정의서에서 정한다.
 - 예외: 정의서 전에 만든 시안은 탐색용이다. 정의서를 쓴 뒤 다음 버전에서 정의서에 맞춘다.
 - 시안을 만들고 다시 뽑는 방법은 `ui-mockup` 스킬과 [tools/mockup](../tools/mockup/README.md)에 있다.
-- 톤앤매너가 없고 고객 CI 같은 과제 기준도 없으면 기본 디자인 시스템 [ModuOps](../templates/design-systems/moduops/README.md)로 만든다. 과제 설정 `[design] system`으로 바꿀 수 있다.
+- 톤앤매너는 과제 설정 `[design] system`을 따른다. `"moduops"`면 [ModuOps 공용 톤앤매너](../templates/design-systems/moduops/tone-and-manner.md)를 그대로 쓰고, `"none"`이면 과제마다 만든다([ModuOps README](../templates/design-systems/moduops/README.md) "언제 쓰나"). 공용을 쓰는 과제는 과제 값(용어, 단위, 기준 시각·갱신 방식)만 "과제 덧붙임"으로 `[docs] design`/`<화면 저장소>/README.md`에 적는다. 공용 항목을 바꾸려면 공용 톤앤매너 10절 절차를 따른다.
 - **마스터는 화면이 있는 기능이면 1단계에서 `ui-mockup` 스킬을 부른다**(0단계에서 `council` 스킬을 부르는 것과 같다). 시안 PNG·PPT를 사용자에게 보여 주고 확인받은 뒤 설계 리뷰로 넘긴다. 이 확인은 사람 개입으로 기록 "측정"에 적는다.
 - 방향을 보이려고 이번 범위 밖 화면을 함께 그릴 수 있다. 그 화면에는 해당 마일스톤을 표시하고, 깊게 정의하는 것은 이번 범위 화면뿐이다.
 

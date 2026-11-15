@@ -21,6 +21,8 @@ meetings = "docs/meetings/"
 handoff = "docs/handoff.md"
 # 결정 기록(ADR): 구조 결정만. 작업 방식 rules/engineering-principles.md 8절
 adr = "docs/adr/"
+# 설계 요청서: brief 스킬이 저장하고 사용자가 마일스톤에 넘긴다. 없으면 문서 저장소의 briefs/
+briefs = "docs/briefs/"
 
 [design]
 # 화면 시안·톤앤매너의 기본 디자인 시스템. "moduops"(templates/design-systems/moduops/) 또는 "none"(고객 CI 등 과제 기준 사용)
