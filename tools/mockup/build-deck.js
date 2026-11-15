@@ -23,7 +23,7 @@ const PNG = path.join(VER, "png");
 const hex = (c) => String(c).replace(/^#/, "").toUpperCase();
 const C = Object.fromEntries(Object.entries(Object.assign({
   primary: "2F6FEB", ink: "141414", text: "4B4B4B", sub: "787878", muted: "999999",
-  line: "DDDDDD", panel: "F8F8F7", white: "FFFFFF", dark: "141414", darkText: "D0D0D0", darkSub: "9A9A9A",
+  line: "DDDDDD", frame: "CBD2D4", panel: "F8F8F7", white: "FFFFFF", dark: "141414", darkText: "D0D0D0", darkSub: "9A9A9A",
 }, D.theme && D.theme.colors)).map(([k, v]) => [k, hex(v)]));
 // 어두운 슬라이드(표지·챕터)의 강조색과 바닥글색. 바탕(dark)을 브랜드 색으로 바꾸면 primary가 묻히므로 따로 받는다
 C.darkAccent = C.darkAccent || C.primary;
@@ -54,7 +54,7 @@ function T(s, text, x, y, w, h, o = {}) {
 function R(s, x, y, w, h, fill, o = {}) {
   const opt = { x, y, w, h, fill: fill ? { color: fill } : { type: "none" }, line: o.line ? { color: o.line, width: o.lw || 0.75 } : { type: "none" } };
   if (o.radius) opt.rectRadius = o.radius;
-  if (o.shadow) opt.shadow = { type: "outer", color: "000000", opacity: 0.08, blur: 6, offset: 2, angle: 90 };
+  if (o.shadow) opt.shadow = Object.assign({ type: "outer", color: "000000", opacity: 0.08, blur: 6, offset: 2, angle: 90 }, o.shadow === true ? {} : o.shadow);
   s.addShape(o.radius ? pres.shapes.ROUNDED_RECTANGLE : pres.shapes.RECTANGLE, opt);
 }
 function L(s, x1, y1, x2, y2, color, o = {}) {
@@ -65,6 +65,12 @@ function L(s, x1, y1, x2, y2, color, o = {}) {
   });
 }
 const bullets = (items) => items.map((t, i) => ({ text: t, options: { bullet: true, breakLine: i < items.length - 1 } }));
+// 화면 장은 화면을 크게 두려고 머리를 줄인다
+function screenHeader(s, d) {
+  if (d.kicker) T(s, d.kicker, 0.4, 0.1, 9, 0.2, { fontSize: 8.5, bold: true, color: C.primary });
+  T(s, d.title || "", 0.4, 0.3, 12.4, 0.36, { fontSize: 17, bold: true, color: C.ink });
+  if (d.subtitle) T(s, d.subtitle, 0.4, 0.66, 12.4, 0.24, { fontSize: 10, color: C.sub });
+}
 function header(s, d) {
   if (d.kicker) T(s, d.kicker, 0.6, 0.38, 9, 0.3, { fontSize: 12, bold: true, color: C.primary });
   T(s, d.title || "", 0.6, 0.72, 12, 0.6, { fontSize: 28, bold: true, color: C.ink });
@@ -109,28 +115,30 @@ const KINDS = {
     }
     return s;
   },
-  // 왼쪽 화면 PNG, 오른쪽 번호 설명, 아래 캡션
+  // 왼쪽 화면 PNG(크게), 오른쪽 번호 설명. 캡션은 바닥글과 겹쳐 그리지 않고 발표자 노트에 붙인다
   screen(d) {
     const s = pres.addSlide({ masterName: "CONTENT" });
-    header(s, d);
+    screenHeader(s, d);
     const file = path.join(PNG, d.image + ".png");
     if (!fs.existsSync(file)) throw new Error("PNG 없음: " + file + " (shoot.py 를 먼저 실행)");
     const [pw, ph] = pngSize(file);
-    const bw = 7.6, bh = 4.75;
+    const bw = 9.5, bh = 5.9;
     const k = Math.min(bw / pw, bh / ph), w = pw * k, h = ph * k;
-    const x = 0.6, y = 1.9;
-    R(s, x, y, w, h, C.white, { line: C.line, shadow: true });
+    const x = 0.4, y = 0.98;
+    // 흰 바탕에 흰 화면이라 테두리를 진하게, 그림자를 짙고 넓게 둔다
+    R(s, x, y, w, h, C.white, { line: C.frame, shadow: { opacity: 0.22, blur: 14, offset: 4 } });
     s.addImage({ path: file, x, y, w, h, altText: d.alt || ("화면 시안 " + d.image) });
-    const cx = 8.75, gap = 1.58;
+    const cx = x + w + 0.22, tx = cx + 0.34, tw = 12.95 - tx, top = 1.02;
+    const n = (d.callouts || []).length, gap = (6.85 - top) / Math.max(n, 3);
     (d.callouts || []).forEach(([label, desc], i, a) => {
-      const cy = 1.95 + i * gap;
-      R(s, cx, cy, 0.36, 0.36, C.primary, { radius: 0.06 });
-      T(s, String(i + 1), cx, cy, 0.36, 0.36, { fontSize: 13, bold: true, color: C.white, align: "center" });
-      T(s, label, cx + 0.52, cy - 0.02, 3.9, 0.4, { fontSize: 16, bold: true, color: C.ink });
-      T(s, desc, cx + 0.52, cy + 0.44, 3.95, 1.05, { fontSize: 12, color: C.text, valign: "top", lineSpacingMultiple: 1.2 });
-      if (i < a.length - 1) L(s, cx + 0.52, cy + gap - 0.1, 12.75, cy + gap - 0.1, C.line);
+      const cy = top + i * gap;
+      R(s, cx, cy, 0.3, 0.3, C.primary, { radius: 0.06 });
+      T(s, String(i + 1), cx, cy, 0.3, 0.3, { fontSize: 11, bold: true, color: C.white, align: "center" });
+      T(s, label, tx, cy - 0.02, tw, 0.3, { fontSize: 12, bold: true, color: C.ink });
+      T(s, desc, tx, cy + 0.36, tw, gap - 0.5, { fontSize: 9.5, color: C.text, valign: "top", lineSpacingMultiple: 1.2 });
+      if (i < a.length - 1) L(s, tx, cy + gap - 0.08, 12.9, cy + gap - 0.08, C.line);
     });
-    if (d.caption) T(s, d.caption, 0.6, y + h + 0.05, 7.6, 0.26, { fontSize: 11, color: C.sub });
+    if (d.caption) d.notes = [d.notes, d.caption].filter(Boolean).join("\n");
     return s;
   },
   // 화면 흐름: 열마다 상자, to 로 화살표
