@@ -25,6 +25,9 @@ const C = Object.fromEntries(Object.entries(Object.assign({
   primary: "2F6FEB", ink: "141414", text: "4B4B4B", sub: "787878", muted: "999999",
   line: "DDDDDD", panel: "F8F8F7", white: "FFFFFF", dark: "141414", darkText: "D0D0D0", darkSub: "9A9A9A",
 }, D.theme && D.theme.colors)).map(([k, v]) => [k, hex(v)]));
+// 어두운 슬라이드(표지·챕터)의 강조색과 바닥글색. 바탕(dark)을 브랜드 색으로 바꾸면 primary가 묻히므로 따로 받는다
+C.darkAccent = C.darkAccent || C.primary;
+C.darkFoot = C.darkFoot || "8A8A8A";
 const F = (D.theme && D.theme.font) || "Arial";
 const FOOT = D.footer || "";
 
@@ -35,8 +38,8 @@ if (D.author) pres.author = D.author;
 pres.theme = { headFontFace: F, bodyFontFace: F };
 pres.defineSlideMaster({
   title: "DARK", background: { color: C.dark },
-  objects: [{ text: { text: FOOT, options: { x: 0.6, y: 6.95, w: 6, h: 0.3, fontFace: F, fontSize: 9, color: "8A8A8A", margin: 0 } } }],
-  slideNumber: { x: 12.2, y: 6.95, w: 0.6, h: 0.3, fontFace: F, fontSize: 9, color: "8A8A8A", align: "right" },
+  objects: [{ text: { text: FOOT, options: { x: 0.6, y: 6.95, w: 6, h: 0.3, fontFace: F, fontSize: 9, color: C.darkFoot, margin: 0 } } }],
+  slideNumber: { x: 12.2, y: 6.95, w: 0.6, h: 0.3, fontFace: F, fontSize: 9, color: C.darkFoot, align: "right" },
 });
 pres.defineSlideMaster({
   title: "CONTENT", background: { color: C.white },
@@ -78,7 +81,7 @@ const KINDS = {
     const s = pres.addSlide({ masterName: "DARK" });
     T(s, d.title, 0.9, 1.7, 11.5, 0.8, { fontSize: 36, bold: true, color: C.white });
     if (d.subtitle) T(s, d.subtitle, 0.9, 2.6, 11.5, 0.6, { fontSize: 24, bold: true, color: C.white });
-    if (d.line) { R(s, 0.9, 3.45, 0.5, 0.5, C.primary); T(s, d.line, 1.6, 3.45, 10.8, 0.5, { fontSize: 16, color: C.darkText }); }
+    if (d.line) { R(s, 0.9, 3.45, 0.5, 0.5, C.darkAccent); T(s, d.line, 1.6, 3.45, 10.8, 0.5, { fontSize: 16, color: C.darkText }); }
     if (d.note) T(s, d.note, 0.9, 5.9, 11.5, 0.4, { fontSize: 12, color: C.darkSub });
     return s;
   },
@@ -97,7 +100,7 @@ const KINDS = {
   },
   divider(d) {
     const s = pres.addSlide({ masterName: "DARK" });
-    T(s, d.num, 0.9, 1.3, 3, 1.1, { fontSize: 66, bold: true, color: C.primary });
+    T(s, d.num, 0.9, 1.3, 3, 1.1, { fontSize: 66, bold: true, color: C.darkAccent });
     T(s, d.title, 0.9, 2.75, 11.5, 0.8, { fontSize: 36, bold: true, color: C.white });
     if (d.desc) T(s, d.desc, 0.9, 3.75, 11.5, 0.5, { fontSize: 18, color: C.darkText });
     if (d.items) {
