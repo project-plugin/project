@@ -16,9 +16,12 @@ description: 화면 시안을 HTML로 만들고 PNG와 검토용 PPT로 뽑는�
 
 ## 새 시안
 
-1. 과제 설정을 읽고 톤앤매너 문서와 화면 정의서(있으면)를 읽는다. 톤앤매너가 없으면 먼저 만들자고 제안한다. 고객 CI 같은 과제 기준이 없으면 **기본 디자인 시스템 ModuOps**(`templates/design-systems/moduops/`)의 기본 매핑으로 `templates/tone-and-manner.md`를 채운다. 과제 설정 `[design] system`이 있으면 그 값을 따른다.
+1. 과제 설정을 읽고 톤앤매너와 화면 정의서(있으면)를 읽는다. 톤앤매너는 과제 설정 `[design] system`으로 정한다.
+   - `"moduops"`: **공용 톤앤매너** `templates/design-systems/moduops/tone-and-manner.md`를 그대로 쓴다. 과제에 복사하지 않는다. 과제 화면 설계의 "과제 덧붙임"(용어, 단위, 기준 시각·갱신 방식 값)도 함께 읽는다.
+   - `"none"`: 과제 `[docs] design`/`<화면 저장소>/tone-and-manner.md`를 쓴다. 없으면 `templates/tone-and-manner.md` 틀로 먼저 만들자고 제안한다.
+   - 키가 없고 톤앤매너도 없으면 `"moduops"`를 제안한다.
 2. 이전 버전이 있으면 그 폴더를, 없으면 시안 틀을 `v<n>/`으로 복사한다. 시안 틀은 ModuOps를 쓰면 `templates/design-systems/moduops/mockup/`, 아니면 `templates/mockup/`이다.
-3. `src/app.css` 맨 위 `:root` 값을 톤앤매너 값으로 바꾼다(ModuOps 틀은 이미 토큰 값이다. 토큰 파일과 다른 값을 넣지 않는다). 정해지지 않은 값(예: 상태 색)은 임시값임을 README "설계 미정"에 적는다.
+3. `src/app.css` 맨 위 `:root` 값을 톤앤매너 값으로 바꾼다(ModuOps 틀은 이미 토큰 값이다. 토큰 파일과 다른 값을 넣지 않는다). 정해지지 않은 값(과제 기준 톤앤매너의 미정 항목, 공용 톤앤매너 11절의 정할 것, 10절의 변경 대기 항목)은 임시값임을 README "설계 미정"에 적는다. 공용 톤앤매너의 초안 항목은 기본값으로 그대로 쓴다.
 4. `src/app.js`에 화면을 하나씩 쓴다. 정상 흐름 화면과 함께 상태·예외 화면(값 없음, 지연, 실패)을 만든다.
 5. 다시 뽑기(아래)를 실행하고 PNG를 직접 열어 본다.
 6. `src/deck.json`을 쓴다: 표지, 챕터 구분, 화면마다 설명 3개(시작 상태 / 화면 조작 / 결과와 다음 단계), 부록(설계 미정). 발표자 노트에 근거 문서를 적는다.
