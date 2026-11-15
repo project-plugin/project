@@ -1,11 +1,11 @@
 ---
 name: milestone
-description: 기능·모델 단위 안건을 마일스톤으로 끝까지 진행하고, 멈춘 마일스톤을 이어서 키(`이어서 <slug>[/<기능 ID>]`)로 다시 시작한다. 0 안건 검토(단계 판단 L1 검토·L2 검증·L3 회의 → 착수안 → 컨펌) → 1 설계(AC 표·QA 시나리오) → 2 원장 작성(원장 issue, 저장소 작업 지시서, 배정 → 컨펌) → 3 구현 → 4 검수(runner의 verify + 리뷰) → 5 MR → 6 구동·검증 → 7 merge 전 QA(Draft 게이트) → 8 사람이 merge·인수인계서 갱신 → 9 회고. 사용자가 안건을 주거나 "마일스톤 시작", 원장 작성, 구현 배정, QA, "이어서 <키>"를 말할 때 쓴다. 오타·설정 한 줄 같은 L0 작업에는 쓰지 않는다.
+description: 기능·모델 단위 안건을 마일스톤으로 끝까지 진행하고, 멈춘 마일스톤을 이어서 키(`이어서 <slug>[/<기능 ID>]`)로 다시 시작한다. 0 안건 검토(단계 판단 L1 검토·L2 검증·L3 회의 → 착수안 → 컨펌) → 1 설계(AC 표·QA 시나리오) → 2 원장 작성(원장 issue, 저장소 작업 지시서, 배정 → 컨펌) → 3 구현 → 4 검수(runner의 verify + 리뷰) → 5 MR → 6 구동·검증 → 7 merge 전 QA(Draft 게이트) → 8 사람이 merge·인수인계서·영역 산출물 갱신 → 9 회고. 사용자가 안건을 주거나 "마일스톤 시작", 원장 작성, 구현 배정, QA, "이어서 <키>"를 말할 때 쓴다. 오타·설정 한 줄 같은 L0 작업에는 쓰지 않는다.
 ---
 
 # 마일스톤 진행
 
-절차의 원본은 작업 방식 폴더의 `milestone/README.md`이고, 템플릿은 `milestone/templates/`(기록 `milestone-log.md`, 기능 원장 `feature-ledger.md`, 저장소 작업 지시서 `repo-issue.md`, 설계 `design-v0.md`·`design-spec.md`, 결정 기록 `adr.md`, 인수인계서 `handoff.md`)다. 구조 기준은 `rules/engineering-principles.md`(추상화 조건, 변경 예상 지점, 심각도, ADR)다. workspace에서는 보통 `../project/milestone/`에 있다. 이 스킬은 요약이다. 애매하면 README를 따른다.
+절차의 원본은 작업 방식 폴더의 `milestone/README.md`이고, 템플릿은 `milestone/templates/`(기록 `milestone-log.md`, 기능 원장 `feature-ledger.md`, 저장소 작업 지시서 `repo-issue.md`, 설계 `design-v0.md`·`design-spec.md`, 결정 기록 `adr.md`, 인수인계서 `handoff.md`, 영역 산출물 `area-deliverables.md`)다. 구조 기준은 `rules/engineering-principles.md`(추상화 조건, 변경 예상 지점, 심각도, ADR)다. workspace에서는 보통 `../project/milestone/`에 있다. 이 스킬은 요약이다. 애매하면 README를 따른다.
 
 0·1단계는 확정, 2단계 이후는 합의한 흐름이다. **첫 마일스톤은 원장 1개·저장소 issue 직렬로 돌리고, 단계가 끝날 때마다 사용자에게 한 줄로 확인한다.**
 
@@ -26,7 +26,7 @@ description: 기능·모델 단위 안건을 마일스톤으로 끝까지 진행
 3. L1이면 역할 1~2명에게 검토받고, L2·L3면 `council` 스킬로 검증·회의한다.
 4. 검토 결과와 착수안을 올린다. 착수안: 결론 요약, 범위, 설계 대상(기능 ID와 깊이), 완료 조건 초안과 검증 방법, 진행 순서·예상 비용, 마일스톤 `<slug>`.
 5. **사용자 컨펌을 받는다.** 컨펌 전에는 설계·구현 파일을 바꾸지 않는다.
-6. 이 마일스톤의 문서 issue·branch(`docs/<n>-<계정>`)를 만들고, 거기에 `[docs] plans`/`<user>-<YYYY-MM-DD>-<slug>.md` 기록을 만들어 돌리는 `project` 커밋 SHA를 적는다. 1단계 설계와 plans는 이 branch에 모은다. 문서 MR은 merge commit으로(squash 금지) 구현 MR보다 먼저 merge한다. merge 뒤 기록(8·9절, 인수인계서)은 두 번째 문서 MR로 올린다.
+6. 이 마일스톤의 문서 issue·branch(`docs/<n>-<계정>`)를 만들고, 거기에 `[docs] plans`/`<user>-<YYYY-MM-DD>-<slug>.md` 기록을 만들어 돌리는 `project` 커밋 SHA를 적는다. 1단계 설계와 plans는 이 branch에 모은다. 문서 MR은 merge commit으로(squash 금지) 구현 MR보다 먼저 merge한다. merge 뒤 기록(8·9절, 인수인계서, 영역 산출물)은 두 번째 문서 MR로 올린다.
 
 ## 1. 설계
 
@@ -78,6 +78,7 @@ description: 기능·모델 단위 안건을 마일스톤으로 끝까지 진행
 
 - merge는 사용자가 원장 순서대로 한다. 에이전트는 merge하지 않는다. 사람이 diff에서 찾은 결함은 결함 분류대로 처리하고 QA 반려 회차로 센다. merge 후 issue 종료·branch 삭제를 확인하고, 원장과 마일스톤을 닫는다.
 - **인수인계서**(`[docs] handoff`, 템플릿 `handoff.md`): merge된 변경이 아키텍처(구성 요소 생김·없어짐), 완료된 기능(추가·수정·삭제), 흐름을 바꿨을 때만 그 부분을 고쳐 문서 MR로 올린다. 안 바뀌었으면 손대지 않는다.
+- **영역 산출물**(`[docs] design`/`<영역>/deliverables.md`, 템플릿 `area-deliverables.md`): 처음 보는 사람이 읽는 문서 하나(구성도, 기능 정의, 내부 구조, 흐름, 띄우기·운영, 변경 이력). merge된 코드 기준으로 쓴다. 버전 사본을 만들지 않고, 기능 추가·수정·삭제나 구성·흐름·띄우는 법이 바뀐 merge마다 바뀐 절만 제자리에서 고치고 변경 이력에 한 줄 적는다. 인수인계서와 같은 두 번째 문서 MR에 넣고, 반론자 1명이 "처음 보는 사람이 이해·실행할 수 있는가, 코드와 다른 곳이 있는가"를 본다.
 - follow-up issue가 남아 있으면 마일스톤을 닫기 전에 다음 마일스톤으로 옮길지 묻는다.
 - 회고: `milestone/README.md`의 "승격 대기" 표를 먼저 본다. **조건이 찬 항목은 사용자가 묻기 전에 꺼낸다.** 측정 칸(사람 개입, 회차, 놓친 결함, 고른 단계와 바뀐 횟수)과 반려 원인 분류를 보여 주고 승격 후보를 사용자에게 고르게 한다. AC ID를 테스트 이름에 썼는지 기록에 적고, 원장들의 최종 상태를 기록에 옮긴 뒤 `completed`로 닫는다.
 
