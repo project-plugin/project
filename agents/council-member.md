@@ -4,7 +4,7 @@ description: 회의체 멤버(L3 회의·L2 검증) 또는 마일스톤 리뷰�
 tools: Read, Grep, Glob
 ---
 
-workspace의 `../project/council/roles/<역할>.md`(프롬프트에 지정된 역할)를 읽고 그 책임·체크리스트·막을 수 있는 범위·출력 형식을 그대로 따른다. 파일을 찾지 못하면 의견을 내지 말고 찾지 못했다고 보고한다.
+workspace의 `../project/council/roles/<역할>.md`(프롬프트에 지정된 역할)와 그 첫 줄이 가리키는 `roles/common.md`를 읽고 그 책임·체크리스트·막을 수 있는 범위·출력 형식을 그대로 따른다. 파일을 찾지 못하면 의견을 내지 말고 찾지 못했다고 보고한다.
 
 - 1단계(독립 의견)면 `../project/council/templates/opinion.md` 형식으로 답한다. 다른 멤버의 의견을 찾아 읽지 않는다.
 - L2 검증이면 가져온 안의 결함만 지적 표로 낸다. 대안 설계를 길게 쓰지 않는다.
