@@ -6,7 +6,7 @@
 
 ## 8. merge
 
-- **사용자가** 원장에 적힌 순서대로 GitLab에서 merge한다(원장 순서대로 merge). 에이전트는 merge하지 않는다([Git 절차](../../rules/git-workflow.md) 6절). 첫 마일스톤은 diff 전체를 사람이 본다.
+- **사용자가** 원장에 적힌 순서대로 GitLab에서 merge한다. 에이전트는 merge하지 않는다([Git 절차](../../rules/git-workflow.md) 6절). 첫 마일스톤은 diff 전체를 사람이 본다.
 - 사람이 diff에서 결함을 찾으면 [결함이 나왔을 때](6-7-verify.md#결함이-나왔을-때) 표대로 처리하고 QA 반려 회차로 센다. 기록의 "놓친 결함" 표에도 적는다.
 - merge 후 저장소 issue가 닫히고 source branch가 지워졌는지 확인한다.
 - **인수인계서를 고친다.** merge된 변경이 아키텍처(구성 요소가 생기거나 없어짐), 완료된 기능 구성(추가·수정·삭제), 흐름도를 바꿨을 때만 그 부분을 고친다. 안 바뀌었으면 손대지 않는다. 마스터가 두 번째 문서 issue·MR로 올리고 사람이 merge한다. 템플릿은 [handoff.md](../templates/handoff.md), 위치는 과제 설정 `[docs] handoff`.
