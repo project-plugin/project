@@ -21,7 +21,7 @@
 | 목적 | 안건 하나를 **결정·검토**한다 | 기능·모델 하나를 **merge까지 완성**한다 |
 | 결과물 | 지적 표(L2) 또는 회의록·리포트(L3): 결론, 기각한 반론과 이유, 사람이 정할 질문 | 설계(AC 표·QA 시나리오), 기능 원장·저장소 issue, 코드, MR, QA 판정, 마일스톤 기록, 회고 |
 | 코드 변경 | 없음 | 있음 |
-| 에이전트 | `council-member`(역할별, 읽기 전용) | `council-member` + `implementer`(구현) + `runner`(실행·측정) |
+| 에이전트 | `council-member`(역할별, 읽기 전용), 반론자는 `council-isolated`(격리 호출) | `council-member` + `council-isolated`(반론자·4단계 리뷰어·7단계 QA 판정, 격리 호출) + `implementer`(구현) + `runner`(실행·측정) |
 | 사람 | 결론 중 최종 결정 | 착수안 컨펌, 원장 컨펌, merge, 회고 승격 |
 | 원본 문서 | [council/README.md](council/README.md), [회의 절차](council/meeting.md) | [milestone/README.md](milestone/README.md) |
 
@@ -82,11 +82,13 @@
 
 5. 툴을 연결한다.
 
-| 툴 | 규칙 | 스킬·역할 |
-| --- | --- | --- |
-| Claude Code | 저장소 `CLAUDE.md`에 `@../project/AGENTS.md` | plugin 설치: `/plugin marketplace add <workspace>/project` → `/plugin install project@project` |
-| Codex | 저장소 `AGENTS.md` 첫머리에 `../project/AGENTS.md`를 먼저 읽으라고 적음 | plugin 설치 (`.codex-plugin/plugin.json`) |
-| Antigravity | 저장소 `AGENTS.md`(위와 같음) | 저장소 `.agents/skills`를 `../project/skills`로 연결(junction) |
+| 툴 | 규칙 | 스킬·역할 | 격리 수단 | 지시 파일 이름 | 호출 기록 위치 | 출력 원문 위치 | 못 막음 | 격리 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Claude Code | 저장소 `CLAUDE.md`에 `@../project/AGENTS.md` | plugin 설치: `/plugin marketplace add <workspace>/project` → `/plugin install project@project` | 자료 묶음 폴더 + `council-isolated` 에이전트(`omitClaudeMd: true`로 auto-memory를 끔, 읽기 전용 도구) | `CLAUDE.md`, `CLAUDE.local.md`, `.claude/` (파일을 Read하면 그 폴더와 위쪽의 `CLAUDE.md`가 들어온다) | 하위 에이전트 대화 기록 `~/.claude/projects/<작업 폴더>/<세션>/subagents/agent-<id>.jsonl` (2.1.325에서 확인). 같은 tool_use가 기록에 두 줄씩 남음. 대조에서 빼는 도구 목록: `SubagentHandback`(결과 전달, 2.1.326에서 확인) | 같은 대화 기록의 마지막 응답 | 환경 정보(작업 폴더 경로 등), MCP 서버 지시문 | 확인함(2.1.326 (Claude Code), 툴 확인 시험) |
+| Codex | 저장소 `AGENTS.md` 첫머리에 `../project/AGENTS.md`를 먼저 읽으라고 적음 | plugin 설치 (`.codex-plugin/plugin.json`) | 자료 묶음 폴더 (툴별 설정은 정하지 않음) | `AGENTS.md` | 정하지 않음 | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
+| Antigravity | 저장소 `AGENTS.md`(위와 같음) | 저장소 `.agents/skills`를 `../project/skills`로 연결(junction) | 자료 묶음 폴더 (툴별 설정은 정하지 않음) | `AGENTS.md`, `GEMINI.md`, `.agents/` | 정하지 않음 | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
+
+격리 칸 값과 시험 방법은 [격리 호출](council/README.md#격리-호출) "툴 확인 시험"을 따른다(통과면 `확인함(<버전>, 툴 확인 시험)`, 시험 안 함이면 `미확인`).
 
 6. 구현 저장소의 `.gitlab-ci.yml`에 [ci/mr-body.yml](ci/mr-body.yml)을 불러 MR 본문의 "영역 산출물" 줄을 검사한다(준비는 파일 머리말).
 7. 화면 시안 도구를 쓰려면 한 번 준비한다: `pip install playwright`, `cd project/tools/mockup && npm install` ([도구 설명](tools/mockup/README.md)).
@@ -100,12 +102,18 @@
 
 툴별 plugin 형식은 자주 바뀐다. 설치할 때 각 툴 문서로 매니페스트 형식을 다시 확인한다(마지막 확인 2026-11-14, Codex 매니페스트는 미검증).
 
-## 하네스가 지금 막는 것
+## 강제 장치
 
-| 검사 | 시점 | 설정 키 |
-| --- | --- | --- |
-| 보호 데이터 파일(확장자·경로) stage 차단 | pre-commit | `[data] protected_globs` |
-| 큰 파일 차단 | pre-commit | `[data] max_file_mb` |
-| 보호 branch 직접 커밋 차단 | pre-commit | `[git] protected_branches` |
-| 커밋 신원 불일치 차단 | pre-commit | `[git] identity` |
-| 커밋 메시지 형식 | commit-msg | `[git] commit_pattern` |
+규칙을 기계가 막는지, 지시문인지 한곳에서 본다. 행은 ① 강제 장치가 있는 규칙 ② 한 번 이상 어겨진 지시문(강제 장치 칸 "없음")만 둔다. 지시문이 처음 어겨지면 행을 더하고 위반 기록에 마일스톤 slug·날짜를 위반마다 하나씩 적는다. 위반 기록이 두 개가 되면 회고 승격 후보다([AGENTS.md](AGENTS.md) 원칙 6). 표 행과 본문 표시는 규칙 칸의 `파일#절` 링크로 짝짓는다. 절은 본문 표시가 있는 줄에서 가장 가까운 위쪽 heading이다. 본문에 규칙 문장이 없는 행은 링크를 두지 않는다.
+
+| 규칙 | 강제 장치 | 시점 | 설정 키 | 위반이 보이는 곳 | 위반 기록 |
+| --- | --- | --- | --- | --- | --- |
+| [보호 branch 직접 커밋 금지](rules/git-workflow.md#2-기준-branch) | `하네스` | pre-commit | `[git] protected_branches` | 커밋 거부 메시지 | - |
+| [커밋 메시지 형식](rules/git-workflow.md#4-커밋-메시지) | `하네스` | commit-msg | `[git] commit_pattern` | 커밋 거부 메시지 | - |
+| [커밋 신원 일치](rules/git-workflow.md#4-커밋-메시지) | `하네스` | pre-commit | `[git] identity` | 커밋 거부 메시지 | - |
+| [보호 데이터 파일(확장자·경로) stage 금지](rules/git-workflow.md#4-커밋-메시지) | `하네스` | pre-commit | `[data] protected_globs` | 커밋 거부 메시지 | - |
+| 큰 파일 커밋 금지 | `하네스` | pre-commit | `[data] max_file_mb` | 커밋 거부 메시지 | - |
+| [MR 설명의 영역 산출물 줄](milestone/README.md#5-mr) | `CI` | MR 파이프라인 (`ci/mr-body.yml`을 불러 쓴 구현 저장소) | - | MR 파이프라인 실패 | - |
+| [재QA는 원장 전체 시나리오를 다시 돌린다](milestone/README.md#결함이-나왔을-때) | 없음 | 7단계 | - | 기록 7절 반려 표 | `project-flow-m1` (2026-11-15) |
+| [증거는 원장 댓글로 올린 것을 링크한다](milestone/README.md#주체와-권한) | 없음 | 4~7단계 | - | 원장 댓글 수 | `project-flow-m1` (2026-11-15) |
+| [측정값은 기록에 그때그때 적는다](skills/milestone/SKILL.md#공통) | 없음 | 단계 경계 | - | 기록 측정 칸 | `project-flow-m1` (2026-11-15) |

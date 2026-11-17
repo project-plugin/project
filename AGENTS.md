@@ -24,7 +24,10 @@
    - 코드로 검사할 수 있으면 → `harness/` 검사
    - 판단 절차면 → `skills/` 스킬
    - 과제에만 해당하면 → 과제 문서(제약사항·설계)
+   - 지시문이 어겨지면 [강제 장치 표](README.md#강제-장치)에 행을 두고 위반 기록(마일스톤·날짜)을 쌓는다. 위반 기록이 두 개가 되면 회고 승격 후보다. 승격 여부는 사람이 회고에서 정한다.
 7. **Git은 [작업 절차](rules/git-workflow.md)와 [신원 원칙](rules/git-identity.md)을 따른다.** 과제 값은 과제 설정 `[git]`에 있다. 마일스톤에서 push와 GitLab 쓰기는 마스터만 하고, merge는 사람이 한다.
+
+**표시 규약:** 규칙 뒤에 `하네스`·`CI`·`도구 구성(<툴> <버전>)` 표시가 있으면 강제 장치가 있는 규칙이고, 없으면 지시문이다. 강제 장치 목록은 [README](README.md#강제-장치)에 있다.
 
 ## 이 폴더 구성
 
@@ -35,7 +38,7 @@
 | [milestone/](milestone/) | 마일스톤 절차(안건 검토 → 설계 → 원장 → 구현 → QA → merge → 회고), 기록·기능 원장·설계 템플릿 |
 | [skills/](skills/) | 재사용 스킬 (`SKILL.md` 표준). 증류 결과가 쌓이는 곳 |
 | [tools/](tools/) | 스킬이 쓰는 도구 (화면 시안 PNG·PPT 생성) |
-| [agents/](agents/) | Claude Code용 얇은 에이전트 파일: `council-member`(회의·검증·리뷰·QA 판정, 읽기 전용), `implementer`(마일스톤 3단계 구현), `runner`(verify·구동·QA 시나리오 실행, 편집 없음). 모델은 적지 않고 마스터가 [등급](council/models.md)으로 지정한다 |
+| [agents/](agents/) | Claude Code용 얇은 에이전트 파일: `council-member`(회의·검증·리뷰·QA 판정, 읽기 전용), `council-isolated`([격리 호출](council/README.md#격리-호출)용 판단 역할: 반론자·4단계 리뷰어·7단계 QA 판정. 자료 묶음 안 사본만 읽음, 읽기 전용), `implementer`(마일스톤 3단계 구현), `runner`(verify·구동·QA 시나리오 실행, 편집 없음). 모델은 적지 않고 마스터가 [등급](council/models.md)으로 지정한다 |
 | [harness/](harness/) | git hook과 검사 스크립트. 툴과 무관하게 강제된다. MR 본문 검사(`checks/mr_body.py`)는 hook이 아니라 CI와 손으로 돌린다 |
 | [ci/](ci/) | 구현 저장소 `.gitlab-ci.yml`이 불러 쓰는 GitLab CI 템플릿 (MR 본문 검사) |
 | [templates/](templates/) | 새 과제용 견본: `project.toml`, 개인 설정 `user.toml`·`models.toml`, 톤앤매너, 화면 시안 틀, 기본 디자인 시스템(`design-systems/moduops/`: ModuOps 디자인 토큰, 공용 톤앤매너, 시안 틀) |
