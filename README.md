@@ -84,7 +84,7 @@
 
 | 툴 | 규칙 | 스킬·역할 | 격리 수단 | 지시 파일 이름 | 호출 기록 위치 | 출력 원문 위치 | 못 막음 | 격리 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Claude Code | 저장소 `CLAUDE.md`에 `@../project/AGENTS.md` | plugin 설치: `/plugin marketplace add <workspace>/project` → `/plugin install project@project` | 자료 묶음 폴더 + `council-isolated` 에이전트(`omitClaudeMd: true`로 auto-memory를 끔, 읽기 전용 도구) | `CLAUDE.md`, `CLAUDE.local.md`, `.claude/` (파일을 Read하면 그 폴더와 위쪽의 `CLAUDE.md`가 들어온다) | 하위 에이전트 대화 기록 `~/.claude/projects/<작업 폴더>/<세션>/subagents/agent-<id>.jsonl` (2.1.325에서 확인). 대조에서 빼는 파일 밖 호출: `SubagentHandback`(결과 전달, 2.1.326에서 확인). 같은 tool_use가 기록에 두 줄씩 남아 호출 id로 한 번만 센다 | 같은 대화 기록의 마지막 응답 | 환경 정보(작업 폴더 경로 등), MCP 서버 지시문 | 미확인 |
+| Claude Code | 저장소 `CLAUDE.md`에 `@../project/AGENTS.md` | plugin 설치: `/plugin marketplace add <workspace>/project` → `/plugin install project@project` | 자료 묶음 폴더 + `council-isolated` 에이전트(`omitClaudeMd: true`로 auto-memory를 끔, 읽기 전용 도구) | `CLAUDE.md`, `CLAUDE.local.md`, `.claude/` (파일을 Read하면 그 폴더와 위쪽의 `CLAUDE.md`가 들어온다) | 하위 에이전트 대화 기록 `~/.claude/projects/<작업 폴더>/<세션>/subagents/agent-<id>.jsonl` (2.1.325에서 확인). 같은 tool_use가 기록에 두 줄씩 남음. 대조에서 빼는 도구 목록: `SubagentHandback`(결과 전달, 2.1.326에서 확인) | 같은 대화 기록의 마지막 응답 | 환경 정보(작업 폴더 경로 등), MCP 서버 지시문 | 미확인 |
 | Codex | 저장소 `AGENTS.md` 첫머리에 `../project/AGENTS.md`를 먼저 읽으라고 적음 | plugin 설치 (`.codex-plugin/plugin.json`) | 자료 묶음 폴더 (툴별 설정은 정하지 않음) | `AGENTS.md` | 정하지 않음 | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
 | Antigravity | 저장소 `AGENTS.md`(위와 같음) | 저장소 `.agents/skills`를 `../project/skills`로 연결(junction) | 자료 묶음 폴더 (툴별 설정은 정하지 않음) | `AGENTS.md`, `GEMINI.md`, `.agents/` | 정하지 않음 | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
 
