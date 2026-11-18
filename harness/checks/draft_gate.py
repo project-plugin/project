@@ -42,7 +42,6 @@ SHA40 = re.compile(r"^[0-9a-f]{40}$")
 HEADS_CELL = re.compile(r"^[0-9a-f]{40}(, [0-9a-f]{40})*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 QUOTED = re.compile(r'^"(.*)"$')
-PLACEHOLDER = re.compile(r"^<[^<>]*>$")
 CLOSES = re.compile(r"\bCloses #(\d+)", re.IGNORECASE)
 TYPES = ("feature", "bugfix", "chore")
 VERDICTS = ("통과", "실패", "미확인", "")
@@ -238,7 +237,7 @@ def read_sub_line(board: Board, line: str, number: int) -> None:
     if not text.startswith("갈음:"):
         return
     match = SUB_LINE.match(text)
-    if not match or not match.group(6).strip() or PLACEHOLDER.match(match.group(6)):
+    if not match or not match.group(6).strip() or _lib().PLACEHOLDER.match(match.group(6)):
         board.problems.append(f"{number}행: 갈음 줄 형식이 아닙니다")
         return
     ancestor = int(match.group(1))
@@ -280,7 +279,7 @@ def valid_date(text: str) -> bool:
 
 def valid_phrase(text: str) -> bool:
     match = QUOTED.match(text)
-    return bool(match and match.group(1).strip() and not PLACEHOLDER.match(match.group(1)))
+    return bool(match and match.group(1).strip() and not _lib().PLACEHOLDER.match(match.group(1)))
 
 
 def read_waiver(board: Board, row: dict, line: int) -> None:
@@ -704,7 +703,7 @@ def config_values() -> dict:
 
 
 def filled(value: object) -> str | None:
-    return value if isinstance(value, str) and value and not PLACEHOLDER.match(value) else None
+    return value if isinstance(value, str) and value and not _lib().PLACEHOLDER.match(value) else None
 
 
 def resolve_sources(args: FetchArgs) -> tuple[str, dict]:
@@ -820,7 +819,15 @@ def write_snapshot(out: Path, repo: str, iid: int, snap: dict) -> Path:
 
 # ---------------------------------------------------------------- 실행
 
-def fail_input(message: str) -> int:
+def snapshot_header(path: str | None) -> str | None:
+    """읽을 수 있는 스냅숏이면 stdout 머리의 파일 sha256 줄."""
+    data = _lib().read_or_none(path)
+    return None if data is None else f"{PREFIX} 스냅숏 sha256 {hashlib.sha256(data).hexdigest()}"
+
+
+def fail_input(message: str, header: str | None = None) -> int:
+    if header:
+        print(header)
     print(f"{PREFIX} 입력 오류: {message}")
     print(f"{PREFIX} 결과: 입력 오류 1건")
     print(LIMIT)
@@ -828,8 +835,10 @@ def fail_input(message: str) -> int:
 
 
 class _Parser(argparse.ArgumentParser):
+    header: str | None = None
+
     def error(self, message: str) -> None:  # 인자 오류도 exit 2와 한계 문장으로 끝낸다
-        sys.exit(fail_input(message))
+        sys.exit(fail_input(message, self.header))
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -840,6 +849,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--ledgers-in", help="원장 저장소 GitLab 경로 (과제 설정 [git] ledger_repo를 덮음)")
     parser.add_argument("--host", help="GitLab 호스트 (없으면 과제 설정 [git] host)")
     parser.add_argument("--from-snapshot", help="저장한 스냅숏 파일로 다시 판정")
+    parser.header = snapshot_header(_lib().argv_value(sys.argv[1:] if argv is None else argv, "--from-snapshot"))
     args = parser.parse_args(argv)
     if bool(args.from_snapshot) == bool(args.mr) or (args.mr and not args.out):
         parser.error("--mr과 --out, 또는 --from-snapshot 하나를 줍니다")
@@ -854,16 +864,17 @@ def main(argv: list[str] | None = None) -> int:
             FetchArgs(args.mr, Path(args.out), args.clone, args.ledgers_in, args.host))
     except (lib.InputError, KeyError, TypeError, AttributeError) as exc:
         print(f"{PREFIX} 스냅숏 파일 없음 / 실행 harness {lib.harness_version()}", file=sys.stderr)
-        reason = str(exc) if isinstance(exc, lib.InputError) else f"GitLab 응답 형식이 틀렸습니다 ({type(exc).__name__})"
+        reason = (str(exc) if isinstance(exc, lib.InputError)
+                  else f"GitLab 응답 형식이 틀렸습니다 ({type(exc).__name__}: {exc})")
         return fail_input(reason)
     print(f"{PREFIX} 스냅숏 파일 {path} / 실행 harness {lib.harness_version()}", file=sys.stderr)
     try:
         snap, file_sha = load_snapshot(path)
         code, out = render(snap, file_sha)
     except lib.InputError as exc:
-        return fail_input(str(exc))
+        return fail_input(str(exc), snapshot_header(str(path)))
     except (KeyError, TypeError, AttributeError) as exc:
-        return fail_input(f"스냅숏 형식이 틀렸습니다 ({type(exc).__name__}: {exc})")
+        return fail_input(f"스냅숏 형식이 틀렸습니다 ({type(exc).__name__}: {exc})", snapshot_header(str(path)))
     print("\n".join(out))
     return code
 

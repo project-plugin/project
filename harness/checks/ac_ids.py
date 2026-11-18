@@ -370,12 +370,34 @@ def decoded(data: bytes | None, label: str, problems: list[str]) -> str | None:
         return None
 
 
+def header_line(issue: bytes | None, log: bytes | None) -> str:
+    """stdout 머리: 두 입력의 sha256 (읽지 못한 입력은 `없음`)."""
+    return (f"{PREFIX} issue sha256 {sha256_hex(issue) if issue is not None else '없음'}"
+            f" / verify 출력 sha256 {sha256_hex(log) if log is not None else '없음'}")
+
+
+def argv_value(argv: list[str], flag: str) -> str | None:
+    """인자 목록에서 `flag`의 첫 값 (`--x v`, `--x=v`). 인자 오류 때 머리 줄을 찍으려고 쓴다."""
+    for i, arg in enumerate(argv):
+        if arg == flag and i + 1 < len(argv):
+            return argv[i + 1]
+        if arg.startswith(flag + "="):
+            return arg[len(flag) + 1:]
+    return None
+
+
+def read_or_none(path: str | None) -> bytes | None:
+    if not path:
+        return None
+    try:
+        return Path(path).read_bytes()
+    except OSError:
+        return None
+
+
 def evaluate(inputs: Inputs) -> tuple[int, list[str]]:
     """stdout 줄과 exit code. 입출력 없이 바이트만 본다."""
-    out = [
-        f"{PREFIX} issue sha256 {sha256_hex(inputs.issue) if inputs.issue is not None else '없음'}"
-        f" / verify 출력 sha256 {sha256_hex(inputs.log) if inputs.log is not None else '없음'}"
-    ]
+    out = [header_line(inputs.issue, inputs.log)]
     problems = list(inputs.problems)
     issue_text = decoded(inputs.issue, "issue", problems)
     table = parse_issue_table(issue_text) if issue_text is not None else IssueTable()
@@ -446,7 +468,11 @@ class _Once(argparse.Action):
 
 
 class _Parser(argparse.ArgumentParser):
+    header: str | None = None  # 인자 오류 때도 읽을 수 있는 입력의 sha256 머리 줄을 먼저 찍는다
+
     def error(self, message: str) -> None:  # 인자 오류도 exit 2와 한계 문장으로 끝낸다
+        if self.header:
+            print(self.header)
         print(f"{PREFIX} 입력 오류: {message}")
         print(f"{PREFIX} 결과: 입력 오류 1건")
         print(LIMIT)
@@ -457,6 +483,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = _Parser(description=__doc__.splitlines()[0])
     parser.add_argument("--issue", action=_Once, help="저장소 issue 본문 파일 (하나)")
     parser.add_argument("--verify-log", action=_Once, help="verify 원출력 파일 (stdout+stderr, UTF-8)")
+    given = sys.argv[1:] if argv is None else argv
+    parser.header = header_line(read_or_none(argv_value(given, "--issue")),
+                                read_or_none(argv_value(given, "--verify-log")))
     args = parser.parse_args(argv)
     print(f"{PREFIX} issue {args.issue} / verify 출력 {args.verify_log} / harness {harness_version()}", file=sys.stderr)
     code, out = evaluate(read_inputs(args.issue, args.verify_log))

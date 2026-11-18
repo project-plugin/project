@@ -207,6 +207,19 @@ class AcIdsTest(unittest.TestCase):
         self.assertNotIn("| AC ID |", out)
         self.assertRegex(out.splitlines()[-2], r"^\[ac-ids\] 결과: 입력 오류 \d+건$")
         self.assertEqual(out.splitlines()[-1], ac_ids.LIMIT)
+        with tempfile.TemporaryDirectory() as tmp:  # 인자 오류(--issue 두 번)여도 읽을 수 있는 입력이면 머리 줄
+            issue_path, log_path = Path(tmp, "issue.md"), Path(tmp, "verify.log")
+            issue_path.write_text(issue(t(1)), encoding="utf-8")
+            log_path.write_text(pytest_line("test_f_ab_01_ac1"), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit) as raised:
+                ac_ids.main(["--issue", str(issue_path), "--issue", str(issue_path), "--verify-log", str(log_path)])
+            self.assertEqual(raised.exception.code, 2)
+            lines = out.getvalue().splitlines()
+            self.assertRegex(lines[0], head)
+            self.assertRegex(lines[-2], r"^\[ac-ids\] 결과: 입력 오류 \d+건$")
+            self.assertEqual(lines[-1], ac_ids.LIMIT)
 
     def test_f_pl_03_ac10_other_issue_tests(self) -> None:
         log = "\n".join(pytest_line(f"test_f_ab_02_ac{n}") for n in (1, 2))

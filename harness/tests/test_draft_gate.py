@@ -300,7 +300,7 @@ class DraftGateTest(unittest.TestCase):
         two = [ledger(), ledger(works=[work(f"{REPO}#5")], rows=[], mrs=[mrrow(head=OTHER)])]
         code, out = gate(snapshot(two))
         self.assertEqual(code, 1, out)
-        self.assertIn("G10", out)
+        self.assertIn("원장마다 !6의 판정 head가 다릅니다 (G10)", out)
         for name, cell in {"7자": HEAD[:7], "대문자": HEAD.upper()}.items():
             with self.subTest(case=name):
                 self.assertEqual(gate(snapshot([ledger(rows=[row("F-AB-01-AC1", cell)])]))[0], 2)
@@ -381,6 +381,14 @@ class DraftGateTest(unittest.TestCase):
         data = responses([body], issues, {5: raw_mr(5, first, "Closes #5"), 6: raw_mr(6, second, "Closes #6")})
         result = world.fetch("--clone", str(clone), mr_ref=f"{PROJECT}!5", data=data)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        wrong = first[:-1] + ("0" if first[-1] != "0" else "1")  # clone에 없는 조상 SHA: exit 2가 아니라 A2의 exit 1
+        world.out = world.root / "run-a2"
+        bad_line = responses([body.replace(f"!5 head {first}", f"!5 head {wrong}")], issues,
+                             {5: raw_mr(5, first, "Closes #5"), 6: raw_mr(6, second, "Closes #6")})
+        result = world.fetch("--clone", str(clone), mr_ref=f"{PROJECT}!5", data=bad_line)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("(A2)", result.stdout)
+        world.out = world.root / "run"
         result = world.fetch(mr_ref=f"{PROJECT}!5", data=data)
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn("--clone", result.stdout)
@@ -570,6 +578,8 @@ class DraftGateTest(unittest.TestCase):
         code, out = gate(snap)
         self.assertEqual(code, 2, out)
         self.assertIn(f"원장 {DOC}#40", out)
+        self.assertRegex(out.splitlines()[0], r"^\[draft-gate\] 스냅숏 sha256 [0-9a-f]{64}$")  # 실패 경로에도 머리 줄
+        self.assertEqual(out.splitlines()[-1], draft_gate.LIMIT)
         snap = snapshot()
         snap["issues"]["5"]["description"] += " "
         code, out = gate(snap)
