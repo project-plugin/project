@@ -244,7 +244,7 @@ PYTEST_LINE = re.compile(rf"^\S+::.*? ({_PYTEST_WORD})(?: \(.*\))?(?: +\[ *\d+%\
 PYTEST_SUMMARY = re.compile(rf"^({_PYTEST_WORD}) \S+::\S")
 UNITTEST_HEAD = re.compile(r"^\w+ \([\w.]+\)(?: \.\.\. (.*))?$")
 UNITTEST_TAIL = re.compile(r" \.\.\. (.*)$")
-PLAYWRIGHT_LINE = re.compile(r"^\s*(✓|ok|✘|x|-)\s+\d+\s+(?:\[[^\]]*\]\s+›\s+)?\S+:\d+:\d+ › .+$")
+PLAYWRIGHT_LINE = re.compile(r"^\s*(✓|ok|✘|x|-)\s+\d+\s+(?:\[[^\]]*\]\s+›\s+)?\S+:\d+:\d+\s+›\s+.+$")
 PLAYWRIGHT_RESULTS = {"✓": PASS, "ok": PASS, "✘": FAIL, "x": FAIL, "-": EXCLUDED}
 TEST_NAME = re.compile(r"(?<![A-Za-z0-9_])test_f_([a-z]{2,4})_(\d{2,})_ac(\d+)(?!\d)")
 

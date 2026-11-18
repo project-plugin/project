@@ -113,12 +113,19 @@ class AcIdsTest(unittest.TestCase):
             "test_f_ab_01_ac1_x (test_a.T.test_f_ab_01_ac1_x)\n합성 docstring 첫 줄 ... ok",
             "  ✓  1 [chromium] › e2e/a.spec.ts:10:3 › 묶음 › test_f_ab_01_ac1 화면 (2.1s)",
             "  ok 1 [chromium] › e2e/a.spec.ts:10:3 › test_f_ab_01_ac1 화면 (2.1s)",
-            "  ✓  54 a.spec.ts:189:1 › test_f_ab_01_ac1_head (6.4s)",
-            "  ok 2 e2e/a.spec.ts:3:5 › 묶음 › test_f_ab_01_ac1 화면",
         ):
             with self.subTest(log=log):
                 code, out, _ = run(issue(t(1)), log)
                 self.assertEqual(code, 0, out)
+        playwright = "\n".join([
+            "  ✓  1 [chromium] › e2e/a.spec.ts:10:3 › test_f_ab_01_ac1 화면 (2.1s)",
+            "  ✓  54 x.spec.ts:189:1 › test_f_ab_01_ac2_head (6.4s)",
+        ])
+        code, out, _ = run(issue(t(1), t(2)), playwright)
+        self.assertEqual(code, 0, out)
+        self.assertIn("playwright 2)", out.split("\n")[1], out)
+        for n in (1, 2):
+            self.assertTrue(table_row(out, f"F-AB-01-AC{n}").endswith("| 있음 |"), out)
         noise = "\n".join([
             "_____________ test_f_ab_01_ac1_x _____________",
             '  File "tests/test_a.py", line 3, in test_f_ab_01_ac1_x',
