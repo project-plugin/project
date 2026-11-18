@@ -85,3 +85,6 @@
 | [재QA는 원장 전체 시나리오를 다시 돌린다](milestone/stages/6-7-verify.md#결함이-나왔을-때) | 없음 | 7단계 | - | 기록 7절 반려 표 | `project-flow-m1` (2026-11-15) |
 | [증거는 원장 댓글로 올린 것을 링크한다](milestone/README.md#주체와-권한) | 없음 | 4~7단계 | - | 원장 댓글 수 | `project-flow-m1` (2026-11-15) |
 | [측정값은 기록에 그때그때 적는다](milestone/README.md#기록) | 없음 | 단계 경계 | - | 기록 측정 칸 | `project-flow-m1` (2026-11-15) |
+| [작업 기준과 MR 대상은 `default_branch`](rules/git-workflow.md#2-기준-branch) | 없음 | 0단계, MR | - | MR 대상 branch, issue 자동 종료 안 됨 | `plugin-diet` (2026-11-17) |
+| [모든 blocker·major는 결정 표에 한 행씩](council/minutes.md#요약-회의록) | 없음 | 요약 회의록 커밋 | - | 9단계 원문 삭제 확인 표 | `plugin-diet` (2026-11-17) |
+| [단계별로 정한 자료만 복사하고 규칙 사본을 센다](council/isolation.md#절차) | 없음 | 격리 호출 | - | 묶음 사본 목록 대조 | `plugin-diet` (2026-11-17) |
