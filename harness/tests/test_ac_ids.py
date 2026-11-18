@@ -113,6 +113,8 @@ class AcIdsTest(unittest.TestCase):
             "test_f_ab_01_ac1_x (test_a.T.test_f_ab_01_ac1_x)\n합성 docstring 첫 줄 ... ok",
             "  ✓  1 [chromium] › e2e/a.spec.ts:10:3 › 묶음 › test_f_ab_01_ac1 화면 (2.1s)",
             "  ok 1 [chromium] › e2e/a.spec.ts:10:3 › test_f_ab_01_ac1 화면 (2.1s)",
+            "  ✓  54 a.spec.ts:189:1 › test_f_ab_01_ac1_head (6.4s)",
+            "  ok 2 e2e/a.spec.ts:3:5 › 묶음 › test_f_ab_01_ac1 화면",
         ):
             with self.subTest(log=log):
                 code, out, _ = run(issue(t(1)), log)
