@@ -1,0 +1,8 @@
+# lint 설정 (F-PL-03 3.1). 지금은 복잡도 상한 C901 하나만 본다. 대상은 harness/와 tools/.
+# 실행: uvx --offline ruff@0.17.5 check --no-cache harness tools
+
+[lint]
+select = ["C901"]
+
+[lint.mccabe]
+max-complexity = 10
