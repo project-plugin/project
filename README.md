@@ -82,7 +82,9 @@
 | [보호 데이터 파일(확장자·경로) stage 금지](rules/git-workflow.md#4-커밋-메시지) | `하네스` | pre-commit | `[data] protected_globs` | 커밋 거부 메시지 | - |
 | 큰 파일 커밋 금지 | `하네스` | pre-commit | `[data] max_file_mb` | 커밋 거부 메시지 | - |
 | [MR 설명의 영역 산출물 줄](milestone/stages/3-5-build.md#5-mr) | `CI` | MR 파이프라인 (`ci/mr-body.yml`을 불러 쓴 구현 저장소) | - | MR 파이프라인 실패 | - |
-| [재QA는 원장 전체 시나리오를 다시 돌린다](milestone/stages/6-7-verify.md#결함이-나왔을-때) | 없음 | 7단계 | - | 기록 7절 반려 표 | `project-flow-m1` (2026-11-15) |
+| [테스트 AC마다 통과한 테스트](milestone/stages/3-5-build.md#4-검수) (`harness/checks/ac_ids.py`) | 스크립트 (손으로) | 4단계 실행자, merge 뒤 검증 | `[verify]` | AC ID 검사 exit 1·2 | - |
+| [Draft 게이트](milestone/stages/6-7-verify.md#draft-게이트) (`harness/checks/draft_gate.py`) | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 | `[git] host`·`group`·`ledger_repo` | 게이트 exit 1·2, 원장 Draft 게이트 줄의 스냅숏 sha256 | - |
+| [재QA는 그 기능의 전체 시나리오를 다시 돌린다](milestone/stages/6-7-verify.md#결함이-나왔을-때) | 없음 | 7단계 | - | 기록 7절 반려 표 | `project-flow-m1` (2026-11-15) |
 | [증거는 원장 댓글로 올린 것을 링크한다](milestone/README.md#주체와-권한) | 없음 | 4~7단계 | - | 원장 댓글 수 | `project-flow-m1` (2026-11-15) |
 | [측정값은 기록에 그때그때 적는다](milestone/README.md#기록) | 없음 | 단계 경계 | - | 기록 측정 칸 | `project-flow-m1` (2026-11-15) |
 | [작업 기준과 MR 대상은 `default_branch`](rules/git-workflow.md#2-기준-branch) | 없음 | 0단계, MR | - | MR 대상 branch, issue 자동 종료 안 됨 | `plugin-diet` (2026-11-17) |
