@@ -14,7 +14,7 @@ issue 생성 → default branch 확인 → 작업 branch → [#n] 커밋 → pus
 - issue에는 목적, 범위, 완료 조건을 적는다. 마일스톤 issue는 완료 조건 문장 대신 AC ID와 기능 명세 링크를 적는다.
 - [마일스톤](../milestone/README.md)에 속한 일이면 GitLab 그룹 마일스톤(`<slug>`)을 걸고, 기능 원장 issue 링크를 적는다.
 - **담당자(Assignee)를 사람으로 지정한다.** 담당자는 개인 설정 `~/.config/project/user.toml`의 `assignee`(GitLab username, 견본 [templates/user.toml](../templates/user.toml))다. 값이 없거나 견본의 `<...>` 그대로면: 사람이 자기 계정으로 만들 때는 그 계정을 담당자로 하고, 에이전트가 만들 때는 멈추고 사용자에게 묻는다(에이전트 계정을 담당자로 두지 않는다). 사람마다 다른 값이라 공용 과제 설정(`project.toml`)에 두지 않는다(두면 받은 사람 모두 같은 담당자가 된다). 예전 과제 설정에 `[git] assignee`가 남아 있으면 읽지 않고, 지우는 문서 issue를 만든다. MR 담당자는 그 MR이 닫을 issue의 담당자를 따른다. 실제 작업한 에이전트(역할·모델)는 담당자가 아니라 원장·보고에 적는다.
-- **라벨을 단다.** 유형 라벨 하나(`feature`, `bugfix`, `hotfix`, `docs`, `chore`. 3절 branch 작업 유형과 같은 값)와, 마일스톤 일감이면 기능 ID 라벨(예: `F-AB-01`)을 단다. 원장(`ledger`)과 영역 산출물 issue(`deliverables`) 라벨은 그대로 더한다. 진행 단계(`qa`, `blocked` 등)는 라벨로 두지 않는다(GitLab 상태와 원장에 있다). 라벨은 과제 설정 `[git] group`의 **그룹 라벨**이다. 없는 이름을 issue·MR에 넘기면 GitLab이 프로젝트 라벨을 새로 만들어 버리므로, 달기 전에 `glab api --hostname <[git] host> "groups/<그룹 경로, /는 %2F>/labels?search=<라벨>"`로 있는지 보고, 없으면 `glab api --hostname <[git] host> -X POST groups/<그룹 경로>/labels -f name=<라벨> -f color=<색>`으로 먼저 만든다. 유형 라벨 5개는 과제를 붙일 때 한 번([README](../README.md) "새 과제에 붙이기"), 기능 ID 라벨은 마일스톤 2단계에서 마스터가 만든다.
+- **라벨을 단다.** 유형 라벨 하나(`feature`, `bugfix`, `hotfix`, `docs`, `chore`. 3절 branch 작업 유형과 같은 값)와, 마일스톤 일감이면 기능 ID 라벨(예: `F-AB-01`)을 단다. 원장(`ledger`)과 영역 산출물 issue(`deliverables`) 라벨은 그대로 더한다. 진행 단계(`qa`, `blocked` 등)는 라벨로 두지 않는다(GitLab 상태와 원장에 있다). 라벨은 과제 설정 `[git] group`의 **그룹 라벨**이다. 없는 이름을 issue·MR에 넘기면 GitLab이 프로젝트 라벨을 새로 만들어 버리므로, 달기 전에 `glab api --hostname <[git] host> "groups/<그룹 경로, /는 %2F>/labels?search=<라벨>"`로 있는지 보고, 없으면 `glab api --hostname <[git] host> -X POST groups/<그룹 경로>/labels -f name=<라벨> -f color=<색>`으로 먼저 만든다. 유형 라벨 5개는 과제를 붙일 때 한 번([README](../README.md#새-과제에-붙이기)), 기능 ID 라벨은 v0 기능 목록에 ID를 넣을 때 마스터가 만든다(마일스톤 2단계에서도 없으면 만든다).
 - glab 인증이나 issue 생성이 안 되면 branch 생성과 커밋을 하지 않고 막힌 이유를 보고한다.
 
 ## 2. 기준 branch
@@ -60,10 +60,10 @@ GitLab 계정명은 `glab api user`의 `username`이다.
 
 - 대상은 2절의 `default_branch`. 설명에 `Closes #<issue 번호>`를 넣어 merge 시 issue가 닫히게 한다.
 - 만들 때 merge 후 source branch 삭제(`remove_source_branch`)를 켜고, 담당자와 라벨을 1절대로 단다(issue와 같은 값).
-- 마일스톤에 속한 MR은 같은 그룹 마일스톤을 걸고 설명에 기능 원장 링크를 넣는다. QA를 통과할 때까지 Draft로 둔다. Draft는 마스터가 [Draft 게이트](../milestone/README.md#draft-게이트)를 확인하고 푼다. 푼 뒤 head가 바뀌면 다시 Draft로 돌린다.
+- 마일스톤에 속한 MR은 같은 그룹 마일스톤을 걸고 설명에 기능 원장 링크를 넣는다. QA를 통과할 때까지 Draft로 둔다. Draft는 마스터가 [Draft 게이트](../milestone/stages/6-7-verify.md#draft-게이트)를 확인하고 푼다. 푼 뒤 head가 바뀌면 다시 Draft로 돌린다.
 - 아직 검토할 상태가 아니면 Draft로 올린다.
 - 설명에는 변경 내용, 확인한 것, 확인하지 않은 것을 나눠 적는다.
-- 구현 저장소 MR은 설명에 "영역 산출물: 갱신 필요 / 필요 없음 + 이유"를 적는다(기준은 [영역 산출물](../milestone/README.md#영역-산출물) "언제 고치나"). "갱신 필요"면 문서 저장소 issue(라벨 `deliverables`)를 만들어 MR에 링크한다. 만드는 주체: 마일스톤 안은 마스터(두 번째 문서 issue로 대신한다), 마일스톤 밖은 MR을 만든 사람이나 에이전트. merge 뒤 그 issue로 산출물을 고친다. "필요 없음"은 다음 마일스톤 0단계에서 마스터가 diff와 대조한다. 줄 형식은 `영역 산출물: 갱신 필요 — <문서 저장소>#<번호>` 또는 `영역 산출물: 필요 없음 — <이유>`이고, 설명 첫머리 가까이 한 줄로 둔다(CI 변수는 설명 앞 2700자만 담는다). [harness/checks/mr_body.py](../harness/checks/mr_body.py)가 검사한다. 구현 저장소는 `.gitlab-ci.yml`에 [ci/mr-body.yml](../ci/mr-body.yml)을 불러 MR 파이프라인에서 검사하고(툴과 무관하게 막는다), MR을 올리는 쪽은 올리기 전에 같은 스크립트를 본문 파일에 돌린다. 설명을 고친 뒤에는 MR 파이프라인을 새로 돌린다(이전 잡 Retry는 옛 설명을 본다).
+- 구현 저장소 MR은 설명에 "영역 산출물: 갱신 필요 / 필요 없음 + 이유"를 적는다(기준은 [영역 산출물](../milestone/stages/8-9-close.md#영역-산출물) "언제 고치나"). "갱신 필요"면 문서 저장소 issue(라벨 `deliverables`)를 만들어 MR에 링크한다. 만드는 주체는 마일스톤 안은 마스터(두 번째 문서 issue로 대신), 밖은 MR을 만든 사람이나 에이전트이고, merge 뒤 그 issue로 산출물을 고친다. "필요 없음"은 다음 마일스톤 0단계에서 마스터가 diff와 대조한다. 줄 형식은 `영역 산출물: 갱신 필요 — <문서 저장소>#<번호>` 또는 `영역 산출물: 필요 없음 — <이유>`이고, 설명 첫머리 가까이 한 줄로 둔다(CI 변수는 설명 앞 2700자만 담는다). [harness/checks/mr_body.py](../harness/checks/mr_body.py)가 검사한다. 구현 저장소는 `.gitlab-ci.yml`에 [ci/mr-body.yml](../ci/mr-body.yml)을 불러 MR 파이프라인에서 검사하고(툴과 무관하게 막는다), MR을 올리는 쪽은 올리기 전에 같은 스크립트를 본문 파일에 돌린다. 설명을 고친 뒤에는 MR 파이프라인을 새로 돌린다(이전 잡 Retry는 옛 설명을 본다).
 
 ## 6. 누가 무엇을
 

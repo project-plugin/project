@@ -5,7 +5,7 @@ description: 화면 시안을 HTML로 만들고 PNG와 검토용 PPT로 뽑는�
 
 # 화면 시안
 
-규칙의 원본은 작업 방식 폴더의 `milestone/README.md` "화면 설계"이고, 도구 설명은 `tools/mockup/README.md`다. workspace에서는 보통 `../project/`에 있다.
+규칙의 원본은 작업 방식 폴더의 `milestone/stages/1-design.md#화면-설계`이고, 도구 설명은 `tools/mockup/README.md`다. workspace에서는 보통 `../project/`에 있다.
 
 ## 원칙
 
@@ -38,7 +38,7 @@ node   <project>/tools/mockup/build-deck.js <버전 폴더>
 
 ## 점검
 
-PNG와 PPT를 열어 본 뒤에만 완료로 보고한다. 마일스톤 1단계에서 불렸으면 PNG 폴더와 PPT 경로를 사용자에게 보여 주고 확인을 받은 뒤에 마일스톤으로 돌아간다. 1단계는 이 스킬을 부르기 전에 기존 시안 연결부터 묻는다(마일스톤 README "화면 설계").
+PNG와 PPT를 열어 본 뒤에만 완료로 보고한다. 마일스톤 1단계에서 불렸으면 PNG 폴더와 PPT 경로를 사용자에게 보여 주고 확인을 받은 뒤에 마일스톤으로 돌아간다. 1단계는 이 스킬을 부르기 전에 기존 시안 연결부터 묻는다(`milestone/stages/1-design.md#화면-설계`).
 
 - 상태는 색 + 기호 + 글자로 구분하는가 (색만으로 구분하지 않음)
 - 값이 없는 칸을 0이나 정상으로 그리지 않았는가 (빗금, '—', 사유)

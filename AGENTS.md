@@ -7,7 +7,7 @@
 1. 과제 설정을 찾는다. 작업 중인 저장소의 `git config project.config` 값이 경로다. 값이 없으면 `../docs/project.toml`을 본다. 둘 다 없으면 작업하지 말고 보고한다.
 2. 개인 설정 `~/.config/project/`의 `user.toml`(담당자)과 `models.toml`(모델)을 읽는다. 없으면 견본(`templates/`)을 알려 주고, 필요할 때 사용자에게 묻는다.
 3. 설정의 `[docs]`가 가리키는 문서를 읽는다. 제약사항을 먼저 읽고, 작업 지도(`SITEMAP.md`)에서 요청에 맞는 최소 경로를 고른다.
-4. 안건을 받으면 L0이 아닌 한 [마일스톤](milestone/README.md) 0단계를 따른다: 단계(L1 검토·L2 검증·L3 회의)에 맞게 검토하고, 검토 결과와 **착수안**(이렇게 하겠다)을 올려 사용자 컨펌을 받은 뒤에 설계에 들어간다.
+4. 안건을 받으면 L0이 아닌 한 [마일스톤](milestone/README.md#단계-파일) 0단계를 따른다: 단계(L1 검토·L2 검증·L3 회의)에 맞게 검토하고, 검토 결과와 **착수안**(이렇게 하겠다)을 올려 사용자 컨펌을 받은 뒤에 설계에 들어간다.
 
 ## 우선순위
 
@@ -35,10 +35,10 @@
 | --- | --- |
 | [rules/](rules/) | 과제 무관 작업 규칙 (Git 절차·신원, [엔지니어링 원칙](rules/engineering-principles.md): 설계·구현·리뷰·검증·QA가 함께 쓰는 구조 기준, 변경 예상 지점, ADR, [데이터·AI 원칙](rules/data-ai-principles.md): 분석·모델 결과의 신뢰 기준, 도메인 맥락, 모델 결정 기록) |
 | [council/](council/) | 회의체: 역할, 회의 절차, 모델 등급, 템플릿 (툴 중립) |
-| [milestone/](milestone/) | 마일스톤 절차(안건 검토 → 설계 → 원장 → 구현 → QA → merge → 회고), 기록·기능 원장·설계 템플릿 |
+| [milestone/](milestone/) | 마일스톤 절차(공통 README + 단계 파일), 기록·기능 원장·설계 템플릿 |
 | [skills/](skills/) | 재사용 스킬 (`SKILL.md` 표준). 증류 결과가 쌓이는 곳 |
 | [tools/](tools/) | 스킬이 쓰는 도구 (화면 시안 PNG·PPT 생성) |
-| [agents/](agents/) | Claude Code용 얇은 에이전트 파일: `council-member`(회의·검증·리뷰·QA 판정, 읽기 전용), `council-isolated`([격리 호출](council/README.md#격리-호출)용 판단 역할: 반론자·4단계 리뷰어·7단계 QA 판정. 자료 묶음 안 사본만 읽음, 읽기 전용), `implementer`(마일스톤 3단계 구현), `runner`(verify·구동·QA 시나리오 실행, 편집 없음). 모델은 적지 않고 마스터가 [등급](council/models.md)으로 지정한다 |
+| [agents/](agents/) | Claude Code용 얇은 에이전트 파일: `council-member`(회의·검증·리뷰·QA 판정, 읽기 전용), `council-isolated`([격리 호출](council/isolation.md)용 판단 역할, 자료 묶음 안 사본만 읽음), `implementer`(마일스톤 3단계 구현), `runner`(verify·구동·QA 시나리오 실행, 편집 없음). 모델은 적지 않고 마스터가 [등급](council/models.md)으로 지정한다 |
 | [harness/](harness/) | git hook과 검사 스크립트. 툴과 무관하게 강제된다. MR 본문 검사(`checks/mr_body.py`)는 hook이 아니라 CI와 손으로 돌린다 |
 | [ci/](ci/) | 구현 저장소 `.gitlab-ci.yml`이 불러 쓰는 GitLab CI 템플릿 (MR 본문 검사) |
 | [templates/](templates/) | 새 과제용 견본: `project.toml`, 개인 설정 `user.toml`·`models.toml`, 톤앤매너, 화면 시안 틀, 기본 디자인 시스템(`design-systems/moduops/`: ModuOps 디자인 토큰, 공용 톤앤매너, 시안 틀) |
