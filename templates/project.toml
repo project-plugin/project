@@ -46,6 +46,8 @@ protected_branches = ["main"]
 # identity = "<이름> <이메일>"
 # 담당자(assignee)는 사람마다 달라 여기에 두지 않는다. 개인 설정 ~/.config/project/user.toml (견본 templates/user.toml)
 commit_pattern = '^\[#\d+\] (feat|fix|docs|chore|refactor|test): .+'
+# Draft 게이트가 원장을 받을 문서 저장소. 경로 = group/ledger_repo (harness/checks/draft_gate.py)
+ledger_repo = "<문서 저장소 이름>"
 
 [data]
 # 커밋을 막을 파일. 파일 이름이나 저장소 기준 경로에 맞춘다(대소문자 무시).

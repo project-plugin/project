@@ -35,7 +35,7 @@
 | --- | --- |
 | [rules/](rules/) | 과제 무관 작업 규칙 (Git 절차·신원, [엔지니어링 원칙](rules/engineering-principles.md): 설계·구현·리뷰·검증·QA가 함께 쓰는 구조 기준, 변경 예상 지점, ADR, [데이터·AI 원칙](rules/data-ai-principles.md): 분석·모델 결과의 신뢰 기준, 도메인 맥락, 모델 결정 기록) |
 | [council/](council/) | 회의체: 역할, 회의 절차, 모델 등급, 템플릿 (툴 중립) |
-| [milestone/](milestone/) | 마일스톤 절차(공통 README + 단계 파일), 기록·기능 원장·설계 템플릿 |
+| [milestone/](milestone/) | 마일스톤 절차(공통 README + 단계 파일), 기록·마일스톤 원장·설계 템플릿 |
 | [skills/](skills/) | 재사용 스킬 (`SKILL.md` 표준). 증류 결과가 쌓이는 곳 |
 | [tools/](tools/) | 스킬이 쓰는 도구 (화면 시안 PNG·PPT 생성) |
 | [agents/](agents/) | Claude Code용 얇은 에이전트 파일: `council-member`(회의·검증·리뷰·QA 판정, 읽기 전용), `council-isolated`([격리 호출](council/isolation.md)용 판단 역할, 자료 묶음 안 사본만 읽음), `implementer`(마일스톤 3단계 구현), `runner`(verify·구동·QA 시나리오 실행, 편집 없음). 모델은 적지 않고 마스터가 [등급](council/models.md)으로 지정한다 |

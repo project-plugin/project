@@ -1,0 +1,628 @@
+"""draft_gate 검사 테스트 (F-PL-03 3.3). 실행: python -m unittest discover -s harness/tests -v
+
+원장·MR·issue·SHA는 모두 합성 값이다. 받기 모드는 GitLab에 닿지 않는 가짜 glab(합성 응답)으로 돌린다.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+CHECKS = Path(__file__).resolve().parents[1] / "checks"
+sys.path.insert(0, str(CHECKS))
+
+import draft_gate  # noqa: E402
+
+GROUP, REPO, DOC = "grp", "repo-a", "grp/doc"
+PROJECT = f"{GROUP}/{REPO}"
+HEAD, OTHER, THIRD, OLD = "a" * 40, "b" * 40, "c" * 40, "d" * 40
+MILESTONE = "ms-synth"
+WORK_COLUMNS = draft_gate.WORK_COLUMNS
+JUDGE_HEAD = ["AC ID", "증거 종류", "재현 명령 또는 시나리오", "측정값·결과 (증거 링크)", "판정한 head SHA", "판정"]
+
+
+def md_table(header: list[str], rows: list[list[str]]) -> str:
+    lines = ["| " + " | ".join(header) + " |", "| " + " | ".join("---" for _ in header) + " |"]
+    return "\n".join(lines + ["| " + " | ".join(r) + " |" for r in rows])
+
+
+def work(issue: str = f"{REPO}#5", mr: str = "!6", kind: str = "feature", feature: str = "F-AB-01",
+         depends: str = "없음") -> list[str]:
+    return [kind, feature, issue, depends, "-", "-", mr, "7", "1 / 0 / 0", "QA", "-", ""]
+
+
+def row(ac: str, head: str = HEAD, value: str = "통과", result: str = "합성 결과") -> list[str]:
+    return [f"`{ac}`", "테스트", "python -m unittest", result, head, value]
+
+
+def mrrow(mr: str = "!6", head: str = HEAD, rel: str = "같음", repo: str = REPO) -> list[str]:
+    return [repo, mr, head, rel]
+
+
+def ledger(works=None, rows=None, mrs=None, waivers: str = "면제: 없음", subs: tuple[str, ...] = (),
+           first: str = "원장 형식: 2", judge_head=None, work_head=None) -> str:
+    works = [work()] if works is None else works
+    rows = [row("F-AB-01-AC1")] if rows is None else rows
+    mrs = [mrrow()] if mrs is None else mrs
+    parts = [
+        first, "갱신: 2026-01-01T00:00:00Z", "", "## 계획", "", "- 목표: 합성", "",
+        "## 일감", "", md_table(work_head or WORK_COLUMNS, works), "", "- merge 순서: 문서 → repo-a", "",
+        "## AC 판정 표 (정본)", "", md_table(judge_head or JUDGE_HEAD, rows), "",
+        "### MR별 판정 head", "", md_table(["저장소", "MR", "판정한 head (40자)", "관계"], mrs), *subs, "",
+        "### 면제", "", waivers, "",
+        "### Draft 게이트", "", "- [ ] !6 `draft_gate.py` exit 0", "",
+        "### merge 뒤 검증", "", "### 반려 이력", "",
+    ]
+    return "\n".join(parts) + "\n"
+
+
+def waiver_table(*rows: list[str]) -> str:
+    return md_table(["AC ID", "면제한 head (40자)", "날짜", "사용자 문구"], list(rows))
+
+
+def issue_body(*acs: str, kind: str = "테스트", extra: str = "", head: str | None = None) -> str:
+    rows = [[f"`{a}`", kind, "test_*"] for a in acs] or [["-", "QA 시나리오", "README 확인"]]
+    note = "" if acs else "\nAC ID 검사: 해당 없음 — 합성 bugfix\n"
+    table = md_table(["AC ID", "이 저장소의 증거", "확인 방법"], rows) if head is None else head
+    return f"## 할 일\n\n합성\n\n## 완료 조건\n\n{table}\n{note}\n## 실행\n\n{extra}\n"
+
+
+def sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def mr(iid: int = 6, head: str = HEAD, closes: str = "Closes #5", **extra) -> dict:
+    data = {"project": PROJECT, "iid": iid, "sha": head, "target_branch": "dev", "state": "opened", "draft": True,
+            "milestone": {"title": MILESTONE}, "description": f"합성 MR\n\n{closes}\n",
+            "head_pipeline": {"sha": head, "status": "success"}, "merged_at": None}
+    return data | extra
+
+
+def issue_entry(iid: int, body: str, labels=("feature",)) -> dict:
+    return {"iid": iid, "labels": list(labels), "description": body, "sha256": sha(body)}
+
+
+def ledger_entry(iid: int, body: str) -> dict:
+    return {"project": DOC, "iid": iid, "title": f"[{MILESTONE}] 합성", "state": "opened",
+            "labels": ["ledger", "docs"], "description": body, "sha256": sha(body)}
+
+
+def snapshot(ledgers=None, issues=None, the_mr=None, related=None, ancestry=None) -> dict:
+    ledgers = [ledger()] if ledgers is None else ledgers
+    issues = {5: issue_body("F-AB-01-AC1")} if issues is None else issues
+    return {
+        "version": 1, "fetched_at": "2026-01-01T00:00:00Z", "host": "gitlab.example", "harness": "0" * 40,
+        "glab": {"path": "/synthetic/glab", "version": "glab 0.0.0 (synthetic)"},
+        "ledgers_source": {"project": DOC, "from": "설정 [git] ledger_repo"},
+        "mr": the_mr or mr(), "default_branch": "dev",
+        "ledgers": [ledger_entry(40 + i, body) for i, body in enumerate(ledgers)],
+        "related_mrs": related or {},
+        "issues": {str(k): v if isinstance(v, dict) else issue_entry(k, v) for k, v in issues.items()},
+        "ancestry": ancestry or [], "calls": ["glab --version"],
+    }
+
+
+def gate(snap: dict) -> tuple[int, str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp, "gate.json")
+        path.write_text(json.dumps(snap, ensure_ascii=False), encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = draft_gate.main(["--from-snapshot", str(path)])
+        return code, out.getvalue()
+
+
+def without_sha(stdout: str) -> str:
+    return "\n".join(line for line in stdout.splitlines() if "sha256" not in line)
+
+
+# ---------------------------------------------------------------- 가짜 glab (합성 응답, GitLab에 닿지 않음)
+
+FAKE_GLAB = r'''
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["FAKE_GLAB_LOG"], "a", encoding="utf-8") as f:
+    f.write(json.dumps(args) + "\n")
+if args == ["--version"]:
+    print("glab 0.0.0-fake (synthetic)")
+    print("두 번째 줄")
+    sys.exit(0)
+with open(os.environ["FAKE_GLAB_RESPONSES"], encoding="utf-8") as f:
+    reply = json.load(f).get(args[-1])
+if reply is None:
+    sys.exit(1)
+if isinstance(reply, dict) and "__exit__" in reply:
+    sys.exit(reply["__exit__"])
+if isinstance(reply, dict) and "__raw__" in reply:
+    sys.stdout.write(reply["__raw__"])
+    sys.exit(0)
+sys.stdout.write(json.dumps(reply, ensure_ascii=False))
+'''
+
+
+def enc(path: str) -> str:
+    return path.replace("/", "%2F")
+
+
+def ledgers_path(project: str = DOC) -> str:
+    return f"projects/{enc(project)}/issues?labels=ledger&milestone={MILESTONE}&state=all&per_page=100"
+
+
+def raw_mr(iid: int = 6, head: str = HEAD, closes: str = "Closes #5") -> dict:
+    data = mr(iid, head, closes)
+    data.pop("project")
+    return data
+
+
+def responses(ledgers: list[str] | None = None, issues: dict | None = None, mrs: dict | None = None) -> dict:
+    issues = {5: issue_body("F-AB-01-AC1")} if issues is None else issues
+    mrs = {6: raw_mr()} if mrs is None else mrs
+    data = {f"projects/{enc(PROJECT)}": {"default_branch": "dev", "path": REPO}}
+    data |= {f"projects/{enc(PROJECT)}/merge_requests/{k}": v for k, v in mrs.items()}
+    data |= {f"projects/{enc(PROJECT)}/issues/{k}": {"iid": k, "labels": ["feature"], "description": v}
+             for k, v in issues.items()}
+    data[ledgers_path()] = [{"iid": 40 + i, "title": "합성", "state": "opened", "labels": ["ledger"],
+                             "description": b} for i, b in enumerate([ledger()] if ledgers is None else ledgers)]
+    return data
+
+
+class FakeWorld:
+    """임시 폴더에 가짜 glab, 합성 과제 설정, 실행 폴더를 둔다."""
+
+    def __init__(self, tmp: str, ledger_repo: bool = True) -> None:
+        self.root = Path(tmp)
+        self.bin = self.root / "bin"
+        self.bin.mkdir(parents=True)
+        self.glab = self.bin / "glab"
+        self.glab.write_text(f"#!{sys.executable}\n{FAKE_GLAB}", encoding="utf-8")
+        self.glab.chmod(0o755)
+        self.log = self.root / "glab-args.log"
+        self.log.touch()
+        self.responses = self.root / "responses.json"
+        toml = self.root / "project.toml"
+        toml.write_text(f'[git]\nhost = "gitlab.example"\ngroup = "{GROUP}"\n'
+                        + ('ledger_repo = "doc"\n' if ledger_repo else ""), encoding="utf-8")
+        gitconfig = self.root / "gitconfig"
+        gitconfig.write_text(f"[project]\n\tconfig = {toml}\n", encoding="utf-8")
+        self.work = self.root / "work"
+        self.work.mkdir()
+        self.out = self.root / "run"
+        self.env = os.environ | {"FAKE_GLAB_LOG": str(self.log), "FAKE_GLAB_RESPONSES": str(self.responses),
+                                 "GIT_CONFIG_GLOBAL": str(gitconfig), "GIT_CONFIG_NOSYSTEM": "1",
+                                 "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}"}
+
+    def run(self, *args: str, path: str | None = None, data: dict | None = None) -> subprocess.CompletedProcess:
+        self.responses.write_text(json.dumps(responses() if data is None else data, ensure_ascii=False),
+                                  encoding="utf-8")
+        env = self.env if path is None else self.env | {"PATH": path}
+        return subprocess.run([sys.executable, str(CHECKS / "draft_gate.py"), *args], cwd=self.work, env=env,
+                              capture_output=True, text=True, encoding="utf-8")
+
+    def fetch(self, *extra: str, mr_ref: str = f"{PROJECT}!6", **kw) -> subprocess.CompletedProcess:
+        return self.run("--mr", mr_ref, "--out", str(self.out), "--host", "gitlab.example", *extra, **kw)
+
+    def calls(self) -> list[list[str]]:
+        return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def snapshots(self) -> list[Path]:
+        return sorted(self.out.glob("gate-*.json")) if self.out.exists() else []
+
+
+def make_clone(root: Path) -> tuple[Path, str, str]:
+    """두 커밋(조상 → 자손)이 있는 합성 git 저장소."""
+    clone = root / "clone"
+    clone.mkdir()
+    git = ["git", "-C", str(clone), "-c", "user.name=synthetic", "-c", "user.email=synthetic@example.invalid",
+           "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
+    subprocess.run(git + ["init", "-q"], check=True)
+    shas = []
+    for n in (1, 2):
+        (clone / "f.txt").write_text(str(n), encoding="utf-8")
+        subprocess.run(git + ["add", "f.txt"], check=True)
+        subprocess.run(git + ["commit", "-q", "-m", f"c{n}"], check=True)
+        shas.append(subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True,
+                                   check=True).stdout.strip())
+    return clone, shas[0], shas[1]
+
+
+# ---------------------------------------------------------------- 갈음 사례
+
+def sub_line(ancestor: str = HEAD, child: str = OTHER, dash: str = "—") -> str:
+    return f'갈음: !5 head {ancestor} ⊂ !6 head {child} {dash} 사용자 2026-01-01 "합성 승인"'
+
+
+def sub_ledger(subs=None, child_rel: str = "같음", child_value: str = "통과") -> str:
+    return ledger(
+        works=[work(f"{REPO}#5", "!5"), work(f"{REPO}#6", "!6", depends=f"{REPO}#5")],
+        rows=[row("F-AB-01-AC1", OTHER), row("F-AB-01-AC2", OTHER, child_value)],
+        mrs=[mrrow("!5", OTHER, "갈음"), mrrow("!6", OTHER, child_rel)],
+        subs=(sub_line(),) if subs is None else subs,
+    )
+
+
+def sub_snapshot(body: str | None = None, depends: bool = True, exit_code: int = 0, child_head: str = OTHER) -> dict:
+    issues = {5: issue_body("F-AB-01-AC1"),
+              6: issue_body("F-AB-01-AC2", extra=f"depends_on: {REPO}#5" if depends else "depends_on: 없음")}
+    return snapshot([body or sub_ledger()], issues, mr(5, HEAD, "Closes #5"),
+                    {"6": mr(6, child_head, "Closes #6")},
+                    [{"ancestor": HEAD, "descendant": child_head, "exit": exit_code}])
+
+
+class DraftGateTest(unittest.TestCase):
+    def test_f_pl_03_ac12_gate_pass_same_head(self) -> None:
+        body = ledger(rows=[row(f"F-AB-01-AC{n}") for n in (1, 2, 3)])
+        code, out = gate(snapshot([body], {5: issue_body("F-AB-01-AC1", "F-AB-01-AC2", "F-AB-01-AC3")}))
+        lines = out.splitlines()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(lines[0], f"[draft-gate] MR {PROJECT}!6 head {HEAD} 대상 dev (기본 dev) 상태 opened "
+                                   "draft true 파이프라인 success")
+        self.assertRegex(lines[1], r"^\[draft-gate\] 스냅숏 sha256 [0-9a-f]{64} 받은 시각 2026-01-01T00:00:00Z "
+                                   r"받을 때 harness 0{40}$")
+        self.assertEqual(lines[2], f"[draft-gate] glab /synthetic/glab (glab 0.0.0 (synthetic)) / 원장 저장소 {DOC} "
+                                   "(설정 [git] ledger_repo)")
+        self.assertEqual(lines[3], f"[draft-gate] 닫는 issue {REPO}#5 유형 feature, 판정 AC 3개")
+        self.assertEqual(lines[4], f"[draft-gate] 원장 {DOC}#40 (형식 2): 판정 행 3, 면제 0, 관계 같음")
+        self.assertEqual(lines[-2], "[draft-gate] 결과: 통과")
+        self.assertEqual(lines[-1], draft_gate.LIMIT)
+        with tempfile.TemporaryDirectory() as tmp:
+            world = FakeWorld(tmp)
+            result = world.fetch()
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(f"원장 저장소 {GROUP}/doc (설정 [git] ledger_repo)", result.stdout)
+            other = FakeWorld(str(world.root / "second"))
+            result = other.fetch("--ledgers-in", "other/ledgers",
+                                 data=responses() | {ledgers_path("other/ledgers"): responses()[ledgers_path()]})
+            self.assertIn("원장 저장소 other/ledgers (--ledgers-in)", result.stdout)
+
+    def test_f_pl_03_ac13_head_mismatch(self) -> None:
+        cases_1 = {
+            "head가 MR별 표에 없음": ledger(rows=[row("F-AB-01-AC1", THIRD)]),
+            "같은 저장소 다른 MR head뿐": ledger(rows=[row("F-AB-01-AC1", OTHER)],
+                                          mrs=[mrrow(), mrrow("!7", OTHER)]),
+            "같음인데 판정 head ≠ MR head": ledger(rows=[row("F-AB-01-AC1", OTHER)], mrs=[mrrow(head=OTHER)]),
+        }
+        for name, body in cases_1.items():
+            with self.subTest(case=name):
+                code, out = gate(snapshot([body]))
+                self.assertEqual(code, 1, out)
+        code, out = gate(snapshot([ledger(rows=[row("F-AB-01-AC1", THIRD)])]))
+        self.assertIn(f"`F-AB-01-AC1`: head {THIRD}", out)
+        two = [ledger(), ledger(works=[work(f"{REPO}#5")], rows=[], mrs=[mrrow(head=OTHER)])]
+        code, out = gate(snapshot(two))
+        self.assertEqual(code, 1, out)
+        self.assertIn("원장마다 !6의 판정 head가 다릅니다 (G10)", out)
+        for name, cell in {"7자": HEAD[:7], "대문자": HEAD.upper()}.items():
+            with self.subTest(case=name):
+                self.assertEqual(gate(snapshot([ledger(rows=[row("F-AB-01-AC1", cell)])]))[0], 2)
+        body = ledger(rows=[row("F-AB-01-AC1", f"{HEAD}, {OTHER}")], mrs=[mrrow(), mrrow("!3", OTHER, repo="repo-b")])
+        code, out = gate(snapshot([body]))
+        self.assertEqual(code, 0, out)
+
+    def test_f_pl_03_ac14_judgement_cells(self) -> None:
+        for name, rows in {
+            "실패": [row("F-AB-01-AC1", value="실패")],
+            "면제 없는 미확인": [row("F-AB-01-AC1", value="미확인")],
+            "면제 없는 빈 판정": [row("F-AB-01-AC1", "", value="")],
+            "통과인데 측정값 빈 칸": [row("F-AB-01-AC1", result="")],
+        }.items():
+            with self.subTest(case=name):
+                self.assertEqual(gate(snapshot([ledger(rows=rows)]))[0], 1)
+        waived = waiver_table(["`F-AB-01-AC1`", HEAD, "2026-01-01", '"합성 면제"'])
+        code, out = gate(snapshot([ledger(rows=[row("F-AB-01-AC1", value="미확인")], waivers=waived)]))
+        self.assertEqual(code, 0, out)
+        self.assertIn("면제 1", out)
+        self.assertEqual(gate(snapshot([ledger(rows=[row("F-AB-01-AC1", value="통과(면제)")])]))[0], 2)
+        no_verdict = ledger(rows=[row("F-AB-01-AC1")[:5]], judge_head=JUDGE_HEAD[:5])
+        self.assertEqual(gate(snapshot([no_verdict]))[0], 2)
+
+    def test_f_pl_03_ac15_waiver_format_and_head(self) -> None:
+        def body(*waiver: str, section: bool = True) -> str:
+            text = ledger(rows=[row("F-AB-01-AC1", value="미확인")], waivers=waiver_table(list(waiver)))
+            return text if section else text.replace("### 면제", "### 면제 아님")
+        good = ["`F-AB-01-AC1`", HEAD, "2026-01-01", '"합성 면제"']
+        for name, waiver in {
+            "날짜 슬래시": [good[0], good[1], "2026/11/18", good[3]],
+            "빈 문구": [good[0], good[1], good[2], '""'],
+            "자리표시자 문구": [good[0], good[1], good[2], '"<문구>"'],
+            "head 7자": [good[0], HEAD[:7], good[2], good[3]],
+            "판정 표에 없는 AC": ["`F-AB-01-AC9`", good[1], good[2], good[3]],
+        }.items():
+            with self.subTest(case=name):
+                self.assertEqual(gate(snapshot([body(*waiver)]))[0], 2)
+        self.assertEqual(gate(snapshot([body(*good, section=False)]))[0], 2)
+        code, out = gate(snapshot([body(good[0], OLD, good[2], good[3])]))
+        self.assertEqual(code, 1, out)
+        self.assertIn("면제한 head가 판정 head와 다름", out)
+
+    def test_f_pl_03_ac16_substitution(self) -> None:
+        code, out = gate(sub_snapshot())
+        self.assertEqual(code, 0, out)
+        self.assertIn("관계 갈음", out)
+        wrong_ancestor = HEAD[:-1] + "f"
+        cases_1 = {
+            "A2 조상 SHA 한 글자": sub_snapshot(sub_ledger((sub_line(wrong_ancestor),))),
+            "A3 자손 SHA ≠ 자손 head": sub_snapshot(sub_ledger((sub_line(child=THIRD),))),
+            "A4 조상 아님": sub_snapshot(exit_code=1),
+            "A5 depends_on 없음": sub_snapshot(depends=False),
+            "A6 자손 판정 실패": sub_snapshot(sub_ledger(child_value="실패")),
+            "A6 자손도 갈음": sub_snapshot(sub_ledger(child_rel="갈음")),
+        }
+        for name, snap in cases_1.items():
+            with self.subTest(case=name):
+                code, out = gate(snap)
+                self.assertEqual(code, 1, out)
+        cases_2 = {
+            "갈음 줄 없음": sub_snapshot(sub_ledger(())),
+            "— 대신 -": sub_snapshot(sub_ledger((sub_line(dash="-"),))),
+            "SHA 39자": sub_snapshot(sub_ledger((sub_line(HEAD[:39]),))),
+            "같은 조상 갈음 줄 둘": sub_snapshot(sub_ledger((sub_line(), sub_line()))),
+        }
+        for name, snap in cases_2.items():
+            with self.subTest(case=name):
+                self.assertEqual(gate(snap)[0], 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.fetch_substitution_cases(tmp)
+
+    def fetch_substitution_cases(self, tmp: str) -> None:
+        world = FakeWorld(tmp)
+        clone, first, second = make_clone(world.root)
+        body = sub_ledger().replace(HEAD, first).replace(OTHER, second)
+        issues = {5: issue_body("F-AB-01-AC1"), 6: issue_body("F-AB-01-AC2", extra=f"depends_on: {REPO}#5")}
+        data = responses([body], issues, {5: raw_mr(5, first, "Closes #5"), 6: raw_mr(6, second, "Closes #6")})
+        result = world.fetch("--clone", str(clone), mr_ref=f"{PROJECT}!5", data=data)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        wrong = first[:-1] + ("0" if first[-1] != "0" else "1")  # clone에 없는 조상 SHA: exit 2가 아니라 A2의 exit 1
+        world.out = world.root / "run-a2"
+        bad_line = responses([body.replace(f"!5 head {first}", f"!5 head {wrong}")], issues,
+                             {5: raw_mr(5, first, "Closes #5"), 6: raw_mr(6, second, "Closes #6")})
+        result = world.fetch("--clone", str(clone), mr_ref=f"{PROJECT}!5", data=bad_line)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("(A2)", result.stdout)
+        world.out = world.root / "run"
+        result = world.fetch(mr_ref=f"{PROJECT}!5", data=data)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("--clone", result.stdout)
+        missing = responses([body], issues, {5: raw_mr(5, OLD, "Closes #5"), 6: raw_mr(6, second, "Closes #6")})
+        result = world.fetch("--clone", str(clone), mr_ref=f"{PROJECT}!5", data=missing)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("git fetch", result.stdout)
+        world.out = world.root / "run-same"  # 같은 초에 받으면 스냅숏 이름이 겹친다
+        result = world.fetch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_f_pl_03_ac17_mr_to_ledgers(self) -> None:
+        a = ledger()
+        b = ledger(works=[work(f"{REPO}#5")], rows=[], mrs=[mrrow("!9", OTHER)])
+        c = ledger(works=[work("repo-z#1", "!1")], rows=[], mrs=[mrrow("!1", OTHER, repo="repo-z")])
+        code, out = gate(snapshot([a, b, c]))
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"{DOC}#41", out)
+        b_fixed = ledger(works=[work(f"{REPO}#5")], rows=[], mrs=[mrrow()])
+        code, out = gate(snapshot([a, b_fixed, c]))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(f"{DOC}#42", out)
+        self.assertEqual(gate(snapshot(the_mr=mr(milestone=None)))[0], 1)
+        self.assertEqual(gate(snapshot([c]))[0], 1)
+        self.assertEqual(gate(snapshot([a.replace("## 일감", "## 일감 아님")]))[0], 2)
+
+    def test_f_pl_03_ac18_target_and_pipeline(self) -> None:
+        for name, the_mr in {
+            "대상 ≠ 기본": mr(target_branch="main"),
+            "파이프라인 failed": mr(head_pipeline={"sha": HEAD, "status": "failed"}),
+            "파이프라인 running": mr(head_pipeline={"sha": HEAD, "status": "running"}),
+            "파이프라인 sha ≠ head": mr(head_pipeline={"sha": OTHER, "status": "success"}),
+        }.items():
+            with self.subTest(case=name):
+                self.assertEqual(gate(snapshot(the_mr=the_mr))[0], 1)
+        code, out = gate(snapshot(the_mr=mr(head_pipeline=None)))
+        self.assertEqual(code, 0, out)
+        self.assertIn("파이프라인 없음", out)
+
+    def test_f_pl_03_ac19_snapshot_replay_identical(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            world = FakeWorld(tmp)
+            fetched = world.fetch()
+            self.assertEqual(fetched.returncode, 0, fetched.stdout + fetched.stderr)
+            files = world.snapshots()
+            self.assertEqual(len(files), 1)
+            snap = json.loads(files[0].read_text(encoding="utf-8"))
+            self.assertTrue(set(draft_gate.SNAPSHOT_KEYS) | {"version"} <= set(snap))
+            self.assertEqual(snap["glab"], {"path": os.path.realpath(world.glab), "version": "glab 0.0.0-fake (synthetic)"})
+            self.assertEqual(snap["ledgers_source"], {"project": f"{GROUP}/doc", "from": "설정 [git] ledger_repo"})
+            before = len(world.calls())
+            empty = world.root / "empty-path"
+            empty.mkdir()
+            for path in (None, str(empty)):
+                replay = world.run("--from-snapshot", str(files[0]), path=path)
+                self.assertEqual(replay.returncode, fetched.returncode)
+                self.assertEqual(replay.stdout.encode("utf-8"), fetched.stdout.encode("utf-8"))
+            self.assertEqual(len(world.calls()), before)
+            other = FakeWorld(str(world.root / "second"))
+            fetched = other.fetch("--ledgers-in", "other/ledgers",
+                                  data=responses() | {ledgers_path("other/ledgers"): responses()[ledgers_path()]})
+            snap = json.loads(other.snapshots()[0].read_text(encoding="utf-8"))
+            self.assertEqual(snap["ledgers_source"], {"project": "other/ledgers", "from": "--ledgers-in"})
+            now = datetime.now(timezone.utc)
+            for s in range(0, 30):
+                stamp = (now + timedelta(seconds=s)).strftime("%Y%m%dT%H%M%SZ")
+                (world.out / f"gate-{REPO}-6-{stamp}.json").touch()
+            count = len(world.snapshots())
+            result = world.fetch()
+            self.assertEqual(result.returncode, 2, result.stdout)
+            self.assertEqual(len(world.snapshots()), count)
+
+    def test_f_pl_03_ac20_glab_failure_and_get_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            world = FakeWorld(tmp, ledger_repo=False)
+            result = world.fetch()
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("ledger_repo", result.stdout)
+            self.assertEqual(world.calls(), [])
+        empty_ok = responses()
+        cases = {
+            "glab 없음": dict(path="EMPTY"),
+            "glab exit 1": dict(data=empty_ok | {f"projects/{enc(PROJECT)}/issues/5": {"__exit__": 1}}),
+            "JSON 아님": dict(data=empty_ok | {f"projects/{enc(PROJECT)}/merge_requests/6": {"__raw__": "<html>"}}),
+        }
+        for name, kw in cases.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as tmp:
+                world = FakeWorld(tmp)
+                if kw.get("path") == "EMPTY":
+                    (world.root / "empty").mkdir()
+                    kw = {"path": str(world.root / "empty")}
+                result = world.fetch("--ledgers-in", DOC, **kw)
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertIn("glab", result.stdout)
+                self.assertEqual(world.snapshots(), [])
+                self.assert_get_only(world.calls())
+        with tempfile.TemporaryDirectory() as tmp:
+            world = FakeWorld(tmp)
+            self.assertEqual(world.fetch().returncode, 0)
+            self.assert_get_only(world.calls())
+
+    def assert_get_only(self, calls: list[list[str]]) -> None:
+        forbidden = {"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input"}
+        self.assertEqual([c for c in calls if forbidden & set(c)], [])
+        self.assertLessEqual(sum(c == ["--version"] for c in calls), 1)
+        self.assertEqual([c for c in calls if c != ["--version"] and c[0] != "api"], [])
+        if calls:
+            self.assertEqual(calls[0], ["--version"])
+
+    def test_f_pl_03_ac21_ledger_format_errors(self) -> None:
+        cases = {
+            "판정 표 절 없음": ledger().replace("## AC 판정 표 (정본)", "## 판정"),
+            "MR별 절 없음": ledger().replace("### MR별 판정 head", "### MR"),
+            "관계 자손": ledger(mrs=[mrrow(rel="자손")]),
+            "범위 행": ledger(rows=[row("F-AB-01-AC1"), ["`F-AB-01-AC1`~`AC3`", "테스트", "x", "y", HEAD, "통과"]]),
+            "묶음 행": ledger(rows=[row("F-AB-01-AC1"), ["`F-AB-01-AC5` 외", "테스트", "x", "y", HEAD, "통과"]]),
+            "원장 형식: 3": ledger(first="원장 형식: 3"),
+        }
+        for name, body in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(gate(snapshot([body]))[0], 2)
+        body = ledger(rows=[row("F-AB-01-AC1", value="실패"), ["`F-AB-01-AC1`~`AC3`", "테스트", "x", "y", HEAD, "통과"]])
+        code, out = gate(snapshot([body]))
+        self.assertEqual(code, 2, out)
+        self.assertIn("범위·묶음 금지", out)
+        self.assertIn("판정 실패 (G5)", out)
+
+    def test_f_pl_03_ac28_one_ledger_rows_by_issue(self) -> None:
+        a_rows = [row(f"F-AB-01-AC{n}") for n in (1, 2, 3)]
+        b_rows = [row(f"F-AB-02-AC{n}", "", "") for n in (1, 2)]
+        issues = {5: issue_body("F-AB-01-AC1", "F-AB-01-AC2", "F-AB-01-AC3"), 7: issue_body("F-AB-02-AC1", "F-AB-02-AC2")}
+        works = [work(f"{REPO}#5", "!6"), work(f"{REPO}#7", "!8", feature="F-AB-02")]
+        mrs = [mrrow(), mrrow("!8", OTHER)]
+        mr_b = mr(8, OTHER, "Closes #7")
+        for rows in (a_rows + b_rows, [b_rows[1], a_rows[2], b_rows[0], a_rows[0], a_rows[1]]):
+            body = ledger(works=works, rows=rows, mrs=mrs)
+            with self.subTest(order=[r[0] for r in rows]):
+                self.assertEqual(gate(snapshot([body], issues))[0], 0)
+                code, out = gate(snapshot([body], issues, mr_b))
+                self.assertEqual(code, 1, out)
+                self.assertIn("F-AB-02-AC1", out)
+
+    def test_f_pl_03_ac29_rows_from_closing_issue(self) -> None:
+        self.assertEqual(gate(snapshot(issues={5: issue_body("F-AB-01-AC1", "F-AB-01-AC2")}))[0], 1)
+        self.assertEqual(gate(snapshot(the_mr=mr(closes="")))[0], 1)
+        self.assertEqual(gate(snapshot([ledger(rows=[])], {5: issue_body()}))[0], 1)
+        two = [ledger(), ledger(works=[work(f"{REPO}#5")], rows=[row("F-AB-01-AC1")], mrs=[mrrow()])]
+        self.assertEqual(gate(snapshot(two))[0], 2)
+        chore_table = ledger(works=[work(kind="chore", feature="-")], rows=[])
+        self.assertEqual(gate(snapshot([chore_table], {5: issue_body()}))[0], 2)
+        both = ledger(works=[work(), work(f"{REPO}#7")],
+                      rows=[row("F-AB-01-AC1"), row("F-AB-01-AC2"), row("F-AB-01-AC3", "", "")])
+        issues = {5: issue_body("F-AB-01-AC1", "F-AB-01-AC2"), 7: issue_body("F-AB-01-AC2", "F-AB-01-AC3")}
+        code, out = gate(snapshot([both], issues, mr(closes="Closes #5\nCloses #7")))
+        self.assertEqual(code, 1, out)
+        self.assertIn("F-AB-01-AC3", out)
+        both = both.replace(f"| `F-AB-01-AC3` | 테스트 | python -m unittest | 합성 결과 |  |  |",
+                            f"| `F-AB-01-AC3` | 테스트 | python -m unittest | 합성 결과 | {HEAD} | 통과 |")
+        code, out = gate(snapshot([both], issues, mr(closes="Closes #5\nCloses #7")))
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"닫는 issue {REPO}#5, {REPO}#7 유형 feature·feature, 판정 AC 3개", out)
+        bugfix = ledger(works=[work(kind="bugfix", feature="-")], rows=[])
+        self.assertEqual(gate(snapshot([bugfix], {5: issue_entry(5, issue_body(), ())}))[0], 0)
+        chore_label = ledger(works=[], rows=[])
+        self.assertEqual(gate(snapshot([chore_label], {5: issue_entry(5, issue_body(), ("chore",))}))[0], 0)
+
+    def test_f_pl_03_ac30_replaced_and_format1(self) -> None:
+        replaced = "대체됨: grp/doc#99\n" + ledger(rows=[row("F-AB-01-AC1", value="실패")])
+        code, out = gate(snapshot([replaced, ledger()]))
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"[draft-gate] 원장 {DOC}#40: 대체됨, 제외", out)
+        for name, body in {"주석 안": "<!-- 대체됨: grp/doc#99 -->\n" + ledger(),
+                           "줄 중간": ledger().replace("- 목표: 합성", "- 목표: 합성 대체됨: 아님")}.items():
+            with self.subTest(case=name):
+                code, out = gate(snapshot([body]))
+                self.assertEqual(code, 0, out)
+                self.assertNotIn("대체됨, 제외", out)
+        old = "## 저장소별 일감\n\n" + md_table(["저장소", "issue", "MR", "상태"], [["repo-z", "#1", "!1", "QA"]]) + "\n"
+        code, out = gate(snapshot([ledger(), old]))
+        self.assertEqual(code, 0, out)
+        old_related = old.replace("repo-z", REPO).replace("!1", "!6")
+        self.assertEqual(gate(snapshot([ledger(), old_related]))[0], 2)
+
+    def test_f_pl_03_ac31_snapshot_body_hash(self) -> None:
+        snap = snapshot()
+        snap["ledgers"][0]["description"] = snap["ledgers"][0]["description"].replace("합성", "합션", 1)
+        code, out = gate(snap)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"원장 {DOC}#40", out)
+        self.assertRegex(out.splitlines()[0], r"^\[draft-gate\] 스냅숏 sha256 [0-9a-f]{64}$")  # 실패 경로에도 머리 줄
+        self.assertEqual(out.splitlines()[-1], draft_gate.LIMIT)
+        snap = snapshot()
+        snap["issues"]["5"]["description"] += " "
+        code, out = gate(snap)
+        self.assertEqual(code, 2, out)
+        self.assertIn("issue #5", out)
+
+    def test_f_pl_03_ac32_header_comment_copied(self) -> None:
+        comment = "<!--\n원장 템플릿 머리 주석 (합성).\n- 대체됨: 줄은 주석 밖 줄 맨 앞일 때만 센다\n대체됨: grp/doc#1\n원장 형식: 2\n-->\n\n"
+        code, out = gate(snapshot([comment + ledger()]))
+        self.assertEqual(code, 0, out)
+        self.assertIn("(형식 2)", out)
+        self.assertNotIn("대체됨, 제외", out)
+        self.assertEqual(gate(snapshot([comment + ledger(first="원장 형식: 3")]))[0], 2)
+        body = comment + "## 저장소별 일감\n\n" + md_table(["저장소", "MR"], [[REPO, "!6"]]) + "\n"
+        code, out = gate(snapshot([body]))
+        self.assertEqual(code, 2, out)
+        self.assertIn("(형식 1)", out)
+
+    def test_f_pl_03_ac33_columns_by_header(self) -> None:
+        rows = [row("F-AB-01-AC1"), row("F-AB-01-AC2", value="실패")]
+        issues = {5: issue_body("F-AB-01-AC1", "F-AB-01-AC2")}
+        base = gate(snapshot([ledger(rows=rows)], issues))
+        order = [11, 3, 0, 5, 1, 2, 4, 6, 7, 8, 9, 10]
+        work_head = ["비고"] + [WORK_COLUMNS[i] for i in order]
+        works = [["합성"] + [work()[i] for i in order]]
+        judge_order = [5, 4, 0, 3, 2, 1]
+        judge_head = ["비고"] + [JUDGE_HEAD[i] for i in judge_order]
+        shuffled_rows = [["합성"] + [r[i] for i in judge_order] for r in rows]
+        issue_head = md_table(["확인 방법", "비고", "이 저장소의 증거", "AC ID"],
+                              [["test_*", "합성", "테스트", f"`F-AB-01-AC{n}`"] for n in (1, 2)])
+        shuffled = gate(snapshot([ledger(works=works, rows=shuffled_rows, work_head=work_head, judge_head=judge_head)],
+                                 {5: issue_body(head=issue_head)}))
+        self.assertEqual(base[0], 1, base[1])
+        self.assertEqual(shuffled[0], base[0])
+        self.assertEqual(without_sha(shuffled[1]), without_sha(base[1]))
+        for name, body, iss in (
+            ("일감 표", ledger(works=[w[:-1] for w in works], work_head=work_head[:-1]), None),
+            ("판정 표", ledger(rows=[r[1:] for r in rows], judge_head=JUDGE_HEAD[1:]), issues),
+            ("issue 표", ledger(rows=rows), {5: issue_body(head=md_table(["AC ID", "비고"], [["`F-AB-01-AC1`", "x"]]))}),
+        ):
+            with self.subTest(missing=name):
+                self.assertEqual(gate(snapshot([body], iss))[0], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
