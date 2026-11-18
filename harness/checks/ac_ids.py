@@ -438,6 +438,13 @@ def harness_version() -> str:
     return sha + (" (+수정)" if status.returncode == 0 and status.stdout.strip() else "")
 
 
+class _Once(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None) -> None:
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"{option_string}는 하나만 받습니다(닫는 issue마다 따로 돌립니다)")
+        setattr(namespace, self.dest, values)
+
+
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> None:  # 인자 오류도 exit 2와 한계 문장으로 끝낸다
         print(f"{PREFIX} 입력 오류: {message}")
@@ -448,8 +455,8 @@ class _Parser(argparse.ArgumentParser):
 
 def main(argv: list[str] | None = None) -> int:
     parser = _Parser(description=__doc__.splitlines()[0])
-    parser.add_argument("--issue", help="저장소 issue 본문 파일 (하나)")
-    parser.add_argument("--verify-log", help="verify 원출력 파일 (stdout+stderr, UTF-8)")
+    parser.add_argument("--issue", action=_Once, help="저장소 issue 본문 파일 (하나)")
+    parser.add_argument("--verify-log", action=_Once, help="verify 원출력 파일 (stdout+stderr, UTF-8)")
     args = parser.parse_args(argv)
     print(f"{PREFIX} issue {args.issue} / verify 출력 {args.verify_log} / harness {harness_version()}", file=sys.stderr)
     code, out = evaluate(read_inputs(args.issue, args.verify_log))

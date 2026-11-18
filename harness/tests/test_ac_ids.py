@@ -147,6 +147,11 @@ class AcIdsTest(unittest.TestCase):
                 code, out, _ = run(text, log)
                 self.assertEqual(code, 2, out)
                 self.assertIn("입력 오류:", out)
+        for argv in (["--issue", "없는-파일.md", "--verify-log", "없는-로그.log"], ["--issue", "a", "--issue", "b"]):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit) as raised:
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    sys.exit(ac_ids.main(argv))
+            self.assertEqual(raised.exception.code, 2)
 
     def test_f_pl_03_ac8_log_encoding_and_empty(self) -> None:
         code, out, _ = run(issue(t(1)), "..                                   [100%]\n2 passed in 0.01s\n")
