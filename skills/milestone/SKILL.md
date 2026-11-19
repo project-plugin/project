@@ -24,7 +24,7 @@ description: 기능·모델 단위 안건을 마일스톤으로 끝까지 진행
 | 2 원장 작성 | [stages/2-ledger.md](../../milestone/stages/2-ledger.md) | 원장·저장소 issue·배정. 승인한 요약과 대조 표를 붙여 보고한다 |
 | 3~5 구현·검수·MR | [stages/3-5-build.md](../../milestone/stages/3-5-build.md) | `implementer`가 구현, `runner`가 `verify`, 리뷰어 격리 호출, 마스터가 push·Draft MR |
 | 6~7 구동·QA | [stages/6-7-verify.md](../../milestone/stages/6-7-verify.md) | `runner`가 함께 띄워 AC를 재고 시나리오를 돌린다. QA 판정 격리 호출, Draft 게이트 |
-| 8~9 merge·회고 | [stages/8-9-close.md](../../milestone/stages/8-9-close.md) | 사용자가 merge, 인수인계서·영역 산출물, 회고 승인과 실행 폴더 정리 |
+| 8~9 merge·회고 | [stages/8-9-close.md](../../milestone/stages/8-9-close.md) | 사용자가 문서 MR 셋 순서로 merge, 인수인계서·영역 산출물 규칙, 회고 승인과 실행 폴더 정리 |
 
 리뷰 지적 응답·재확인·작은 변경은 [review.md](../../milestone/review.md), 요약 회의록은 [council/minutes.md](../../council/minutes.md), 템플릿은 [milestone/templates/](../../milestone/templates/)에 있다.
 

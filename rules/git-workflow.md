@@ -63,7 +63,7 @@ GitLab 계정명은 `glab api user`의 `username`이다.
 - 마일스톤에 속한 MR은 같은 그룹 마일스톤을 걸고 설명에 마일스톤 원장 링크를 넣는다. QA를 통과할 때까지 Draft로 둔다. Draft는 마스터가 [Draft 게이트](../milestone/stages/6-7-verify.md#draft-게이트)를 확인하고 푼다. 푼 뒤 head가 바뀌면 다시 Draft로 돌린다.
 - 아직 검토할 상태가 아니면 Draft로 올린다.
 - 설명에는 변경 내용, 확인한 것, 확인하지 않은 것을 나눠 적는다.
-- 구현 저장소 MR은 설명에 "영역 산출물: 갱신 필요 / 필요 없음 + 이유"를 적는다(기준은 [영역 산출물](../milestone/stages/8-9-close.md#영역-산출물) "언제 고치나"). "갱신 필요"면 문서 저장소 issue(라벨 `deliverables`)를 만들어 MR에 링크한다. 만드는 주체는 마일스톤 안은 마스터(두 번째 문서 issue로 대신), 밖은 MR을 만든 사람이나 에이전트이고, merge 뒤 그 issue로 산출물을 고친다. "필요 없음"은 다음 마일스톤 0단계에서 마스터가 diff와 대조한다. 줄 형식은 `영역 산출물: 갱신 필요 — <문서 저장소>#<번호>` 또는 `영역 산출물: 필요 없음 — <이유>`이고, 설명 첫머리 가까이 한 줄로 둔다(CI 변수는 설명 앞 2700자만 담는다). [harness/checks/mr_body.py](../harness/checks/mr_body.py)가 검사한다. 구현 저장소는 `.gitlab-ci.yml`에 [ci/mr-body.yml](../ci/mr-body.yml)을 불러 MR 파이프라인에서 검사하고(툴과 무관하게 막는다), MR을 올리는 쪽은 올리기 전에 같은 스크립트를 본문 파일에 돌린다. 설명을 고친 뒤에는 MR 파이프라인을 새로 돌린다(이전 잡 Retry는 옛 설명을 본다).
+- 구현 저장소 MR은 설명에 "영역 산출물: 갱신 필요 / 필요 없음 + 이유"를 적는다(기준은 [영역 산출물](../milestone/stages/8-9-close.md#영역-산출물) "언제 고치나"). "갱신 필요"면 문서 저장소 issue(라벨 `deliverables`)를 만들어 MR에 링크한다. 만드는 주체는 마일스톤 안은 마스터(두 번째 문서 issue로 대신), 밖은 MR을 만든 사람이나 에이전트다. 산출물은 마일스톤 안이면 7단계 판정 뒤 Draft 해제 전에, 밖이면 merge된 뒤 그 issue로 고친다. "필요 없음"은 다음 마일스톤 0단계에서 마스터가 diff와 대조한다. 줄 형식은 `영역 산출물: 갱신 필요 — <문서 저장소>#<번호>` 또는 `영역 산출물: 필요 없음 — <이유>`이고, 설명 첫머리 가까이 한 줄로 둔다(CI 변수는 설명 앞 2700자만 담는다). [harness/checks/mr_body.py](../harness/checks/mr_body.py)가 검사한다. 구현 저장소는 `.gitlab-ci.yml`에 [ci/mr-body.yml](../ci/mr-body.yml)을 불러 MR 파이프라인에서 검사하고(툴과 무관하게 막는다), MR을 올리는 쪽은 올리기 전에 같은 스크립트를 본문 파일에 돌린다. 설명을 고친 뒤에는 MR 파이프라인을 새로 돌린다(이전 잡 Retry는 옛 설명을 본다).
 
 ## 6. 누가 무엇을
 
@@ -73,7 +73,7 @@ GitLab 계정명은 `glab api user`의 `username`이다.
 
 - 에이전트는 `glab mr merge`, merge API, auto-merge, 기본 branch 직접 push로 병합하지 않는다.
 - merge 권한자가 diff와 설명을 보고 GitLab에서 직접 merge한다.
-- 쌓인 아래 MR은 merge commit으로 merge한다(squash·rebase 금지, [병렬](../milestone/README.md#병렬)).
+- 마일스톤 MR(문서·구현, 쌓인 아래 MR 포함)은 모두 merge commit으로 merge한다(squash·rebase 금지, [병렬](../milestone/README.md#병렬)).
 - merge 후 issue 종료와 원격 source branch 삭제를 확인한다.
 
 ## 7. issue·MR 본문 입력

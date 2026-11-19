@@ -17,7 +17,7 @@ design = "docs/design/"
 contracts = "docs/contracts/"
 plans = "docs/plans/"
 meetings = "docs/meetings/"
-# 인수인계서: 아키텍처, 완료된 기능, 흐름. merge 뒤 바뀐 부분만 고친다
+# 인수인계서: 아키텍처, 완료된 기능, 흐름. 바뀐 부분만 고친다(마일스톤은 7단계 판정 head 기준)
 handoff = "docs/handoff.md"
 # 결정 기록(ADR): 구조 결정만. 작업 방식 rules/engineering-principles.md 8절
 adr = "docs/adr/"
