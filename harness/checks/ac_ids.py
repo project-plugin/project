@@ -117,12 +117,10 @@ def first_table(lines: list[str], start: int, end: int, columns: list[str]) -> T
     header = split_cells(lines[i])
     if not all(SEPARATOR.match(c) for c in split_cells(lines[i + 1])):
         raise InputError(f"{i + 2}행: 표 머리 아래 구분 줄이 없습니다")
-    index = {}
-    for name in columns:
-        found = column_index(header, name)
-        if found is None:
-            raise InputError(f"{i + 1}행: 표에 열 `{name}`이 없습니다")
-        index[name] = found
+    index = {name: column_index(header, name) for name in columns}
+    missing = [f"`{name}`" for name, found in index.items() if found is None]
+    if missing:  # 빠진 열은 한 줄에 모두 적는다 (F-PL-03 3.1, AC35)
+        raise InputError(f"{i + 1}행: 표에 열 {', '.join(missing)}이 없습니다")
     rows, numbers = [], []
     j = i + 2
     while j < end and lines[j].lstrip().startswith("|"):
