@@ -18,6 +18,7 @@ CHECKS = Path(__file__).resolve().parents[1] / "checks"
 sys.path.insert(0, str(CHECKS))
 
 import ac_ids  # noqa: E402
+import draft_gate  # noqa: E402
 
 TABLE_HEAD = "| AC ID | 이 저장소의 증거 | 확인 방법 |\n| --- | --- | --- |\n"
 
@@ -237,15 +238,43 @@ class AcIdsTest(unittest.TestCase):
         self.assertIn("[ac-ids] 목록 밖 AC 테스트: `F-AB-02-AC1` 1줄, `F-AB-02-AC2` 1줄", out)
 
     def test_f_pl_03_ac26_stdlib_only(self) -> None:
-        local = {p.stem for p in CHECKS.glob("*.py")}
+        allowed = {"_config", "ac_ids"}
+        found: dict[str, list[tuple[str, bool]]] = {}
         for name in ("ac_ids.py", "draft_gate.py"):
             tree = ast.parse((CHECKS / name).read_text(encoding="utf-8"))
-            with self.subTest(script=name, scope="최상위"):
-                self.assertEqual(sorted(m for m in top_imports(tree.body) if m not in sys.stdlib_module_names),
-                                 [] if name == "ac_ids.py" else ["_config"])
-            with self.subTest(script=name, scope="전체 (함수 안은 같은 폴더 스크립트만 더 허용)"):
-                self.assertEqual([m for m in top_imports(ast.walk(tree))
-                                  if m not in sys.stdlib_module_names and m not in local], [])
+            toplevel = {id(n) for n in tree.body}
+            found[name] = [(m, id(n) in toplevel) for n in ast.walk(tree) for m in all_imports(n)]
+            with self.subTest(script=name):
+                self.assertEqual(sorted({m for m, _ in found[name]
+                                         if m not in sys.stdlib_module_names and m not in allowed}), [])
+        # 양성 대조: 허용 목록이 실제로 걸리는 import(함수 안 `ac_ids`)를 찾아냈는지
+        self.assertIn(("ac_ids", False), found["draft_gate.py"])
+        self.assertIn(("_config", True), found["draft_gate.py"])
+
+    def test_f_pl_03_ac35_all_input_errors(self) -> None:
+        both = "| AC ID | 비고 |\n| --- | --- |\n| `F-AB-01-AC1` | 합성 |\n"
+        one = "| AC ID | 이 저장소의 증거 | 비고 |\n| --- | --- | --- |\n| `F-AB-01-AC1` | 테스트 | 합성 |\n"
+        code, out, _ = run(f"## 완료 조건\n\n{both}", b"\x80")
+        errors = [x for x in out.splitlines() if x.startswith("[ac-ids] 입력 오류:")]
+        self.assertEqual(code, 2, out)
+        self.assertEqual(len(errors), 2, out)
+        self.assertEqual([e for e in errors if "`이 저장소의 증거`" in e and "`확인 방법`" in e], errors[:1])
+        self.assertTrue(errors[1].startswith("[ac-ids] 입력 오류: verify 출력:"), out)
+        self.assertIn("[ac-ids] 결과: 입력 오류 2건", out)
+        self.assertNotIn("통과", out)
+        self.assertNotIn("| AC ID |", out)
+        code, out, _ = run(f"## 완료 조건\n\n{one}", pytest_line("test_f_ab_01_ac1"))
+        errors = [x for x in out.splitlines() if x.startswith("[ac-ids] 입력 오류:")]
+        self.assertEqual(code, 2, out)
+        self.assertEqual(len(errors), 1, out)
+        self.assertIn("`확인 방법`", errors[0])
+        self.assertNotIn("`이 저장소의 증거`", errors[0])
+        # draft_gate도 같은 표 읽기 함수를 쓴다: 판정 표 열 둘 빠짐 → 한 줄에 두 열 이름
+        lines = f"## AC 판정 표 (정본)\n\n{both}".split("\n")
+        board = draft_gate.Board(draft_gate.Ledger("합성", lines))
+        draft_gate.read_verdicts(board)
+        self.assertEqual(len(board.problems), 1, board.problems)
+        self.assertTrue(all(f"`{c}`" in board.problems[0] for c in ("증거 종류", "판정")), board.problems)
 
     def test_f_pl_03_ac27_not_applicable_line(self) -> None:
         line = "\nAC ID 검사: 해당 없음 — 문서만 바꿈\n"
@@ -279,14 +308,13 @@ class AcIdsTest(unittest.TestCase):
         self.assertEqual(run(f"## 완료 조건\n\n{head}{body}", log)[0], 2)
 
 
-def top_imports(nodes) -> list[str]:
-    names = []
-    for node in nodes:
-        if isinstance(node, ast.Import):
-            names += [a.name.split(".")[0] for a in node.names]
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            names.append(node.module.split(".")[0])
-    return names
+def all_imports(node: ast.AST) -> list[str]:
+    """노드 하나가 import면 불러온 모듈의 최상위 이름 목록."""
+    if isinstance(node, ast.Import):
+        return [a.name.split(".")[0] for a in node.names]
+    if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+        return [node.module.split(".")[0]]
+    return []
 
 
 if __name__ == "__main__":
