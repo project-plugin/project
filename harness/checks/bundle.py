@@ -29,6 +29,7 @@ import _config
 PREFIX = "[bundle]"
 LIMIT = f"{PREFIX} 이 스크립트는 복사·글자 수·위쪽 지시 파일만 본다. 무엇을 넣었는지 맞는지는 보지 않는다."
 # CP-4: 격리 호출 규칙 사본 상한(isolation.md 절차 2). 바꾸면 isolation.md와 함께 고친다.
+# CP-6: stage_read.py가 역할 컨텍스트(역할 파일 + 함께 읽음) 상한으로도 쓴다(milestone/README.md 분량 예산).
 RULE_LIMIT = 12000
 # 툴 지시 파일 이름(isolation.md 절차 1). 툴 표 "지시 파일 이름" 칸이 늘면 여기도 늘린다.
 INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", ".agents", ".claude")
