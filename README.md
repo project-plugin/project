@@ -75,7 +75,7 @@
 | `milestone` | 멈춘 마일스톤을 `이어서 <slug>`로 복원해 입구 스킬로 넘김. 새 안건은 `intake`로 넘김 |
 | `council` | 검토 단계 판단과 L2 검증·L3 회의 |
 | `ui-mockup` | 화면 시안 HTML → PNG → 검토용 PPT |
-| `brief` | 대충 말한 요청을 현재 문서·코드에 근거한 설계 요청서로 바꿔 `[docs] briefs`에 저장. 요청서가 아닌 안건이면 `milestone`이 0단계 ① 전에 부른다. 요청서는 `/project:milestone <요청서 경로>`로 넘긴다 |
+| `brief` | 대충 말한 요청을 현재 문서·코드에 근거한 설계 요청서로 바꿔 `[docs] briefs`에 저장. 요청서가 아닌 안건이면 `intake`가 부른다. 요청서는 `/project:intake <요청서 경로>`로 넘긴다 |
 | `integration-test` | 개발을 다 마친 뒤 사용자가 직접 불러 여러 영역을 함께 띄워 시험하고 결과를 `integration-tests.md`에 남긴다(마일스톤은 부르지 않음) |
 
 툴별 plugin 형식은 자주 바뀐다. 설치할 때 각 툴 문서로 매니페스트 형식을 다시 확인한다(마지막 확인 2026-11-14, Codex 매니페스트는 미검증).

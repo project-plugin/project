@@ -181,7 +181,8 @@ def check_row(row: dict[str, str], line: int, seen: set[str]) -> tuple[AcRow | N
     match = AC_ID_CELL.match(cell)
     ac_id = match.group(1) if match else ("-" if cell == "-" else "")
     if not ac_id:
-        problems.append(f"{line}행: AC ID 칸은 백틱으로 감싼 AC ID 하나 또는 `-`입니다 (`{cell}`)")
+        problems.append(f"{line}행: AC ID 칸은 백틱으로 감싼 AC ID 하나 또는 `-`입니다. "
+            f"형식 `F-<영역>-<번호>-AC<n>`, 예 `F-AB-01-AC1` (`{cell}`)")
     elif ac_id != "-" and ac_id in seen:
         problems.append(f"{line}행: `{ac_id}`가 두 행에 있습니다")
     kinds = parse_kinds(row["이 저장소의 증거"])
