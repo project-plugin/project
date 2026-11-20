@@ -37,7 +37,7 @@ AC ID 칸에 AC ID 하나 또는 `-`(기능 ID 없는 조건, bugfix·chore만, 
   (먼저 merge돼야 하는 issue가 있으면 `depends_on: <저장소 이름>#<번호>[, …]`. 쌓인 branch면 아래 issue를 적는다. 원장 일감 표 칸과 같은 값)
 - `verify`: `<과제 설정 [verify]의 이 저장소 명령>` 또는 "이 issue에서 만든다 (후보: `<명령>`)" — 이 경우 4단계 전에 마스터가 확정한다. 테스트·lint·포맷·복잡도 상한을 돈다(컨테이너 파일이 있으면 compose 검사·Dockerfile lint도, 엔지니어링 원칙 5절)
 - 복잡도 상한: <값, 예: 함수 순환 복잡도 10> 또는 "저장소 설정 유지". 값이 있으면 구현자가 저장소 설정 파일에 넣는다
-- 관점: `backend` / `frontend` / `infra` / `ai-modeler` / `data-analyst` 중 하나 또는 `없음` (2단계에 마스터가 적음. `qa`·`challenger`·`reviewer`와 목록 밖 역할은 넣지 않는다. 두 역할에 걸치면 주된 하나만, 줄이 없으면 `없음`. CP-16)
+- 관점: `backend` / `frontend` / `infra` / `ai-modeler` / `data-analyst` 중 하나 또는 `없음` (2단계에 마스터가 적음. `qa`·`challenger`·`reviewer`와 목록 밖 역할은 넣지 않는다. 두 역할에 걸치면 주된 하나만, 줄이 없으면 `없음`)
 - 예상 회차: <기록용. 멈춤 조건이 아니다>
 
 ## 보고
