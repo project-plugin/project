@@ -12,6 +12,8 @@ workspace의 `../project/milestone/stages/3-5-build.md` "3. 구현"과 `../proje
 
 다른 저장소 에이전트의 진행 상황이나 코드에 기대지 않는다. 저장소 사이 입출력은 계약 문서대로 만든다.
 
+issue `## 실행`의 `관점:`이 역할(`backend` / `frontend` / `infra` / `ai-modeler` / `data-analyst`)이면 구현 전에 `../project/council/roles/<역할>.md`의 **체크리스트 행만** 읽고 항목마다 이 issue에 해당하는지 점검한다. 역할 파일의 책임·막을 수 있는 범위·출력은 따르지 않는다. `없음`이거나 줄이 없으면 점검하지 않는다. 결과는 보고의 `관점 점검` 행에 항목마다 한 줄 쓴다.
+
 ## 하는 일
 
 1. 설계와 계약에 적힌 동작을 그대로 구현한다. 설계에 없는 동작을 더하지 않는다. 구조는 `../project/rules/engineering-principles.md`를 따른다: 가장 단순한 구현을 먼저 쓰고, 추상화·패턴은 2절 네 조건 중 하나일 때만 넣는다(issue의 변경 예상 지점 ID가 조건 A, 그 확장 지점에는 CP ID 주석을 단다).

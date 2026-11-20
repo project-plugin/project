@@ -34,7 +34,9 @@
 | 구현자 ([implementer](../agents/implementer.md)) | 저장소 issue 하나 구현, 로컬 커밋, 보고 파일 | 편집 + 셸 | **없음** (push·glab 쓰지 않음) |
 | 실행자 ([runner](../agents/runner.md)) | `verify`, 6단계 구동·측정, 7단계 시나리오 실행, 증거 수집 | 읽기 + 셸, 편집 없음 | **없음** |
 
-- GitLab에 닿는 주체를 마스터 하나로 두는 것은 **지시문**이다. 에이전트 전용 자격 증명(Developer 권한)을 두기 전에는 셸을 가진 구현자·실행자도 서버에서 막히지 않는다. 발급 여부는 **첫 마일스톤 3단계 전에** 마스터가 사용자와 정해 기록 0절에 적는다. 실행자의 "편집 없음"도 지시문이고, 실행 전후 `git status` 확인은 보조 수단이다.
+- GitLab에 닿는 주체를 마스터 하나로 두는 것은 **지시문**이다. 서버가 막는 것은 봇 토큰 요청의 보호 branch merge·push뿐이다([Git 절차](../rules/git-workflow.md#6-누가-무엇을)). 같은 PC에 사람 로그인이 남아 있어 구현자·실행자와 `GITLAB_TOKEN` 없이 부른 마스터 명령은 사람 계정으로 쓸 수 있다. 실행자의 "편집 없음"도 지시문이고, 실행 전후 `git status` 확인은 보조 수단이다.
+- **GitLab 주체 확인:** 0단계 컨펌 뒤 문서 issue를 만들기 전에 마스터가 한다(읽기 GET은 사람 로그인으로 해도 된다). `user.toml`에 `agent_token_item`이 없거나 견본 `<…>` 그대로면 봇 토큰을 쓰지 않는다: 기록 0절 `GitLab 주체: glab <사람 계정> / push <사람 계정> (봇 토큰 설정 없음)`, 서버 강제는 적용되지 않는다. 항목 이름이 있으면 꺼내 그 토큰으로 `glab api user`의 username·id, 저장소마다 `members/all/<id>`의 `access_level`과 `protected_branches`를 읽는다. 봇 `access_level`이 모든 저장소에서 30 이하이고 username이 사람 계정과 다르고 `[git] protected_branches`마다 merge·push가 40 이상이면 이 마일스톤의 GitLab 쓰기·push는 모두 봇 토큰으로 하고(명령은 [Git 절차](../rules/git-workflow.md#6-누가-무엇을)) `GitLab 주체: glab <봇> / push <봇>`을 적는다. 보호 branch가 40 미만이면 기록에 적고 그 branch에는 서버 강제가 없다고 사용자에게 알린다.
+- **멈춤:** 항목 이름은 있는데 꺼낼 수 없음(항목 없음, 키체인 거부, 빈 값, macOS 아님), `glab api user` 실패, `access_level` 40 이상, username이 사람 계정과 같음, 마일스톤 중간에 꺼내기 실패(401 포함)면 GitLab 쓰기·push를 하지 않고 사용자에게 올린다. **사람 계정으로 대신 진행하지 않는다.** 사용자가 사람 계정으로 하라고 말하면 그 문구를 기록 0절과 사람 개입 표에 적고 설정 없음 줄로 쓴다.
 - 판단 역할의 출력은 [요약 회의록과 원문](../council/minutes.md)대로 남긴다(회의 폴더에는 요약만 커밋한다). 구현자는 로컬 커밋까지, 실행자는 실행과 보고 파일까지만 한다. 구현자·실행자 보고는 실행 폴더(`<workspace>/.runs/<slug>/`)에 `<단계>-<저장소>-<회차>-<head SHA 7자리>.md`로 남기고 마스터에게는 요약만 돌려준다. 원장 댓글에 올리기 전에 **마스터가 보고 파일을 읽고** 보호 데이터 값·비밀값(토큰, 환경 변수)이 없는지 확인한 뒤 파일째 올린다([Git 절차](../rules/git-workflow.md) 7절 `@file`). 하네스는 GitLab 댓글을 검사하지 않는다. 증거는 원장 댓글로 올린 것을 링크한다.
 - 하위 에이전트를 부를 때 모델을 **반드시 지정**한다(`~/.config/project/models.toml`, [모델 등급](../council/models.md)).
 

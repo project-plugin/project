@@ -13,7 +13,8 @@ description: 기능·모델 단위 안건을 마일스톤으로 끝까지 진행
 2. 공통 규칙 [`milestone/README.md`](../../milestone/README.md)를 읽는다. 목차는 그 파일의 [단계 파일](../../milestone/README.md#단계-파일) 절이다.
 3. 지금 단계의 단계 파일과, 그 파일 첫 줄 `함께 읽음:`의 파일만 읽는다. 다른 단계 파일은 그 단계에 들어갈 때 읽는다.
 4. 인자가 `이어서 <slug>[/<기능 ID>]`이면 새 안건이 아니다. [회차, 멈춤, 이어받기](../../milestone/README.md#회차-멈춤-이어받기)대로 복원하고 보고한 뒤 진행한다.
-5. 진행 중인 마일스톤이면 기록 0절의 `project` SHA 판본을 읽는다([공통 README](../../milestone/README.md) 첫머리 "전환").
+5. 인자가 요청서(`[docs] briefs` 아래 있는 파일이고 첫 비어 있지 않은 줄이 `# 설계 요청서: `)가 아니고 `이어서`·긴급도 아니면 [brief](../brief/SKILL.md)로 먼저 정규화한다. 저장한 경로가 0단계 ①의 안건이다([0단계](../../milestone/stages/0-intake.md)).
+6. 진행 중인 마일스톤이면 기록 0절의 `project` SHA 판본을 읽는다([공통 README](../../milestone/README.md) 첫머리 "전환").
 
 ## 단계마다
 
