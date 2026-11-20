@@ -12,7 +12,7 @@
 - 이 MR 행이 `갈음`이면 `--clone`이 있어야 한다(조상 관계를 두 MR의 현재 head로 잰다). 스크립트는 fetch하지 않는다.
 - exit 0 = 통과, 1 = 조건이 하나 이상 안 맞음, 2 = 입력을 읽을 수 없거나 형식이 틀림(glab 실패 포함, 이때 스냅숏 없음).
 - stdout은 스냅숏에서 온 값만 담는다. 같은 스냅숏이면 받기와 `--from-snapshot`의 stdout이 바이트 단위로 같다.
-- 원장 본문 형식(형식 2)은 F-PL-05 3.2·3.3, 판정 조건은 F-PL-03 3.3.5(G1~G13, M1·M2, A1~A6)다.
+- 원장 본문 형식(형식 2)은 F-PL-05 3.2·3.3, 판정 조건은 F-PL-03 3.3.5와 9.1(G1~G15, M1·M2, A1~A6)다.
 """
 
 from __future__ import annotations
@@ -52,6 +52,9 @@ REPLACED_LINE = "대체됨: "
 WORK_HEADING = "## 일감"
 WORK_COLUMNS = ["유형", "기능 ID", "저장소 issue", "depends_on", "에이전트", "branch", "MR", "단계", "회차",
                 "상태", "멈춤 사유", "결과"]
+# CP-12: 일감 표 `상태` 값 목록(F-PL-03 9.1 G14). 원본은 F-PL-05 3.3과 원장 템플릿 머리 주석이다.
+WORK_STATES = ("대기", "구현", "검수", "MR", "구동", "QA", "Ready", "merge", "멈춤")
+WORK_MR_CELL = re.compile(r"^(-|!\d+)$")
 OLD_WORK_HEADING = "## 저장소별 일감"
 OLD_WORK_COLUMNS = ["저장소", "MR"]
 JUDGE_HEADING = "## AC 판정 표 (정본)"
@@ -184,10 +187,22 @@ class Board:
 
 def read_board(ledger: Ledger) -> Board:
     board = Board(ledger)
+    read_work_cells(board)
     read_verdicts(board)
     read_mr_rows(board)
     read_waivers(board)
     return board
+
+
+def read_work_cells(board: Board) -> None:
+    """G14·G15: `## 일감` 표 모든 행의 `상태`·`MR` 칸 값 (F-PL-03 9.1). 어긋나면 형식 오류(2)."""
+    table = board.ledger.work
+    for row, line in zip(table.rows, table.line_numbers):
+        if row["상태"] not in WORK_STATES:
+            board.problems.append(
+                f"일감 표 {line}행: 상태 칸은 {' / '.join(WORK_STATES)} 중 하나입니다 (`{row['상태']}`) (G14)")
+        if not WORK_MR_CELL.match(row["MR"]):
+            board.problems.append(f"일감 표 {line}행: MR 칸은 `-` 또는 `!<숫자>`입니다 (`{row['MR']}`) (G15)")
 
 
 def read_verdicts(board: Board) -> None:
