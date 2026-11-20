@@ -72,7 +72,7 @@
 
 - 재QA 판정자 재사용 (명령, 두 SHA, exit code, 재사용한 호출):
 - minor follow-up (사용자 허락): / 확인한 것: / 확인하지 않은 것:
-- 영역 산출물 (건드린 영역마다, 7단계 판정 head 기준, 두 번째 문서 MR): 영역, 갱신함(고친 절) / 안 함 + 이유, 리뷰 결과, 6절 바뀜 → 실행자 띄움 결과
+- 영역 산출물 (건드린 영역마다, 7단계 판정 head 기준, 두 번째 문서 MR): 영역, 문서별(`architecture`·`screens`·`programs`·`database`·`manual`·`unit-tests`) 갱신함(고친 절) / 안 함 + 이유, 리뷰 결과, `manual.md` 운영자 절 바뀜 → 실행자 띄움 결과
 
 ## 8. merge
 
