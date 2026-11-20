@@ -60,13 +60,19 @@
 
 6. 구현 저장소의 `.gitlab-ci.yml`에 [ci/mr-body.yml](ci/mr-body.yml)을 불러 MR 본문의 "영역 산출물" 줄을 검사한다(준비는 파일 머리말).
 7. 화면 시안 도구를 쓰려면 한 번 준비한다: `pip install playwright`, `cd project/tools/mockup && npm install` ([도구 설명](tools/mockup/README.md)).
+8. (선택, macOS) 마스터의 GitLab 쓰기·push를 봇(Developer) 토큰으로 보내려면 키체인에 토큰을 한 번 넣고 항목 이름만 `user.toml`의 `agent_token_item`에 적는다. 아래 명령은 **Claude Code `!`가 아니라 별도 터미널 앱에서** 실행한다(`!`에는 TTY가 없어 값을 물을 수 없고 빈 값이 저장된다). `-w`를 맨 끝에 값 없이 두면 `security`가 값을 두 번 물어 셸 기록에 남지 않는다. 확인은 값 없이 접두사 일치(1/0)와 길이만 본다: `security find-generic-password -s <항목 이름> -w | awk '{print (substr($0,1,6)=="glpat-"), length($0)}'`. 쓰는 법은 [Git 절차](rules/git-workflow.md#마스터의-gitlab-쓰기-자격-증명) 6절이다.
+
+   ```bash
+   security add-generic-password -a "$USER" -s <항목 이름> -w
+   ```
 
 | 스킬 | 언제 |
 | --- | --- |
 | `milestone` | 안건을 마일스톤으로 진행 (안건 검토 → 설계 → 원장 → 구현 → 검수 → MR → 구동·검증 → QA → merge·인수인계서 → 회고) |
 | `council` | 검토 단계 판단과 L2 검증·L3 회의 |
 | `ui-mockup` | 화면 시안 HTML → PNG → 검토용 PPT |
-| `brief` | 대충 말한 요청을 현재 문서·코드에 근거한 설계 요청서로 바꿔 `[docs] briefs`에 저장. 마일스톤에는 사용자가 직접 넘긴다(`/project:milestone <요청서 경로>`) |
+| `brief` | 대충 말한 요청을 현재 문서·코드에 근거한 설계 요청서로 바꿔 `[docs] briefs`에 저장. 요청서가 아닌 안건이면 `milestone`이 0단계 ① 전에 부른다. 요청서는 `/project:milestone <요청서 경로>`로 넘긴다 |
+| `integration-test` | 개발을 다 마친 뒤 사용자가 직접 불러 여러 영역을 함께 띄워 시험하고 결과를 `integration-tests.md`에 남긴다(마일스톤은 부르지 않음) |
 
 툴별 plugin 형식은 자주 바뀐다. 설치할 때 각 툴 문서로 매니페스트 형식을 다시 확인한다(마지막 확인 2026-11-14, Codex 매니페스트는 미검증).
 
@@ -84,6 +90,7 @@
 | [MR 설명의 영역 산출물 줄](milestone/stages/3-5-build.md#5-mr) | `CI` | MR 파이프라인 (`ci/mr-body.yml`을 불러 쓴 구현 저장소) | - | MR 파이프라인 실패 | - |
 | [테스트 AC마다 통과한 테스트](milestone/stages/3-5-build.md#4-검수) (`harness/checks/ac_ids.py`) | 스크립트 (손으로) | 4단계 실행자, merge 뒤 검증 | `[verify]` | AC ID 검사 exit 1·2 | - |
 | [Draft 게이트](milestone/stages/6-7-verify.md#draft-게이트) (`harness/checks/draft_gate.py`, 면제는 미확인·빈 판정만) | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 | `[git] host`·`group`·`ledger_repo` | 게이트 exit 1·2, 원장 Draft 게이트 줄의 스냅숏 sha256 | `plugin-retro-promote` (2026-11-19) |
+| [merge는 사람이 (보호 branch)](rules/git-workflow.md#merge는-사람이) | 서버 | 마스터 쓰기·push (봇 토큰 요청만) | `agent_token_item` (`user.toml`) | GitLab 거부 응답, 기록 0절 `GitLab 주체`와 다른 작성자 | - |
 | [수정 상한](milestone/review.md#상한) | 없음 | 리뷰 수정 | - | 기록 회차 수 | `plugin-retro-promote` (2026-11-19) |
 | [블록 exit code 기록](agents/runner.md#하는-일) | 없음 | 4·6·7단계 실행 | - | 실행자 보고 파일 | `plugin-retro-promote` (2026-11-19) |
 | 원장 일감 표 `상태` 9값 (`milestone/templates/milestone-ledger.md`) | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 (Draft 게이트 G14) | `[git] host`·`group`·`ledger_repo` | 게이트 exit 2 | `project-flow-m4` (2026-11-20) |
