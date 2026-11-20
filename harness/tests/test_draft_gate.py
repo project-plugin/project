@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -27,7 +28,7 @@ GROUP, REPO, DOC = "grp", "repo-a", "grp/doc"
 PROJECT = f"{GROUP}/{REPO}"
 HEAD, OTHER, THIRD, OLD = "a" * 40, "b" * 40, "c" * 40, "d" * 40
 MILESTONE = "ms-synth"
-WORK_COLUMNS = draft_gate.WORK_COLUMNS
+WORK_COLUMNS = draft_gate.build_schema(draft_gate.read_schemas(draft_gate.TEMPLATE), 2).work_columns
 JUDGE_HEAD = ["AC ID", "증거 종류", "재현 명령 또는 시나리오", "측정값·결과 (증거 링크)", "판정한 head SHA", "판정"]
 
 
@@ -624,7 +625,7 @@ class DraftGateTest(unittest.TestCase):
                 self.assertEqual(gate(snapshot([body], iss))[0], 2)
 
     def test_f_pl_03_ac36_work_table_values(self) -> None:
-        """G14·G15: `## 일감` 표 `상태`·`MR` 칸 값. 첫 행(통과 조건)은 두고 둘째 행의 칸만 바꾼다."""
+        """원장 스키마(옛 G14·G15): `## 일감` 표 `상태`·`MR` 칸 값. 첫 행(통과 조건)은 두고 둘째 행의 칸만 바꾼다."""
         def second(state: str = "QA", mr_cell: str = "-") -> list[str]:
             return work(issue=f"{REPO}#9", mr=mr_cell, feature="F-AB-02")[:9] + [state, "-", ""]
 
@@ -655,6 +656,79 @@ class DraftGateTest(unittest.TestCase):
             with self.subTest(state=state):
                 code, out, _ = run(state)
                 self.assertEqual(code, 0, out)
+
+
+
+# ---------------------------------------------------------------- 원장 스키마 블록 (F-PL-11 3.4, AC5)
+
+STATE_LINE = "## 일감 | 상태 | 대기 / 구현 / 검수 / MR / 구동 / QA / Ready / merge / 멈춤"
+RELATION_LINE = "### MR별 판정 head | 관계 | 같음 / 갈음"
+
+
+class LedgerSchemaTest(unittest.TestCase):
+    """원장 템플릿 사본의 스키마 블록으로 게이트를 돌린다. 원장·값은 합성이다."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.original = draft_gate.TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn(STATE_LINE, self.original)
+        self.assertIn(RELATION_LINE, self.original)
+
+    def gate_with(self, template: str, body: str) -> tuple[int, str]:
+        path = Path(self.tmp.name, "milestone-ledger.md")
+        path.write_text(template, encoding="utf-8")
+        with mock.patch.object(draft_gate, "TEMPLATE", path):
+            return gate(snapshot([body]))
+
+    def with_block3(self) -> str:
+        block2 = self.original[self.original.index("스키마 2:"):self.original.index("-->")]
+        block3 = block2.replace("스키마 2:", "스키마 3:").replace(STATE_LINE, STATE_LINE + " / 보류")
+        return self.original.replace("-->", block3 + "-->", 1)
+
+    def test_f_pl_11_ac5_a_new_format_block_adds_state(self) -> None:
+        held = [work()[:9] + ["보류", "-", ""]]
+        code, out = self.gate_with(self.with_block3(), ledger(works=held, first="원장 형식: 3"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("(형식 3)", out)
+        code, out = self.gate_with(self.with_block3(), ledger(works=held))
+        self.assertEqual(code, 2, out)
+        self.assertIn("`보류`", out)
+        self.assertIn("원장 스키마", out)
+
+    def test_f_pl_11_ac5_b_relation_value_differs_from_code(self) -> None:
+        template = self.original.replace(RELATION_LINE, RELATION_LINE + " / X")
+        code, out = self.gate_with(template, ledger())
+        self.assertEqual(code, 2, out)
+        self.assertIn("게이트 동작 값", out)
+
+    def test_f_pl_11_ac5_c_no_schema_block(self) -> None:
+        block2 = self.original[self.original.index("스키마 2:"):self.original.index("-->")]
+        code, out = self.gate_with(self.original.replace(block2, ""), ledger())
+        self.assertEqual(code, 2, out)
+        self.assertIn("`스키마 2:` 블록이 없습니다", out)
+        self.assertEqual(self.gate_with(self.original, ledger())[0], 0)  # 대조: 블록이 있으면 통과
+
+    def test_f_pl_11_ac5_d_relation_cell_message_lists_values(self) -> None:
+        code, out = self.gate_with(self.original, ledger(mrs=[mrrow(rel="자손")]))
+        self.assertEqual(code, 2, out)
+        line = next(x for x in out.splitlines() if "`자손`" in x)
+        self.assertIn("같음", line)
+        self.assertIn("갈음", line)
+
+    def test_f_pl_11_ac5_e_unknown_and_reordered_columns_pass_missing_format_line_fails(self) -> None:
+        order = [11, 3, 0, 5, 1, 2, 4, 6, 7, 8, 9, 10]
+        work_head = ["비고"] + [WORK_COLUMNS[i] for i in order]
+        works = [["합성"] + [work()[i] for i in order]]
+        judge_order = [5, 4, 0, 3, 2, 1]
+        judge_head = ["비고"] + [JUDGE_HEAD[i] for i in judge_order]
+        rows = [["합성"] + [row("F-AB-01-AC1")[i] for i in judge_order]]
+        body = ledger(works=works, rows=rows, work_head=work_head, judge_head=judge_head)
+        code, out = self.gate_with(self.original, body)
+        self.assertEqual(code, 0, out)
+        no_line = ledger().replace("원장 형식: 2\n", "", 1)
+        self.assertNotIn("원장 형식:", no_line)
+        self.assertEqual(self.gate_with(self.original, no_line)[0], 2)
 
 
 if __name__ == "__main__":

@@ -271,7 +271,8 @@ class AcIdsTest(unittest.TestCase):
         self.assertNotIn("`이 저장소의 증거`", errors[0])
         # draft_gate도 같은 표 읽기 함수를 쓴다: 판정 표 열 둘 빠짐 → 한 줄에 두 열 이름
         lines = f"## AC 판정 표 (정본)\n\n{both}".split("\n")
-        board = draft_gate.Board(draft_gate.Ledger("합성", lines))
+        schema = draft_gate.build_schema(draft_gate.read_schemas(draft_gate.TEMPLATE), 2)  # 판정 표 열은 원장 스키마 블록
+        board = draft_gate.Board(draft_gate.Ledger("합성", lines, fmt=2, schema=schema))
         draft_gate.read_verdicts(board)
         self.assertEqual(len(board.problems), 1, board.problems)
         self.assertTrue(all(f"`{c}`" in board.problems[0] for c in ("증거 종류", "판정")), board.problems)

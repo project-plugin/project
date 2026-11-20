@@ -12,7 +12,8 @@
 - 이 MR 행이 `갈음`이면 `--clone`이 있어야 한다(조상 관계를 두 MR의 현재 head로 잰다). 스크립트는 fetch하지 않는다.
 - exit 0 = 통과, 1 = 조건이 하나 이상 안 맞음, 2 = 입력을 읽을 수 없거나 형식이 틀림(glab 실패 포함, 이때 스냅숏 없음).
 - stdout은 스냅숏에서 온 값만 담는다. 같은 스냅숏이면 받기와 `--from-snapshot`의 stdout이 바이트 단위로 같다.
-- 원장 본문 형식(형식 2)은 F-PL-05 3.2·3.3, 판정 조건은 F-PL-03 3.3.5와 9.1(G1~G15, M1·M2, A1~A6)다.
+- 원장 본문 형식은 원장 템플릿(`milestone/templates/milestone-ledger.md`) 머리 주석의 형식 번호별 스키마 블록(F-PL-11 3.4,
+  형식 2의 뜻은 F-PL-05 3.2·3.3), 판정 조건은 F-PL-03 3.3.5와 9.1(G1~G13, M1·M2, A1~A6)과 `원장 스키마`다.
 """
 
 from __future__ import annotations
@@ -43,22 +44,20 @@ HEADS_CELL = re.compile(r"^[0-9a-f]{40}(, [0-9a-f]{40})*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 QUOTED = re.compile(r'^"(.*)"$')
 CLOSES = re.compile(r"\bCloses #(\d+)", re.IGNORECASE)
-TYPES = ("feature", "bugfix", "chore")
-VERDICTS = ("통과", "실패", "미확인", "")
+# 동작을 가르는 값: 코드가 이 값으로 갈라 판정한다. 원장 스키마 블록의 값과 다르면 exit 2 (ADR-012 결정 5).
+RELATIONS = ("같음", "갈음")
+SAME, SUB = RELATIONS
+JUDGED = ("통과", "실패", "미확인")
+VERDICTS = (*JUDGED, "")
 
-# CP-8, CP-12: 원장 형식 2의 제목·열·줄. 바꾸면 형식 번호를 올리고 템플릿(milestone-ledger.md)과 함께 고친다.
+# CP-8, CP-12: 원장의 제목·줄. 값 목록과 열 이름은 원장 템플릿의 형식 번호별 스키마 블록이 원본이다(아래 Schema).
 FORMAT_LINE = "원장 형식: "
+FORMAT_NUMBER = re.compile(r"[0-9]+")
 REPLACED_LINE = "대체됨: "
 WORK_HEADING = "## 일감"
-WORK_COLUMNS = ["유형", "기능 ID", "저장소 issue", "depends_on", "에이전트", "branch", "MR", "단계", "회차",
-                "상태", "멈춤 사유", "결과"]
-# CP-12: 일감 표 `상태` 값 목록(F-PL-03 9.1 G14). 원본은 F-PL-05 3.3과 원장 템플릿 머리 주석이다.
-WORK_STATES = ("대기", "구현", "검수", "MR", "구동", "QA", "Ready", "merge", "멈춤")
-WORK_MR_CELL = re.compile(r"-|![0-9]+")
 OLD_WORK_HEADING = "## 저장소별 일감"
 OLD_WORK_COLUMNS = ["저장소", "MR"]
 JUDGE_HEADING = "## AC 판정 표 (정본)"
-JUDGE_COLUMNS = ["AC ID", "증거 종류", "재현 명령 또는 시나리오", "측정값·결과", "판정한 head SHA", "판정"]
 MR_HEADING = "### MR별 판정 head"
 MR_COLUMNS = ["저장소", "MR", "판정한 head", "관계"]
 WAIVER_HEADING = "### 면제"
@@ -69,6 +68,21 @@ SUB_LINE = re.compile(
 )
 SUB_LOOSE = re.compile(r"^갈음:\s*!(\d+)\b.*?⊂\s*!(\d+)")
 DEPENDS_ON = re.compile(r"^(?:[-*] )?depends_on:(.*)$")
+
+
+# CP-8, CP-12: 원장 스키마 블록. 템플릿 머리 HTML 주석 안 `스키마 <형식 번호>:` 줄 아래 한 줄 =
+# `<절 제목> | <열> | <값 / 값 …>`(열 이름 목록은 열 칸 `열 이름`) 또는 `<절 제목> | <열> | 형식 <정규식>`.
+TEMPLATE = Path(__file__).resolve().parents[2] / "milestone" / "templates" / "milestone-ledger.md"
+SCHEMA_HEAD = re.compile(r"^스키마 ([0-9]+):$")
+SCHEMA_LINE = re.compile(r"^(#{2,3} .+?) \| (.+?) \| (.+)$")
+COLUMN_NAMES = "열 이름"
+PATTERN_PREFIX = "형식 "
+SCHEMA_KEYS = ((WORK_HEADING, COLUMN_NAMES), (WORK_HEADING, "유형"), (WORK_HEADING, "상태"), (WORK_HEADING, "MR"),
+               (MR_HEADING, "관계"), (JUDGE_HEADING, COLUMN_NAMES), (JUDGE_HEADING, "판정"))
+# 코드가 칸을 읽는 열. 스키마 블록의 열 이름 목록에 있어야 한다.
+CODE_COLUMNS = {WORK_HEADING: ("유형", "저장소 issue", "MR", "상태"),
+                JUDGE_HEADING: ("AC ID", "재현 명령 또는 시나리오", "측정값·결과", "판정한 head SHA", "판정")}
+SCHEMA_CHECK = "원장 스키마"
 
 
 def _lib():
@@ -96,7 +110,7 @@ class Verdict:
     issue_line: str = ""
     ledger_lines: dict[str, str] = field(default_factory=dict)
     findings: list[Finding] = field(default_factory=list)
-    boards: list = field(default_factory=list)  # 고른 형식 2 원장 (Board)
+    boards: list = field(default_factory=list)  # 고른 형식 2 이상 원장 (Board)
     wanted: list[str] = field(default_factory=list)  # 판정 AC 합집합 S
 
     @property
@@ -107,6 +121,73 @@ class Verdict:
         self.findings.append(Finding(code, text, ledger))
 
 
+# ---------------------------------------------------------------- 원장 스키마 (CP-8, CP-12)
+
+@dataclass
+class Schema:
+    work_columns: list[str]
+    types: tuple[str, ...]
+    states: tuple[str, ...]
+    mr_cell: re.Pattern
+    judge_columns: list[str]
+
+
+def read_schemas(path: Path) -> dict[int, dict[tuple[str, str], str]] | str:
+    """원장 템플릿 머리 HTML 주석 안의 스키마 블록(형식 번호 → (절 제목, 열) → 값 칸). 읽을 수 없으면 오류 글."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return f"원장 템플릿을 읽을 수 없습니다 ({type(exc).__name__}) ({SCHEMA_CHECK})"
+    match = re.match(r"\s*<!--(.*?)-->", text, re.DOTALL)
+    blocks: dict[int, dict[tuple[str, str], str]] = {}
+    current = None
+    for line in (match.group(1) if match else "").split("\n"):
+        head, entry = SCHEMA_HEAD.match(line.strip()), SCHEMA_LINE.match(line.strip())
+        if head:
+            current = blocks.setdefault(int(head.group(1)), {})
+        elif entry and current is not None:
+            current[(entry.group(1), entry.group(2))] = entry.group(3).strip()
+        else:
+            current = None
+    return blocks
+
+
+def schema_values(block: dict[tuple[str, str], str], key: tuple[str, str]) -> tuple[str, ...]:
+    return tuple(v.strip() for v in block[key].split(" / "))
+
+
+def build_schema(blocks: dict | str, fmt: int) -> Schema:
+    """형식 번호의 스키마 블록을 읽는다. 블록이 없거나 빠진 줄, 동작 값·코드 열과 어긋나면 InputError(exit 2)."""
+    lib = _lib()
+    block = {} if isinstance(blocks, str) else blocks.get(fmt, {})
+    if isinstance(blocks, str) or not block:
+        raise lib.InputError(blocks if isinstance(blocks, str)
+                             else f"원장 템플릿에 `스키마 {fmt}:` 블록이 없습니다 ({SCHEMA_CHECK})")
+    missing = [f"`{s} | {c}`" for s, c in SCHEMA_KEYS if (s, c) not in block]
+    if missing:
+        raise lib.InputError(f"스키마 {fmt} 블록에 {', '.join(missing)} 줄이 없습니다 ({SCHEMA_CHECK})")
+    for key, wanted in (((MR_HEADING, "관계"), RELATIONS), ((JUDGE_HEADING, "판정"), JUDGED)):
+        if set(schema_values(block, key)) != set(wanted):
+            raise lib.InputError(f"스키마 {fmt} `{key[0]} | {key[1]}` 값 {block[key]}이 게이트 동작 값 "
+                                 f"{' / '.join(wanted)}과 다릅니다 ({SCHEMA_CHECK})")
+    for heading, used in CODE_COLUMNS.items():
+        absent = [c for c in used if c not in schema_values(block, (heading, COLUMN_NAMES))]
+        if absent:
+            raise lib.InputError(f"스키마 {fmt} `{heading}` 열 이름에 {', '.join(absent)}이 없습니다 ({SCHEMA_CHECK})")
+    return Schema(list(schema_values(block, (WORK_HEADING, COLUMN_NAMES))), schema_values(block, (WORK_HEADING, "유형")),
+                  schema_values(block, (WORK_HEADING, "상태")), mr_pattern(block[(WORK_HEADING, "MR")], fmt),
+                  list(schema_values(block, (JUDGE_HEADING, COLUMN_NAMES))))
+
+
+def mr_pattern(cell: str, fmt: int) -> re.Pattern:
+    try:
+        if not cell.startswith(PATTERN_PREFIX):
+            raise re.error("형식 글자 없음")
+        return re.compile(cell.removeprefix(PATTERN_PREFIX))
+    except re.error as exc:
+        raise _lib().InputError(f"스키마 {fmt} `{WORK_HEADING} | MR` 줄은 `형식 <정규식>`입니다 ({SCHEMA_CHECK})") from exc
+
+
 # ---------------------------------------------------------------- 원장 읽기 (형식, 대체, 이 MR과의 관계)
 
 @dataclass
@@ -115,23 +196,27 @@ class Ledger:
     lines: list[str]
     fmt: int | None = None  # None = 형식 줄 오류
     replaced: bool = False
-    work: object = None  # ac_ids.Table (형식 2 `## 일감`, 형식 1 `## 저장소별 일감`)
+    work: object = None  # ac_ids.Table (형식 2 이상 `## 일감`, 형식 1 `## 저장소별 일감`)
     error: str | None = None
+    schema: Schema | None = None  # 형식 2 이상
+    schema_error: str | None = None
 
 
 def ledger_format(lines: list[str]) -> int | None:
-    """HTML 주석 밖의 첫 비어 있지 않은 줄 (CP-12)."""
+    """HTML 주석 밖의 첫 비어 있지 않은 줄 (CP-12). 형식 줄이 없으면 1, 번호가 2 이상의 정수가 아니면 None."""
     for line in lines:
         text = line.strip()
         if not text:
             continue
-        if text == FORMAT_LINE + "2":
-            return 2
-        return None if text.startswith(FORMAT_LINE) else 1
+        if not text.startswith(FORMAT_LINE):
+            return 1
+        number = text.removeprefix(FORMAT_LINE)
+        return int(number) if FORMAT_NUMBER.fullmatch(number) and int(number) >= 2 else None
     return 1
 
 
-def read_ledger(entry: dict) -> Ledger:
+def read_ledger(entry: dict, schemas: dict | str | None = None) -> Ledger:
+    """`schemas`가 없으면 원장 템플릿(TEMPLATE)에서 읽는다(trace.py가 그렇게 부른다)."""
     lib = _lib()
     lines = lib.visible_lines(lib.normalize(entry["description"] or ""))
     ledger = Ledger(f"{entry['project']}#{entry['iid']}", lines)
@@ -139,7 +224,14 @@ def read_ledger(entry: dict) -> Ledger:
     ledger.fmt = ledger_format(lines)
     if ledger.replaced or ledger.fmt is None:
         return ledger
-    heading, columns = (WORK_HEADING, WORK_COLUMNS) if ledger.fmt == 2 else (OLD_WORK_HEADING, OLD_WORK_COLUMNS)
+    heading, columns = OLD_WORK_HEADING, OLD_WORK_COLUMNS
+    if ledger.fmt >= 2:
+        try:
+            ledger.schema = build_schema(read_schemas(TEMPLATE) if schemas is None else schemas, ledger.fmt)
+        except lib.InputError as exc:
+            ledger.schema_error = str(exc)
+            return ledger
+        heading, columns = WORK_HEADING, ledger.schema.work_columns
     try:
         ledger.work = lib.section_table(lines, heading, columns)
     except lib.InputError as exc:
@@ -195,20 +287,24 @@ def read_board(ledger: Ledger) -> Board:
 
 
 def read_work_cells(board: Board) -> None:
-    """G14·G15: `## 일감` 표 모든 행의 `상태`·`MR` 칸 값 (F-PL-03 9.1). 어긋나면 형식 오류(2)."""
-    table = board.ledger.work
+    """원장 스키마: `## 일감` 표 모든 행의 `상태`·`MR` 칸 값(형식 번호의 스키마 블록). 어긋나면 형식 오류(2)."""
+    table, schema = board.ledger.work, board.ledger.schema
     for row, line in zip(table.rows, table.line_numbers):
-        if row["상태"] not in WORK_STATES:
-            board.problems.append(
-                f"일감 표 {line}행: 상태 칸은 {' / '.join(WORK_STATES)} 중 하나입니다 (`{row['상태']}`) (G14)")
-        if not WORK_MR_CELL.fullmatch(row["MR"]):
-            board.problems.append(f"일감 표 {line}행: MR 칸은 `-` 또는 `!<숫자>`입니다 (`{row['MR']}`) (G15)")
+        if row["상태"] not in schema.states:
+            board.problems.append(f"일감 표 {line}행: 상태 칸은 {' / '.join(schema.states)} 중 하나입니다 "
+                                  f"(`{row['상태']}`) ({SCHEMA_CHECK})")
+        if not schema.mr_cell.fullmatch(row["MR"]):
+            board.problems.append(f"일감 표 {line}행: MR 칸은 `{schema.mr_cell.pattern}` 형식입니다 "
+                                  f"(`{row['MR']}`) ({SCHEMA_CHECK})")
 
 
 def read_verdicts(board: Board) -> None:
     lib = _lib()
+    if board.ledger.schema is None:
+        board.problems.append(board.ledger.schema_error or f"원장 형식 {board.ledger.fmt}의 스키마가 없습니다 ({SCHEMA_CHECK})")
+        return
     try:
-        table = lib.section_table(board.ledger.lines, JUDGE_HEADING, JUDGE_COLUMNS)
+        table = lib.section_table(board.ledger.lines, JUDGE_HEADING, board.ledger.schema.judge_columns)
     except lib.InputError as exc:
         board.problems.append(str(exc))
         return
@@ -236,9 +332,10 @@ def read_mr_rows(board: Board) -> None:
         board.problems.append(str(exc))
         return
     for row, line in zip(table.rows, table.line_numbers):
-        ok = (re.fullmatch(r"!\d+", row["MR"]) and SHA40.match(row["판정한 head"])
-              and row["관계"] in ("같음", "갈음"))
-        if ok:
+        if row["관계"] not in RELATIONS:
+            board.problems.append(f"MR별 표 {line}행: 관계 칸은 {' / '.join(RELATIONS)} 중 하나입니다 "
+                                  f"(`{row['관계']}`) ({SCHEMA_CHECK})")
+        elif re.fullmatch(r"!\d+", row["MR"]) and SHA40.match(row["판정한 head"]):
             board.mr_rows.append(row)
         else:
             board.problems.append(f"MR별 표 {line}행: MR `!<iid>`, head 40자, 관계 `같음` / `갈음`입니다")
@@ -378,14 +475,17 @@ def check_mr_conditions(ctx: Context, mr: dict, verdict: Verdict) -> None:
 
 
 def select_ledgers(ctx: Context, mr: dict, verdict: Verdict) -> list[Board]:
-    """MR → 원장 모으기 (F-PL-03 3.3.4). 고른 형식 2 원장의 판정 절을 돌려준다."""
+    """MR → 원장 모으기 (F-PL-03 3.3.4). 고른 형식 2 이상 원장의 판정 절을 돌려준다."""
     boards = []
     for ledger in ctx.ledgers:
         if ledger.replaced:
             verdict.ledger_lines[ledger.key] = f"{PREFIX} 원장 {ledger.key}: 대체됨, 제외"
         elif ledger.fmt is None:
             verdict.ledger_lines[ledger.key] = f"{PREFIX} 원장 {ledger.key}: 형식 줄 오류"
-            verdict.add(2, f"`{FORMAT_LINE}` 줄의 번호가 2가 아닙니다", ledger.key)
+            verdict.add(2, f"`{FORMAT_LINE}` 줄의 번호가 2 이상의 정수가 아닙니다", ledger.key)
+        elif ledger.schema_error:
+            verdict.ledger_lines[ledger.key] = f"{PREFIX} 원장 {ledger.key} (형식 {ledger.fmt}): {SCHEMA_CHECK} 오류"
+            verdict.add(2, ledger.schema_error, ledger.key)
         elif ledger.error:
             verdict.ledger_lines[ledger.key] = f"{PREFIX} 원장 {ledger.key} (형식 {ledger.fmt}): 일감 표 오류"
             verdict.add(2, f"{ledger.error} (이 MR과의 관계를 정할 수 없음)", ledger.key)
@@ -433,11 +533,11 @@ def check_relations(ctx: Context, mr: dict, boards: list[Board], heads: dict, ve
         if row is None:
             continue
         key = board.ledger.key
-        if row["관계"] == "같음" and row["판정한 head"] != mr["sha"]:
+        if row["관계"] == SAME and row["판정한 head"] != mr["sha"]:
             verdict.add(1, f"관계 같음인데 판정 head {row['판정한 head']} ≠ MR head {mr['sha']} (G10)", key)
-        elif row["관계"] == "갈음" and descendant:
+        elif row["관계"] == SUB and descendant:
             verdict.add(1, "자손 MR도 갈음입니다(갈음은 한 단계만, A6)", key)
-        elif row["관계"] == "갈음":
+        elif row["관계"] == SUB:
             check_substitution(ctx, mr, board, heads[key], verdict)
 
 
@@ -524,12 +624,13 @@ def check_row(ac_id: str, board: Board, head: str, verdict: Verdict) -> None:
 def issue_type(ctx: Context, n: int, boards: list[Board]) -> tuple[str | None, str | None]:
     """(유형, 형식 문제). 원장 `## 일감` 표의 이 issue 행이 먼저, 없으면 issue 라벨."""
     issue = ctx.snap["issues"].get(str(n)) or {"labels": []}
+    types = {kind for b in boards for kind in b.ledger.schema.types}  # 고른 원장 스키마 블록의 `유형` 값
     from_table = {r["유형"] for b in boards for r in b.ledger.work.rows if r["저장소 issue"] == f"{ctx.repo}#{n}"}
-    from_labels = {label for label in issue["labels"] if label in TYPES}
+    from_labels = {label for label in issue["labels"] if label in types}
     if len(from_table) > 1 or len(from_labels) > 1:
         return None, f"issue {ctx.repo}#{n}의 유형이 둘 이상입니다"
     table, label = next(iter(from_table), None), next(iter(from_labels), None)
-    if table is not None and table not in TYPES:
+    if table is not None and table not in types:
         return None, f"issue {ctx.repo}#{n}의 일감 표 유형 `{table}`가 값 목록 밖입니다"
     if table and label and table != label:
         return None, f"issue {ctx.repo}#{n}의 일감 표 유형 {table}와 issue 라벨 {label}이 다릅니다"
@@ -574,12 +675,13 @@ def ledger_summary(ctx: Context, mr: dict, board: Board, wanted: set[str]) -> st
     row = this_mr_row(ctx, mr, board)
     rows = sum(a in wanted for a in board.verdicts)
     waived = sum(a in wanted for a in board.waivers)
-    return (f"{PREFIX} 원장 {board.ledger.key} (형식 2): 판정 행 {rows}, 면제 {waived}, "
+    return (f"{PREFIX} 원장 {board.ledger.key} (형식 {board.ledger.fmt}): 판정 행 {rows}, 면제 {waived}, "
             f"관계 {row['관계'] if row else '없음'}")
 
 
 def render(snap: dict, file_sha: str) -> tuple[int, list[str]]:
-    ctx = Context(snap, [read_ledger(entry) for entry in snap["ledgers"]])
+    schemas = read_schemas(TEMPLATE)
+    ctx = Context(snap, [read_ledger(entry, schemas) for entry in snap["ledgers"]])
     mr = snap["mr"]
     verdict = judge_mr(ctx, mr)
     for board in verdict.boards:
@@ -770,9 +872,9 @@ def fetch_ledgers(glab: Glab, ledger_project: str, mr: dict) -> list[dict]:
 
 def substitute_children(ledgers: list[dict], repo: str, iid: int) -> tuple[bool, list[int]]:
     """(이 MR 행이 `갈음`인 원장이 있는가, 그 원장 갈음 줄의 자손 iid)."""
-    is_sub, children = False, []
-    for ledger in (read_ledger(e) for e in ledgers):
-        if ledger.replaced or ledger.fmt != 2:
+    is_sub, children, schemas = False, [], read_schemas(TEMPLATE)
+    for ledger in (read_ledger(e, schemas) for e in ledgers):
+        if ledger.replaced or ledger.schema is None:
             continue
         if any(r["저장소"] == repo and r["MR"] == f"!{iid}" and r["관계"] == "갈음" for r in mr_rows(ledger)):
             is_sub = True
