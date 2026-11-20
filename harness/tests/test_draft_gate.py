@@ -42,8 +42,12 @@ def work(issue: str = f"{REPO}#5", mr: str = "!6", kind: str = "feature", featur
     return [kind, feature, issue, depends, "-", "-", mr, "7", "1 / 0 / 0", "QA", "-", ""]
 
 
-def row(ac: str, head: str = HEAD, value: str = "통과", result: str = "합성 결과") -> list[str]:
-    return [f"`{ac}`", "테스트", "python -m unittest", result, head, value]
+CMD = "`python -m unittest`"
+RESULT = "[합성 결과](https://gitlab.example/grp/doc/-/issues/40#note_1)"
+
+
+def row(ac: str, head: str = HEAD, value: str = "통과", result: str = RESULT, cmd: str = CMD) -> list[str]:
+    return [f"`{ac}`", "테스트", cmd, result, head, value]
 
 
 def mrrow(mr: str = "!6", head: str = HEAD, rel: str = "같음", repo: str = REPO) -> list[str]:
@@ -326,6 +330,38 @@ class DraftGateTest(unittest.TestCase):
         no_verdict = ledger(rows=[row("F-AB-01-AC1")[:5]], judge_head=JUDGE_HEAD[:5])
         self.assertEqual(gate(snapshot([no_verdict]))[0], 2)
 
+    # F-PL-12-AC6: `통과` 행의 증거 칸(G7 확장). 원장 fixture는 모두 합성 값이다.
+    def test_f_pl_12_ac6_pass_with_code_and_link(self) -> None:
+        for name, result in {"#note_ 링크": RESULT, "http 주소": "합성 결과 http://gitlab.example/x"}.items():
+            with self.subTest(case=name):
+                code, out = gate(snapshot([ledger(rows=[row("F-AB-01-AC1", result=result)])]))
+                self.assertEqual(code, 0, out)
+                self.assertNotIn("(G7)", out)
+
+    def test_f_pl_12_ac6_result_text_without_link(self) -> None:
+        code, out = gate(snapshot([ledger(rows=[row("F-AB-01-AC1", result="실행자 보고: 모두 통과")])]))
+        self.assertEqual(code, 1, out)
+        self.assertIn("`F-AB-01-AC1`: 통과인데 측정값·결과 칸에 링크(`http`·`#note_`)가 없습니다 (G7)", out)
+
+    def test_f_pl_12_ac6_command_cell_empty(self) -> None:
+        code, out = gate(snapshot([ledger(rows=[row("F-AB-01-AC1", cmd="")])]))
+        self.assertEqual(code, 1, out)
+        self.assertIn("`F-AB-01-AC1`: 통과인데 재현 명령 또는 시나리오 칸이 비었습니다 (G7)", out)
+
+    def test_f_pl_12_ac6_command_text_only_with_note_link(self) -> None:
+        body = ledger(rows=[row("F-AB-01-AC1", cmd="구현자가 테스트를 돌림", result="[보고](#note_7)")])
+        code, out = gate(snapshot([body]))
+        self.assertEqual(code, 1, out)
+        self.assertIn("`F-AB-01-AC1`: 통과인데 재현 명령 또는 시나리오 칸에 코드 표기(백틱)가 없습니다 (G7)", out)
+        self.assertNotIn("링크(`http`·`#note_`)가 없습니다", out)
+
+    def test_f_pl_12_ac6_judge_head_differs_from_mr_head(self) -> None:
+        body = ledger(rows=[row("F-AB-01-AC1", OTHER)], mrs=[mrrow(head=OTHER)])
+        code, out = gate(snapshot([body]))
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"판정 head {OTHER} ≠ MR head {HEAD} (G10)", out)
+        self.assertNotIn("(G7)", out)
+
     def test_f_pl_03_ac15_waiver_format_and_head(self) -> None:
         def body(*waiver: str, section: bool = True) -> str:
             text = ledger(rows=[row("F-AB-01-AC1", value="미확인")], waivers=waiver_table(list(waiver)))
@@ -546,8 +582,8 @@ class DraftGateTest(unittest.TestCase):
         code, out = gate(snapshot([both], issues, mr(closes="Closes #5\nCloses #7")))
         self.assertEqual(code, 1, out)
         self.assertIn("F-AB-01-AC3", out)
-        both = both.replace(f"| `F-AB-01-AC3` | 테스트 | python -m unittest | 합성 결과 |  |  |",
-                            f"| `F-AB-01-AC3` | 테스트 | python -m unittest | 합성 결과 | {HEAD} | 통과 |")
+        both = both.replace(f"| `F-AB-01-AC3` | 테스트 | {CMD} | {RESULT} |  |  |",
+                            f"| `F-AB-01-AC3` | 테스트 | {CMD} | {RESULT} | {HEAD} | 통과 |")
         code, out = gate(snapshot([both], issues, mr(closes="Closes #5\nCloses #7")))
         self.assertEqual(code, 0, out)
         self.assertIn(f"닫는 issue {REPO}#5, {REPO}#7 유형 feature·feature, 판정 AC 3개", out)

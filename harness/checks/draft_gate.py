@@ -13,7 +13,7 @@
 - exit 0 = 통과, 1 = 조건이 하나 이상 안 맞음, 2 = 입력을 읽을 수 없거나 형식이 틀림(glab 실패 포함, 이때 스냅숏 없음).
 - stdout은 스냅숏에서 온 값만 담는다. 같은 스냅숏이면 받기와 `--from-snapshot`의 stdout이 바이트 단위로 같다.
 - 원장 본문 형식은 원장 템플릿(`milestone/templates/milestone-ledger.md`) 머리 주석의 형식 번호별 스키마 블록(F-PL-11 3.4,
-  형식 2의 뜻은 F-PL-05 3.2·3.3), 판정 조건은 F-PL-03 3.3.5와 9.1(G1~G13, M1·M2, A1~A6)과 `원장 스키마`다.
+  형식 2의 뜻은 F-PL-05 3.2·3.3), 판정 조건은 F-PL-03 3.3.5와 9.1(G1~G13, M1·M2, A1~A6. G7 증거 칸은 F-PL-12 3.3)과 `원장 스키마`다.
 """
 
 from __future__ import annotations
@@ -68,6 +68,9 @@ SUB_LINE = re.compile(
 )
 SUB_LOOSE = re.compile(r"^갈음:\s*!(\d+)\b.*?⊂\s*!(\d+)")
 DEPENDS_ON = re.compile(r"^(?:[-*] )?depends_on:(.*)$")
+# G7 증거 칸(F-PL-12 3.3): `통과` 행의 재현 명령 칸에 코드 표기, 측정값 칸에 링크. 링크가 가리키는 곳은 보지 않는다.
+CODE_SPAN = re.compile(r"`[^`]+`")
+EVIDENCE_LINK = re.compile(r"https?://|#note_")
 
 
 # CP-8, CP-12: 원장 스키마 블록. 템플릿 머리 HTML 주석 안 `스키마 <형식 번호>:` 줄 아래 한 줄 =
@@ -607,9 +610,7 @@ def check_row(ac_id: str, board: Board, head: str, verdict: Verdict) -> None:
         old = " (면제한 head가 판정 head와 다름)" if board.waivers.get(ac_id) else ""
         verdict.add(1, f"`{ac_id}`: {value or '빈 판정'}이고 판정 head {head}의 면제가 없습니다{old} (G6)", key)
     elif value == "통과":
-        for column in ("재현 명령 또는 시나리오", "측정값·결과", "판정한 head SHA"):
-            if not row[column]:
-                verdict.add(1, f"`{ac_id}`: 통과인데 {column} 칸이 비었습니다 (G7)", key)
+        check_evidence(ac_id, row, key, verdict)
     cell = row["판정한 head SHA"]
     if not HEADS_CELL.match(cell):
         return
@@ -619,6 +620,18 @@ def check_row(ac_id: str, board: Board, head: str, verdict: Verdict) -> None:
             verdict.add(1, f"`{ac_id}`: head {sha}가 MR별 판정 head 표에 없습니다 (G8)", key)
     if head not in shas:
         verdict.add(1, f"`{ac_id}`: head 칸에 이 MR의 판정 head {head}가 없습니다 (G8)", key)
+
+
+def check_evidence(ac_id: str, row: dict, key: str, verdict: Verdict) -> None:
+    """`통과` 행의 증거 칸 (G7): 빈 칸, 재현 명령 칸의 코드 표기, 측정값 칸의 링크(`http`·`#note_`)."""
+    for column in ("재현 명령 또는 시나리오", "측정값·결과", "판정한 head SHA"):
+        if not row[column]:
+            verdict.add(1, f"`{ac_id}`: 통과인데 {column} 칸이 비었습니다 (G7)", key)
+    command, result = row["재현 명령 또는 시나리오"], row["측정값·결과"]
+    if command and not CODE_SPAN.search(command):
+        verdict.add(1, f"`{ac_id}`: 통과인데 재현 명령 또는 시나리오 칸에 코드 표기(백틱)가 없습니다 (G7)", key)
+    if result and not EVIDENCE_LINK.search(result):
+        verdict.add(1, f"`{ac_id}`: 통과인데 측정값·결과 칸에 링크(`http`·`#note_`)가 없습니다 (G7)", key)
 
 
 def issue_type(ctx: Context, n: int, boards: list[Board]) -> tuple[str | None, str | None]:
