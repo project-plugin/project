@@ -83,11 +83,15 @@
 | 큰 파일 커밋 금지 | `하네스` | pre-commit | `[data] max_file_mb` | 커밋 거부 메시지 | - |
 | [MR 설명의 영역 산출물 줄](milestone/stages/3-5-build.md#5-mr) | `CI` | MR 파이프라인 (`ci/mr-body.yml`을 불러 쓴 구현 저장소) | - | MR 파이프라인 실패 | - |
 | [테스트 AC마다 통과한 테스트](milestone/stages/3-5-build.md#4-검수) (`harness/checks/ac_ids.py`) | 스크립트 (손으로) | 4단계 실행자, merge 뒤 검증 | `[verify]` | AC ID 검사 exit 1·2 | - |
-| [Draft 게이트](milestone/stages/6-7-verify.md#draft-게이트) (`harness/checks/draft_gate.py`) | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 | `[git] host`·`group`·`ledger_repo` | 게이트 exit 1·2, 원장 Draft 게이트 줄의 스냅숏 sha256 | - |
+| [Draft 게이트](milestone/stages/6-7-verify.md#draft-게이트) (`harness/checks/draft_gate.py`, 면제는 미확인·빈 판정만) | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 | `[git] host`·`group`·`ledger_repo` | 게이트 exit 1·2, 원장 Draft 게이트 줄의 스냅숏 sha256 | `plugin-retro-promote` (2026-11-19) |
+| [수정 상한](milestone/review.md#상한) | 없음 | 리뷰 수정 | - | 기록 회차 수 | `plugin-retro-promote` (2026-11-19) |
+| [블록 exit code 기록](agents/runner.md#하는-일) | 없음 | 4·6·7단계 실행 | - | 실행자 보고 파일 | `plugin-retro-promote` (2026-11-19) |
+| 원장 일감 표 `상태` 9값 (`milestone/templates/milestone-ledger.md`) | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 (Draft 게이트 G14) | `[git] host`·`group`·`ledger_repo` | 게이트 exit 2 | `project-flow-m4` (2026-11-20) |
+| 원장 일감 표 `MR` 칸 `!<n>` (`milestone/templates/milestone-ledger.md`) | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 (Draft 게이트 G15) | `[git] host`·`group`·`ledger_repo` | 게이트 exit 2 | `project-flow-m4` (2026-11-20) |
 | [재QA는 그 기능의 전체 시나리오를 다시 돌린다](milestone/stages/6-7-verify.md#결함이-나왔을-때) | 없음 | 7단계 | - | 기록 7절 반려 표 | `project-flow-m1` (2026-11-15) |
 | [증거는 원장 댓글로 올린 것을 링크한다](milestone/README.md#주체와-권한) | 없음 | 4~7단계 | - | 원장 댓글 수 | `project-flow-m1` (2026-11-15) |
 | [측정값은 기록에 그때그때 적는다](milestone/README.md#기록) | 없음 | 단계 경계 | - | 기록 측정 칸 | `project-flow-m1` (2026-11-15) |
 | [작업 기준과 MR 대상은 `default_branch`](rules/git-workflow.md#2-기준-branch) | 없음 | 0단계, MR | - | MR 대상 branch, issue 자동 종료 안 됨 | `plugin-diet` (2026-11-17) |
 | [모든 blocker·major는 결정 표에 한 행씩](council/minutes.md#요약-회의록) | 없음 | 요약 회의록 커밋 | - | 9단계 원문 삭제 확인 표 | `plugin-diet` (2026-11-17) |
-| [단계별로 정한 자료만 복사하고 규칙 사본을 센다](council/isolation.md#절차) | 없음 | 격리 호출 | - | 묶음 사본 목록 대조 | `plugin-diet` (2026-11-17), `plugin-gate-parallel` (2026-11-18) |
+| [단계별로 정한 자료만 복사하고 규칙 사본을 센다](council/isolation.md#절차) | 스크립트 (손으로) (`harness/checks/bundle.py`) | 격리 호출, 묶음 만들 때 마스터 | - | 묶음 사본 목록 대조 | `plugin-diet` (2026-11-17), `plugin-gate-parallel` (2026-11-18), `project-flow-m4` (2026-11-20) |
 | [재확인은 새 컨텍스트·지적만](milestone/review.md#재확인) | 없음 | 재확인 호출 | - | 재확인 자료 묶음·호출 대상 | `plugin-gate-parallel` (2026-11-18) |
