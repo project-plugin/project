@@ -1,12 +1,12 @@
-// ModuOps 디자인 시스템 시안 뼈대. index.html?s=<화면 ID> 로 화면 하나를 그린다.
-// 표시 값은 예시만 쓴다. 고객 원본 값은 넣지 않는다. 꺾쇠(<영문...>)는 HTML 태그로 읽혀 사라지므로 쓰지 않는다.
+// ModuOps 디자인 시스템 시안 뼈대. index.html?s=<장면 ID> 로 화면 하나를 그린다.
+// 표시 값은 합성 값만 쓴다. 고객 원본 값은 넣지 않는다. 꺾쇠(<영문...>)는 HTML 태그로 읽혀 사라지므로 쓰지 않는다.
 const S = new URLSearchParams(location.search).get("s") || "S-001";
 
 // ---- 과제 값으로 바꾼다 ----
 const SERVICE = "서비스 이름";
 const PROJECT = "과제 이름";
 const STAMP = "데이터 기준 2026-01-01 06:00"; // 모든 화면 상단에 데이터 기준 시각
-// [화면 ID, 메뉴, 아이콘, 꼬리표(선택: 들어갈 마일스톤 등)]
+// [장면 ID, 메뉴, 아이콘, 꼬리표(선택: 들어갈 마일스톤 등)]
 const MENU = [["S-001", "메뉴 1", "☰", ""], ["S-002", "메뉴 2", "▦", ""]];
 const MENU_OF = { "S-004": "S-001", "S-003": "S-001" };
 
@@ -27,7 +27,7 @@ function shell(body, opt = {}) {
     <div class="proj"><small>과제</small><b>${PROJECT}</b></div>
     <div class="grp">메뉴</div>
     ${MENU.map(([id, t, ic, ms]) => `<a class="${id === cur ? "on" : ""}"><span class="ic">${ic}</span>${t}${ms ? `<span class="ms">${ms}</span>` : ""}</a>`).join("")}
-    <div class="foot">표시 값은 예시입니다</div>
+    <div class="foot">값 출처: 합성</div>
   </aside>
   <div class="main">
     <header class="top"><span class="crumb">${PROJECT} / <b>${(MENU.find((m) => m[0] === cur) || MENU[0])[1]}</b></span>

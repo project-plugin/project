@@ -1,5 +1,5 @@
-// 화면 시안 뼈대. index.html?s=<화면 ID> 로 화면 하나를 그린다.
-// 표시 값은 예시만 쓴다. 고객 원본 값은 넣지 않는다.
+// 화면 시안 뼈대. index.html?s=<장면 ID> 로 화면 하나를 그린다.
+// 표시 값은 합성 값만 쓴다. 고객 원본 값은 넣지 않는다.
 const S = new URLSearchParams(location.search).get("s") || "S-001";
 
 // ---- 과제 값으로 바꾼다 ----

@@ -12,7 +12,7 @@
 | [테크 리드](roles/tech-lead.md) | 구조, 저장소 사이 경계, 계약 | high |
 | [AI 모델러](roles/ai-modeler.md) | 학습한 모델: 누수, 분할, 베이스라인, 평가 방법, 재현성 | high |
 | [BE](roles/backend.md) | 서버, API, 데이터 저장 | mid |
-| [FE](roles/frontend.md) | 화면, 사용성 | mid |
+| [FE](roles/frontend.md) | 화면 구현: 계약, 상태 표현, 구현 가능성, 컴포넌트 구조 | mid |
 | [디자이너](roles/designer.md) (회의 멤버 아님) | 시안을 만들거나 고칠 때 부름. 사용자·과업, 시안, 과업 워크스루 | mid |
 | [인프라](roles/infra.md) | 배포, 환경, 보안, 운영 | mid |
 | [QA](roles/qa.md) | 완료 조건을 측정할 수 있는가, 실패 경로 | mid |

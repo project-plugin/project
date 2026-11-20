@@ -22,7 +22,7 @@ description: 화면 시안을 HTML로 만들고 PNG와 검토용 PPT로 뽑는�
 3. **화면 정의:** 화면 정의서(있으면)를 읽고 README에 링크한다. 없으면 탐색용이라고 적는다.
 4. **시안:** 아래 순서로 만든다.
    1. 과제 설정을 읽고 톤앤매너를 정한다. `[design] system`이 `"moduops"`면 공용 톤앤매너 `templates/design-systems/moduops/tone-and-manner.md`를 그대로 쓰고(과제에 복사하지 않음. 과제 값은 `<화면 저장소>/README.md`의 "과제 덧붙임"에 적고 읽는다. 공용 항목 변경은 그 문서 10절), `"none"`이면 과제 `[docs] design`/`<화면 저장소>/tone-and-manner.md`를 쓴다(없으면 `templates/tone-and-manner.md` 틀로 먼저 만들자고 제안). 키도 톤앤매너도 없으면 `"moduops"`를 제안한다.
-   2. 이전 버전이 있으면 그 폴더를, 없으면 시안 틀(ModuOps면 `templates/design-systems/moduops/mockup/`, 아니면 `templates/mockup/`)을 `v<n>/`으로 복사한다.
+   2. 이전 버전이 있으면 그 폴더를 복사한다. 없으면 시안 틀의 `src/`(ModuOps면 `templates/design-systems/moduops/mockup/src/`, 아니면 `templates/mockup/src/`)와 README(어느 틀이든 `templates/mockup/README.md`)를 `v<n>/`으로 복사한다.
    3. `src/app.css` 맨 위 `:root` 값을 톤앤매너 값으로 바꾼다(ModuOps 틀은 이미 토큰 값이다. 토큰 파일과 다른 값을 넣지 않는다). 정해지지 않은 값(과제 기준 톤앤매너의 미정 항목, 공용 톤앤매너 11절의 정할 것, 10절의 변경 대기 항목)은 임시값임을 README "설계 미정"에 적는다. 공용 톤앤매너의 초안 항목은 기본값으로 그대로 쓴다.
    4. `src/app.js`에 장면을 하나씩 쓴다. 정상 흐름과 함께 상태·예외 장면(값 없음, 지연, 실패)을 만든다.
    5. 다시 뽑기(아래)를 실행하고 PNG를 직접 연다. `src/deck.json`을 쓴다: 표지, 챕터 구분, 장면마다 설명 3개(시작 상태 / 화면 조작 / 결과와 다음 단계), 부록(설계 미정). 발표자 노트에 근거 문서를 적는다.
@@ -43,10 +43,10 @@ node   <project>/tools/mockup/build-deck.js <버전 폴더>
 
 PNG와 PPT를 열어 본 뒤에만 완료로 보고한다. 장면마다 아래를 [UX 기준서](../../rules/ux-principles.md)의 질문과 점검대로 답하고 결과를 `UX-<n>` ID로 적는다.
 
-- [UX-1](../../rules/ux-principles.md)
-- [UX-2](../../rules/ux-principles.md)
-- [UX-3](../../rules/ux-principles.md)
-- [UX-4](../../rules/ux-principles.md)
-- [UX-5](../../rules/ux-principles.md)
-- [UX-6](../../rules/ux-principles.md)
-- [UX-7](../../rules/ux-principles.md)
+- UX-1
+- UX-2
+- UX-3
+- UX-4
+- UX-5
+- UX-6
+- UX-7
