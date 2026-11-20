@@ -1,0 +1,275 @@
+"""격리 호출 자료 묶음 만들기 (F-PL-03 9.2). 표준 라이브러리만 쓴다.
+
+마스터가 손으로 돌린다(git hook·CI 아님). 묶음에 무엇을 넣을지는 정하지 않고(`council/isolation.md` 표가 원본, 마스터가 고름)
+복사, 글자 수, 위쪽 지시 파일만 본다.
+
+    python <project>/harness/checks/bundle.py --out <새 폴더> \\
+        [--rule <파일>[#<제목 글자>]]... [--file <파일>]... [--limit-approved "<사용자 문구>"]
+
+- `--rule`: 규칙 사본(`rules/`·`council/`·`milestone/`에서 복사한 것, `git archive`로 푼 판정 head 파일 포함). `#<제목 글자>`가 있으면
+  그 글자로 끝나는 제목 줄부터 같은 수준 이상의 다음 제목 전까지만 복사한다. `--file`: 그 밖 자료.
+- exit 0 = 만듦, 1 = 입력은 읽었고 조건이 안 맞음(위쪽 지시 파일, 빈 규칙 사본, 상한), 2 = 입력을 읽을 수 없거나 형식이 틀림.
+  1·2면 만든 폴더를 지운다(반쯤 찬 묶음을 쓰지 않음). 형식 오류와 조건 어긋남이 같이 있으면 2다.
+- 글자 수는 `wc -m`과 같게 UTF-8 글자로 센다. 규칙 사본 합이 12,000자를 넘으면 `--limit-approved`(사용자 문구)가 있어야 한다.
+- 빈 규칙 사본: 통째 파일이든 절이든 본문이 공백뿐이면(절은 제목 줄을 뺀 아래가 공백뿐이면) 빈 사본이다.
+- stdout에는 실행마다 달라지는 값(`--out`, 입력 경로)을 넣지 않는다. 그 값은 stderr로 찍는다. 예외: 위쪽 지시 파일, 이름 겹침,
+  빈 사본 메시지는 어느 파일인지 알려야 하므로 그 경로를 stdout에 찍는다(F-PL-03-AC39).
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import _config
+
+PREFIX = "[bundle]"
+LIMIT = f"{PREFIX} 이 스크립트는 복사·글자 수·위쪽 지시 파일만 본다. 무엇을 넣었는지 맞는지는 보지 않는다."
+# CP-4: 격리 호출 규칙 사본 상한(isolation.md 절차 2). 바꾸면 isolation.md와 함께 고친다.
+RULE_LIMIT = 12000
+# 툴 지시 파일 이름(isolation.md 절차 1). 툴 표 "지시 파일 이름" 칸이 늘면 여기도 늘린다.
+INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", ".agents", ".claude")
+RULE_DIRS = ("rules", "council", "milestone")
+RULE, MATERIAL = "규칙 사본", "자료"
+
+
+@dataclass
+class Item:
+    name: str  # 묶음 안 이름
+    origin: str  # 원본 경로(절이면 `#<제목 글자>`가 붙음)
+    data: bytes
+    chars: int
+    kind: str  # RULE / MATERIAL
+    empty: bool = False
+
+
+class Problems:
+    """code 1 = 조건 어긋남, 2 = 입력 오류(형식)."""
+
+    def __init__(self) -> None:
+        self.items: list[tuple[int, str]] = []
+
+    def add(self, code: int, text: str) -> None:
+        self.items.append((code, text))
+
+    @property
+    def code(self) -> int:
+        return max((c for c, _ in self.items), default=0)
+
+
+# ---------------------------------------------------------------- 1 폴더, 2 위쪽 지시 파일
+
+def workspace_root() -> Path | None:
+    config = _config.config_path()
+    return config.resolve().parent.parent if config else None
+
+
+def check_out(raw: str, problems: Problems) -> Path | None:
+    """`--out`의 실제 경로(링크 풂): 없거나 빈 폴더, 저장소와 workspace 밖. 어긋나면 None."""
+    out = Path(raw).resolve()
+    ok = True
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        problems.add(2, f"--out은 없거나 빈 폴더여야 합니다 (이미 있고 비어 있지 않음: {out.name})")
+        ok = False
+    workspace = workspace_root()
+    if workspace is None:
+        problems.add(2, "과제 설정(project.toml)을 찾지 못해 workspace 위치를 알 수 없습니다")
+        ok = False
+    for label, base in (("저장소", _config.repo_root().resolve()), ("workspace", workspace)):
+        if base is not None and out.is_relative_to(base):
+            problems.add(2, f"--out이 {label} 안입니다. 밖에 만듭니다")
+            ok = False
+    return out if ok else None
+
+
+def check_upward(out: Path, problems: Problems) -> None:
+    for folder in (out, *out.parents):
+        for name in INSTRUCTION_NAMES:
+            if (folder / name).exists():
+                problems.add(1, f"위쪽에 툴 지시 파일이 있습니다: {folder / name}")
+
+
+# ---------------------------------------------------------------- 3 복사 자료 읽기, 4 분류
+
+def decode(path: Path, problems: Problems) -> tuple[bytes, str] | None:
+    try:
+        data = path.read_bytes()
+        return data, data.decode("utf-8")
+    except OSError:
+        problems.add(2, f"파일을 읽을 수 없습니다: {path.name}")
+    except UnicodeDecodeError:
+        problems.add(2, f"UTF-8이 아닙니다: {path.name} (UTF-8로 저장하세요)")
+    return None
+
+
+def heading_level(line: str) -> int:
+    stripped = line.lstrip(" ")
+    hashes = len(stripped) - len(stripped.lstrip("#"))
+    if 1 <= hashes <= 6 and len(line) - len(stripped) <= 3 and stripped[hashes:hashes + 1] in (" ", "\t"):
+        return hashes
+    return 0
+
+
+def headings(lines: list[str]) -> list[tuple[int, int]]:
+    """(줄 번호, 수준). 울타리 코드 블록 안은 보지 않는다."""
+    found, fence = [], False
+    for number, line in enumerate(lines):
+        if line.lstrip(" ").startswith(("```", "~~~")):
+            fence = not fence
+        elif not fence and heading_level(line):
+            found.append((number, heading_level(line)))
+    return found
+
+
+def cut_section(text: str, wanted: str) -> tuple[str, bool] | None:
+    """`wanted`로 끝나는 제목 줄부터 같은 수준 이상의 다음 제목 전까지. (잘라낸 글, 제목 아래가 비었나)."""
+    lines = text.splitlines(keepends=True)
+    marks = headings(lines)
+    for index, (start, level) in enumerate(marks):
+        if lines[start].rstrip().endswith(wanted):
+            end = next((n for n, lv in marks[index + 1:] if lv <= level), len(lines))
+            return "".join(lines[start:end]), not "".join(lines[start + 1:end]).strip()
+    return None
+
+
+def under_rule_dirs(path: Path) -> bool:
+    root = _config.repo_root().resolve()
+    return path.is_relative_to(root) and path.relative_to(root).parts[:1] in [(d,) for d in RULE_DIRS]
+
+
+def bundle_name(path: Path) -> str:
+    return path.name + ".copy" if path.name.casefold() in {n.casefold() for n in INSTRUCTION_NAMES} else path.name
+
+
+def load_item(spec: str, kind: str, problems: Problems) -> Item | None:
+    path_text, _, wanted = spec.partition("#") if kind == RULE else (spec, "", "")
+    path = Path(path_text).resolve()
+    if kind == MATERIAL and under_rule_dirs(path):
+        problems.add(2, f"--file {path.name}은 규칙 사본입니다(rules/·council/·milestone/ 아래). --rule로 넘깁니다")
+        return None
+    loaded = decode(path, problems)
+    if loaded is None:
+        return None
+    data, text = loaded
+    item = Item(bundle_name(path), str(path), data, len(text), kind, empty=(kind == RULE and not text.strip()))
+    if wanted:
+        cut = cut_section(text, wanted)
+        if cut is None:
+            problems.add(2, f"{path.name}에 `{wanted}`로 끝나는 제목이 없습니다")
+            return None
+        text, blank = cut
+        item.data, item.chars, item.origin = text.encode("utf-8"), len(text), f"{path}#{wanted}"
+        item.empty = item.empty or blank
+    return item
+
+
+# ---------------------------------------------------------------- 5 빈 사본, 6 상한, 이름 겹침
+
+def check_items(items: list[Item], approved: str | None, problems: Problems) -> int:
+    seen: dict[str, str] = {}
+    for item in items:
+        key = item.name.casefold()
+        if key in seen:
+            problems.add(2, f"묶음 안 이름이 겹칩니다: {item.name} ({seen[key]}, {item.origin})")
+        seen[key] = item.origin
+        if item.empty:
+            problems.add(1, f"빈 규칙 사본입니다: {item.name} ({item.origin}). 제목 수준이나 글자를 확인하세요")
+    total = sum(i.chars for i in items if i.kind == RULE)
+    if total > RULE_LIMIT and not approved:
+        problems.add(1, f"규칙 사본 합 {total}자가 상한 {RULE_LIMIT}자를 넘습니다(사용자 승인 문구는 --limit-approved)")
+    return total
+
+
+# ---------------------------------------------------------------- 7 만들기
+
+def write_bundle(out: Path, items: list[Item], total: int, approved: str | None) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    for item in items:
+        (out / item.name).write_bytes(item.data)
+    lines = [f"{i.name}\t{i.origin}\t{i.chars}\t{i.kind}" for i in items] + [f"규칙 사본 합 {total}자"]
+    if approved:
+        lines.append(f'상한 예외: "{approved}"')
+    (out / "copies.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def clear(out: Path, existed: bool) -> None:
+    """실패하면 만든 것을 지운다. 원래 있던 빈 폴더는 비우기만 한다."""
+    if not out.exists():
+        return
+    if not existed:
+        shutil.rmtree(out, ignore_errors=True)
+        return
+    for child in out.iterdir():
+        if child.is_dir():
+            shutil.rmtree(child, ignore_errors=True)
+        else:
+            child.unlink(missing_ok=True)
+
+
+def build(args: argparse.Namespace, problems: Problems) -> tuple[list[Item], int]:
+    out = check_out(args.out, problems)
+    if out is None:
+        return [], 0
+    check_upward(out, problems)
+    specs = [(s, RULE) for s in args.rule] + [(s, MATERIAL) for s in args.file]
+    items = [item for item in (load_item(s, k, problems) for s, k in specs) if item]
+    total = check_items(items, args.limit_approved, problems)
+    if problems.code == 0:
+        existed = out.exists()
+        try:
+            write_bundle(out, items, total, args.limit_approved)
+        except OSError as exc:
+            problems.add(2, f"묶음을 쓸 수 없습니다 ({type(exc).__name__})")
+            clear(out, existed)
+    return items, total
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:  # 인자 오류도 exit 2와 한계 문장으로 끝낸다
+        print(f"{PREFIX} 입력 오류: {message}")
+        print(f"{PREFIX} 결과: 입력 오류 1건")
+        print(LIMIT)
+        sys.exit(2)
+
+
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = _Parser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", required=True, help="새 폴더(없거나 빈 폴더). 저장소와 workspace 밖")
+    parser.add_argument("--rule", action="append", default=[], metavar="파일[#제목 글자]", help="규칙 사본")
+    parser.add_argument("--file", action="append", default=[], metavar="파일", help="자료")
+    parser.add_argument("--limit-approved", metavar="사용자 문구", help="규칙 사본 상한 예외 승인 문구")
+    return parser.parse_args(argv)
+
+
+def harness_version() -> str:
+    import ac_ids  # F-PL-03-AC26: 최상위 import는 표준 라이브러리와 `_config`만
+
+    return ac_ids.harness_version()
+
+
+def result_line(problems: Problems, items: list[Item], total: int) -> str:
+    if problems.code == 2:
+        return f"{PREFIX} 결과: 입력 오류 {sum(c == 2 for c, _ in problems.items)}건"
+    if problems.code == 1:
+        return f"{PREFIX} 결과: 실패 {len(problems.items)}건"
+    rules = sum(i.kind == RULE for i in items)
+    return f"{PREFIX} 결과: 묶음 만듦 (규칙 사본 {rules}개, 자료 {len(items) - rules}개, 규칙 사본 합 {total}자)"
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    print(f"{PREFIX} out {args.out} / harness {harness_version()}", file=sys.stderr)
+    problems = Problems()
+    items, total = build(args, problems)
+    for code, text in problems.items:
+        print(f"{PREFIX} {'입력 오류' if code == 2 else '조건 어긋남'}: {text}")
+    print(result_line(problems, items, total))
+    print(LIMIT)
+    return problems.code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

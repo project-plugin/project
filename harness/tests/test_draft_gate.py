@@ -623,6 +623,39 @@ class DraftGateTest(unittest.TestCase):
             with self.subTest(missing=name):
                 self.assertEqual(gate(snapshot([body], iss))[0], 2)
 
+    def test_f_pl_03_ac36_work_table_values(self) -> None:
+        """G14·G15: `## 일감` 표 `상태`·`MR` 칸 값. 첫 행(통과 조건)은 두고 둘째 행의 칸만 바꾼다."""
+        def second(state: str = "QA", mr_cell: str = "-") -> list[str]:
+            return work(issue=f"{REPO}#9", mr=mr_cell, feature="F-AB-02")[:9] + [state, "-", ""]
+
+        def run(*cells: str) -> tuple[int, str, int]:
+            body = ledger(works=[work(), second(*cells)])
+            line = next(n for n, text in enumerate(body.splitlines(), 1) if f"{REPO}#9" in text)
+            code, out = gate(snapshot([body]))
+            return code, out, line
+
+        code, out, line = run("진행")
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"일감 표 {line}행", out)
+        self.assertIn("`진행`", out)
+        self.assertIn("결과: 입력 오류 1건", out)
+        code, out, line = run("QA", "project-flow!8")
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"일감 표 {line}행", out)
+        self.assertIn("`project-flow!8`", out)
+        code, out, line = run("진행", "project-flow!8")
+        self.assertEqual(code, 2, out)
+        self.assertIn("결과: 입력 오류 2건", out)
+        self.assertEqual(sum(f"일감 표 {line}행" in text for text in out.splitlines()), 2)
+        for case in (("멈춤", "-"), ("QA", "!12"), ("QA", "-")):
+            with self.subTest(cells=case):
+                code, out, _ = run(*case)
+                self.assertEqual(code, 0, out)
+        for state in ("대기", "구현", "검수", "MR", "구동", "QA", "Ready", "merge", "멈춤"):
+            with self.subTest(state=state):
+                code, out, _ = run(state)
+                self.assertEqual(code, 0, out)
+
 
 if __name__ == "__main__":
     unittest.main()
