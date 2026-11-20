@@ -1,4 +1,4 @@
-함께 읽음: [draft-gate.md](draft-gate.md), [review.md](review.md), [evidence.md](../council/evidence.md), [isolation.md](../council/isolation.md), [minutes.md](../council/minutes.md), [templates/minutes.md](../council/templates/minutes.md)
+함께 읽음: [draft-gate.md](draft-gate.md), [parallel.md](parallel.md), [review.md](review.md), [evidence.md](../council/evidence.md), [isolation.md](../council/isolation.md), [minutes.md](../council/minutes.md), [templates/minutes.md](../council/templates/minutes.md)
 
 # 영역 산출물
 

@@ -1,5 +1,5 @@
 함께 읽음(8): [deliverables.md](../deliverables.md), [review.md](../review.md), [parallel.md](../parallel.md), [evidence.md](../../council/evidence.md), [isolation.md](../../council/isolation.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md)
-함께 읽음(9): [deliverables.md](../deliverables.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md), [backlog.md](../backlog.md), [STRUCTURE.md](../../STRUCTURE.md), [templates/observation.md](../templates/observation.md)
+함께 읽음(9): [deliverables.md](../deliverables.md), [parallel.md](../parallel.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md), [backlog.md](../backlog.md), [STRUCTURE.md](../../STRUCTURE.md), [templates/observation.md](../templates/observation.md)
 
 # 8~9. merge, 회고
 

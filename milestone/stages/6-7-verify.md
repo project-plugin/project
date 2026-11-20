@@ -1,4 +1,4 @@
-함께 읽음: [draft-gate.md](../draft-gate.md), [evidence.md](../../council/evidence.md), [isolation.md](../../council/isolation.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md), [quality-axes.md](../../rules/quality-axes.md)
+함께 읽음: [draft-gate.md](../draft-gate.md), [parallel.md](../parallel.md), [evidence.md](../../council/evidence.md), [isolation.md](../../council/isolation.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md), [quality-axes.md](../../rules/quality-axes.md)
 
 # 6~7. 구동·검증, QA
 
