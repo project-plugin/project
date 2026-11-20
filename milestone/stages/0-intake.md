@@ -1,8 +1,10 @@
-함께 읽음: [council/README.md](../../council/README.md), [meeting.md](../../council/meeting.md), [evidence.md](../../council/evidence.md), [isolation.md](../../council/isolation.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md)
+함께 읽음: [council/README.md](../../council/README.md), [meeting.md](../../council/meeting.md), [evidence.md](../../council/evidence.md), [isolation.md](../../council/isolation.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md), [STRUCTURE.md](../../STRUCTURE.md)
 
 # 0. 안건 검토 (확정)
 
 공통 규칙은 [마일스톤](../README.md)에 있다.
+
+**판 고정 대조:** 0단계 첫머리에 workspace 루트에서 `bash project/harness/checks/fixed_tag.sh`를 돌린다. exit 1(`다름`·`태그 없음`·`설치판 어긋남`·`설정 못 읽음`)이면 멈춘다(예외). `없음`·`같음`은 exit 0이고 진행한다.
 
 **① 앞:** 인자가 요청서가 아니면 먼저 [brief](../../skills/brief/SKILL.md) 진행 1~5로 요청서를 만들고(초안을 보여 주고 사용자 확인, 고친 점은 요청서 "고친 이력") 저장한 경로를 ①의 안건으로 받는다. 요청서는 인자가 있는 파일의 경로이고, 그 파일이 `[docs] briefs` 아래에 있고, 첫 비어 있지 않은 줄이 `# 설계 요청서: `로 시작할 때다(셋 중 하나라도 아니면 요청서가 아니다). `이어서 <slug>`와 긴급(사용자가 운영 장애라고 말함)은 brief를 거치지 않는다. 사용자가 brief를 거부("그냥 진행")하면 다시 묻지 않고 원문을 안건으로 받는다. 사용자의 확인·거부 문구는 기록 0절 `안건` 줄에 적는다.
 

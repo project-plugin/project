@@ -1,4 +1,4 @@
-함께 읽음: [review.md](../review.md), [evidence.md](../../council/evidence.md), [isolation.md](../../council/isolation.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md)
+함께 읽음: [review.md](../review.md), [parallel.md](../parallel.md), [evidence.md](../../council/evidence.md), [isolation.md](../../council/isolation.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md), [quality-axes.md](../../rules/quality-axes.md)
 
 # 3~5. 구현, 검수, MR
 
@@ -10,7 +10,7 @@
 
 - 시작 전에 마스터가 저장소마다 `git config core.hooksPath`가 하네스를 가리키는지 확인한다(없으면 [설치 스크립트](../../README.md#새-과제에-붙이기)를 다시 돌린다).
 - 저장소 issue 하나에 branch 하나: `feature/<issue 번호>-<계정>`([Git 절차](../../rules/git-workflow.md)). 마스터가 branch를 만들어 넘긴다. 같은 저장소에서 동시에 작업하면 worktree를 나눈다.
-- 동시 구현 상한과 쌓인 branch는 [병렬](../README.md#병렬)을 따른다.
+- 동시 구현 상한과 쌓인 branch는 [병렬](../parallel.md)을 따른다.
 - 입력: 저장소 issue(`관점:`이 역할이면 구현 전에 그 역할 체크리스트 행만 점검), 기능 명세(AC 표), 계약. 다른 에이전트의 진행 상황에 기대지 않고 계약대로 만든다. 할 일·멈출 때·하지 않는 것은 [implementer](../../agents/implementer.md)에 있고, 다른 툴에서도 같은 내용을 넘긴다.
 - 깊음 기능은 설계의 사례를 테스트로 쓰고 테스트 이름에 AC ID(테스트 식별자 형식)를 넣는다. 사례 데이터는 테스트 코드 안 상수로 두고, **상수에는 합성 값만 쓴다.** 예외: 1단계 AC 사례의 가명화한 실제 출력 줄(출처 있음)은 과제 데이터 규칙 안에서 그대로 상수로 쓴다. 데이터 파일에서 값을 복사하지 않는다. 하네스는 확장자만 보므로 이것은 지시문이며 리뷰어가 본다. 과제에 외부 AI 데이터 처리 규칙이 있으면 따른다.
 - 바꿀 경로(`paths`) 밖의 파일을 고쳐야 하면 멈추고 보고한다. `paths`는 마스터가 issue에서 고치고 원장과 기록에 적는다.
@@ -49,6 +49,6 @@ MR을 올리기 전에 저장소별로 한다. 시작할 때 마스터가 두 �
 
 - 마스터가 branch를 push하고 저장소별로 **Draft MR**을 올린다. 대상은 GitLab `default_branch`, 마일스톤 `<slug>`, 설명에 `Closes #<저장소 issue>`와 마일스톤 원장 링크. 담당자와 라벨(유형 + `<기능 ID>`)은 [Git 절차](../../rules/git-workflow.md) 1·5절.
 - 설명 첫머리에 `영역 산출물:` 줄을 둔다. `CI`
-- "갱신 필요"면 두 번째 문서 issue(라벨 `deliverables`, [영역 산출물](8-9-close.md#영역-산출물))를 `영역 산출물: 갱신 필요 — <문서 저장소>#<번호>`로 링크한다. 올리기 전에 본문 파일에 `harness/checks/mr_body.py --file`을 돌린다(MR 파이프라인도 같은 검사를 한다).
+- "갱신 필요"면 두 번째 문서 issue(라벨 `deliverables`, [영역 산출물](../deliverables.md))를 `영역 산출물: 갱신 필요 — <문서 저장소>#<번호>`로 링크한다. 올리기 전에 본문 파일에 `harness/checks/mr_body.py --file`을 돌린다(MR 파이프라인도 같은 검사를 한다).
 - 설명에 변경 내용, 확인한 것 / 확인하지 않은 것, 설계에 추가한 결정, 리뷰 결과 요약, `verify` 결과를 적는다.
 - QA를 통과할 때까지 Draft로 둔다. 끝나면 사용자에게 보고만 한다.

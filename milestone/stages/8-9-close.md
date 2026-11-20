@@ -1,4 +1,5 @@
-함께 읽음: [review.md](../review.md), [evidence.md](../../council/evidence.md), [isolation.md](../../council/isolation.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md), [backlog.md](../backlog.md)
+함께 읽음(8): [deliverables.md](../deliverables.md), [review.md](../review.md), [parallel.md](../parallel.md), [evidence.md](../../council/evidence.md), [isolation.md](../../council/isolation.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md)
+함께 읽음(9): [deliverables.md](../deliverables.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md), [backlog.md](../backlog.md), [STRUCTURE.md](../../STRUCTURE.md), [templates/observation.md](../templates/observation.md)
 
 # 8~9. merge, 회고
 
@@ -9,42 +10,15 @@
 - **사용자가** 원장에 적힌 순서대로 GitLab에서 merge한다. 에이전트는 merge하지 않는다([Git 절차](../../rules/git-workflow.md) 6절). 첫 마일스톤은 diff 전체를 사람이 본다.
 - 사람이 diff에서 결함을 찾으면 [결함이 나왔을 때](6-7-verify.md#결함이-나왔을-때) 표대로 처리하고 QA 반려 회차로 센다. 기록의 "놓친 결함" 표에도 적는다.
 - merge 후 저장소 issue가 닫히고 source branch가 지워졌는지 확인한다.
-- 쌓인 아래 MR의 merge 방식, merge 뒤 검증, 아래만 merge된 상태는 [병렬](../README.md#병렬)을 따른다.
-- **인수인계서를 고친다.** merge할 변경이 아키텍처(구성 요소가 생기거나 없어짐), 완료된 기능 구성(추가·수정·삭제), 흐름도를 바꿨을 때만 그 부분을 고친다. 안 바뀌었으면 손대지 않는다. 마스터가 영역 산출물과 같은 기준·같은 때(7단계 판정 뒤, Draft 해제 전 리뷰)에 두 번째 문서 issue·MR로 올리고 사람이 merge한다. 템플릿은 [handoff.md](../templates/handoff.md), 위치는 과제 설정 `[docs] handoff`.
-- **영역 산출물을 고친다.** 아래 규칙대로 인수인계서와 같은 두 번째 문서 MR에 넣는다.
+- 쌓인 아래 MR의 merge 방식, merge 뒤 검증, 아래만 merge된 상태는 [병렬](../parallel.md)을 따른다.
+- **인수인계서·영역 산출물을 고친다:** [영역 산출물](../deliverables.md)대로 7단계 판정 뒤 두 번째 문서 MR에 넣는다.
 - **원장을 닫는 조건:** 일감 표의 모든 행에 결과가 있고, 저장소 issue가 있는 행은 그 issue가 닫혔고, 두 번째·세 번째 문서 MR이 merge됐다. 그 뒤 GitLab 마일스톤을 닫는다. 남은 follow-up은 결과 `넘김`(사용자 문구)으로 적는다.
-
-### 영역 산출물
-
-산출물 문서는 두 부류이고 처음 보는 사람(나중 제출용, 백업 담당자, 넘겨받는 사람)이 읽는다. 과제 양식은 저장소 밖에서 이 Markdown으로 만든다(내보낸 판은 저장소에 두지 않음). 마일스톤은 바뀐 문서만 고친다.
-
-- **요구 쪽 (과제 하나):** `[docs] design`/`deliverables/`에 업무 분석서·요구사항 정의서·기능 대비표·개선 업무 설계서·요구사항 추적표([템플릿](../templates/deliverables-requirements.md)). 추적표 밖 4종은 1단계 첫 문서 MR에서 마스터가 바뀐 것만 고친다([설계 반영](1-design.md#설계-반영)). 추적표는 세 번째 문서 MR에서 `trace.py build --out`으로 다시 만들고 `--check` exit 0을 확인한다(`harness/checks/trace.py`, 손으로 고치지 않음).
-- **구현 결과 쪽 (영역 하나):** `[docs] design` 아래 `<영역>/deliverables/`에 아키텍처·화면·프로그램·데이터베이스 설계서, 매뉴얼, 단위 테스트 6종([템플릿](../templates/deliverables-area.md)). 해당이 없으면 파일을 두고 본문을 `해당 없음 — <이유>` 한 줄로 쓴다. 폴더 이름은 설계 v0의 영역 이름이다(영역 이름 `deliverables`는 쓰지 않음). 영역이 저장소 여러 개에 걸치면 한 벌에 담고 기준 줄에 MR·저장소마다 판정 head SHA를 적는다. 한 산출물이 여러 MR을 덮으면, 결과가 `넘김`·`버림`이 아닌 덮는 구현 MR이 모두 7단계를 통과한 뒤 리뷰를 한 번 한다. 먼저 통과한 MR은 Draft인 채 기다린다. 아무것도 merge되기 전에 덮는 MR이 `넘김`·`버림`이 되면 그 MR을 산출물 설명과 원장 merge 순서 줄에서 빼고(계획 변경 행에 사건), 남은 MR의 판정 head로 같은 절차를 밟는다. 남은 MR의 판정 head가 `갈음`이고 그 head에 뺀 MR의 코드가 들어 있으면(쌓인 아래 MR) 그 MR은 자기 head에서 7단계 판정을 다시 받고(원장 `### MR별 판정 head` 갈음 줄을 지우고 그 행을 관계 `같음`·새 판정 head로), 산출물은 그 새 판정 head로 쓴다.
-- **전환:** 이 규칙 전에 만든 영역은 옛 <영역>/deliverables.md 하나를 둘 수 있다. 옮기기 전 merge 갱신은 옛 파일에 하고, 그 영역을 건드리는 다음 마일스톤의 두 번째 문서 MR에서 6종으로 옮기고 옛 파일을 지운다.
-- **무엇인가 (구현 결과 쪽):** 설계가 아니라 merge할 코드가 하는 일의 설명이다: 덮는 구현 MR의 7단계 판정 head(원장 `### MR별 판정 head`, 갈음이면 갈음 head)의 코드. 1단계 설계의 원본이 아니고, 4단계 "설계에 없는 동작" 판단 기준에 넣지 않는다. 계획·진행 중인 것은 적지 않는다.
-- **담는 것:** 문서마다 절 제목과 옮겨 적지 않는 것은 템플릿에 있다. 원본이 따로 있으면 링크만 둔다: AC(기능 명세), 입출력(`[docs] contracts`), CP·기능 목록(영역 v0), 명령(저장소 README·`[verify]`), 기능↔요구사항 대응(명세 머리 `- 요구사항:`). 영역의 merge 기록은 `programs.md` 변경 이력이 원본이고 인수인계서는 그 문서를 링크한다. 그림은 Mermaid.
-- **값 금지:** 비밀값·토큰·접속 정보·보호 데이터의 값과 고객 원본 값은 쓰지 않는다. 설정은 이름과 받는 경로만 적는다.
-- **하나로 관리:** 문서마다 버전 사본(`-v2`, 날짜 붙은 복사본, "구버전" 절)을 만들지 않는다. 바뀐 절만 제자리에서 고치고, 삭제된 기능은 지운다. 변경은 그 문서 맨 아래 `## 변경 이력`에 한 줄(날짜, 변경, 고친 절, MR) 적는다.
-- **단위 테스트 행:** `unit-tests.md` `## 결과`는 두 번째 문서 MR에서 `trace.py unit-tests`로 만든다(issue의 "테스트" AC마다 한 행, 다시 재면 행을 바꾸고 삭제된 기능의 행은 지움). 원출력은 실행자가 그 SHA의 worktree에서 `<verify 명령> > <파일> 2>&1`로 받은 것만 쓴다. 파일 이름 끝 SHA7(`4-<저장소>-<회차>-<sha7>.verify.log`, merge 뒤 `8-<저장소>-<sha7>.verify.log`)이 기준 SHA와 같고 원장 `### MR별 판정 head`(예외면 `### merge 뒤 검증`)에 그 SHA가 있어야 하며, 아니면 모든 행이 `미확인`이다. 일부만 merge·squash면 merge commit SHA와 merge 뒤 검증 원출력을 쓴다. **마스터 값 검사:** 붙이기 전에 기준 SHA = 원장 SHA, 결과 줄 = 같은 원출력의 AC ID 검사 표를 대조하고 다르면 다시 돌린다. 원출력은 원문이라 9단계에 지우고 결과 행은 남는다.
-- **언제 고치나:** 영역 저장소에 merge된 MR이 기능을 추가·수정·삭제했거나 구성 요소·모듈 구조·흐름·띄우는 법을 바꿨으면 고친다. 마일스톤이면 7단계 판정 뒤 두 번째 문서 MR에, 마일스톤 밖 merge(L0, bugfix, follow-up)면 [Git 절차](../../rules/git-workflow.md) 5절대로 문서 issue(라벨 `deliverables`)·MR을 따로 만들고, 수정과 리뷰는 이 절 규칙대로 마스터가 한다.
-- **빠진 것 잡기:** 영역을 건드리는 다음 마일스톤 0단계에서 마스터가 ① 열린 `deliverables` issue를 착수안 범위에 넣고 ② 기준 SHA 뒤 "필요 없음"이라 적은 MR을 diff와 대조해, 틀렸으면 그 마일스톤의 두 번째 문서 MR(7단계 판정 뒤)에서 고친다.
-- **고치지 않을 때도 적는다:** merge마다 "산출물 갱신함 / 안 함 + 이유"를 두 번째 문서 MR의 기록 7절 끝(마일스톤 밖이면 구현 MR 설명)에 적는다. 리뷰어는 "안 함"의 이유도 diff와 대조해 본다.
-- **처음 만들 때:** 영역의 첫 merge 때 6종 전체를 쓴다. 이 규칙 전에 merge된 영역은 그 영역을 건드리는 다음 마일스톤의 두 번째 문서 MR(7단계 판정 뒤, 또는 사용자가 시킨 issue)에서 쓴다.
-- **리뷰:** 다른 컨텍스트의 반론자 1명을 [격리 호출](../../council/isolation.md)로 부른다(diff는 저장소마다 이전 기준 SHA부터). 보는 것: ① 코드·diff와 다른 곳 ② 처음 보는 사람이 막힐 용어·빠진 단계 ③ 원본을 옮겨 적은 곳 ④ 값 금지 위반 ⑤ "안 함" 판단. `manual.md` `## 2. 운영자`가 바뀌었으면 실행자가 저장소 README대로 한 번 띄운다. 응답·재확인·상한과 `끝남`은 [리뷰 지적 처리](../review.md)를 따른다.
-- **순서와 닫는 조건:** 문서 MR은 셋이다. 두 번째 문서 MR(4~7단계 요약, 기록 3~7절, 영역 산출물, 인수인계서)은 4단계 시작 때 만든다. 덮는 구현 MR이 7단계를 통과하면 마스터가 판정 head로 산출물·인수인계서를 쓰고 리뷰를 끝낸 뒤 Draft를 푼다([Draft 게이트](6-7-verify.md#draft-게이트)). 사람은 덮는 구현 MR이 모두 merge된 뒤 두 번째 문서 MR을 merge한다(일부만 merge면 아래 표). 영역 산출물이 "필요 없음"이어도 두 번째 문서 MR은 요약·기록을 담아 같은 순서로 merge한다. 세 번째 문서 MR(기록 8·9절, 회고, 측정·비용, 요구사항 추적표)은 8단계 merge 뒤 만들고 마지막에 merge한다. 그 merge로 마일스톤을 닫는다. 원장 merge 순서 줄은 `첫 문서 MR → <depends_on 위상 순서> → 두 번째 문서 MR → 세 번째 문서 MR`이다. merge 뒤 SHA만 바꾸는 커밋은 없다(예외는 아래 표의 일부만 merge·squash 두 행).
-
-| 경우 | 처리 |
-| --- | --- |
-| 산출물 리뷰 뒤 판정 head가 바뀜(Draft 해제 뒤 head 변경, 8단계 사람 diff 결함으로 3단계 복귀, 재QA) | 새 판정 head에서 저장소 전체 `git diff --name-only <옛 head> <새 head>`. exit 0이고 빈 출력이면 기준 줄만 고친다. exit가 0이 아니면(옛 head 없음 등) 판단하지 않고 rev를 받아 다시 돌린다. 경로가 있으면 마스터가 그 경로를 "언제 고치나"로 보고 바뀐 절을 고치거나 "안 함 + 이유"를 적는다. 어느 쪽이든 리뷰는 [작은 변경](../review.md#작은-변경)이면 그 절차, 아니면 일반 재리뷰 |
-| 덮는 구현 MR 일부만 merge(하나 이상 merge된 뒤) | 아무것도 merge되기 전이면 이 행이 아니라 "위치"의 여러 MR 규칙. **시작 사건:** 원장 일감 표에서 merge되지 않은 행의 결과가 `넘김`·`버림`이 됨(QA 반려 상한·사용자 넘김 포함), 또는 [병렬](../README.md#병렬) "아래만 merge" 재판정을 함 — 둘 중 먼저 일어난 것. 그 뒤 ① 원장 merge 순서 줄을 고친다(두 번째 문서 MR을 merge된 MR 바로 뒤로, 계획 변경 행에 사건) ② merge된 MR만 설명하게 산출물을 고치고 그 MR의 기준 줄은 그 MR의 merge commit SHA로 쓴다(쌓인 아래 MR의 판정 head가 `갈음`이면 위 MR 코드를 담기 때문) ③ 재확인(위 행과 같은 절차, 옛 head = 리뷰한 판정 head, 새 head = merge commit) `끝남` 뒤 두 번째 문서 MR을 merge한다. 나중에 남은 MR이 merge되면 그 산출물 갱신은 마일스톤 안이면 세 번째 문서 MR, 닫힌 뒤면 마일스톤 밖 merge 규칙 |
-| 사용자가 구현 MR을 squash로 merge함 | 판정 head가 조상이 아님 → 마스터가 기록에 적고, 두 번째 문서 MR이 아직이면 그 MR에서, 이미 merge됐으면 세 번째 문서 MR에서 기준 줄을 merge commit SHA로 고친다 |
-| merge 뒤 검증 실패 | 산출물은 되돌리지 않는다. bugfix 일감을 만들고, bugfix merge 때 산출물을 고친다(마일스톤 밖 merge 규칙) |
 
 ## 9. 회고
 
 - 사용자와 마스터가 승격할 것을 고른다(헌법 원칙 6). [승격 대기](../backlog.md)에서 조건이 찬 항목은 사용자가 묻기 전에 꺼낸다.
 - 기록의 측정 칸을 보여 준다: 사람 개입 횟수·대기, issue별 회차, 원인별 반려, 놓친 결함, 고른 검토 단계와 바뀐 횟수, 멈춤 사유, 읽은 규칙·토큰, 보고만 단계 뒤 재작업. 승격 후보를 사용자에게 고르게 한다. QA 반려 원인이 반복되면 승격 후보다(구현 결함 → 하네스·테스트, 설계 빈칸 → 설계 템플릿, QA 쪽 오류 → 시나리오 작성법).
-- 이번 기록의 "어긴 지시문"을 [강제 장치](../../README.md#강제-장치) 표 위반 기록에 옮기고, 위반 기록이 두 개 이상인 행을 승격 후보로 꺼낸다. 승격 여부는 사람이 정한다.
+- 이번 기록의 "어긴 지시문"은 관찰 파일(과제 설정 `[docs] observations`, [양식](../templates/observation.md))에 쓰고, 승격 후보는 3문([헌법](../../AGENTS.md) 원칙 6)을 채운 것만 고른다. 승격 여부는 사람이 정한다.
 - 비용 표를 보고 마스터 기본 모델과 회의(L3) 때 전환 여부를 정한다([모델 등급](../../council/models.md)).
 - 회고 승인 때 [원문 삭제](../../council/minutes.md#원문-삭제) 확인을 함께 받는다.
 - 원장 일감 표 최종본을 기록 2절로 옮기고 AC ID를 테스트 이름에 썼는지 적은 뒤 기록을 `completed`로 닫는다.
