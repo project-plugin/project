@@ -40,7 +40,8 @@ MR을 올리기 전에 저장소별로 한다. 시작할 때 마스터가 두 �
 1. **하네스와 `verify`:** git hook은 커밋 때 돌았다. 마스터가 구현자의 head SHA로 새 worktree(`git worktree add --detach <경로> <SHA>`)를 만들고, 저장소 issue 본문을 `4-<저장소>-<회차>-issue.md`로 받아(MR이 issue 여럿을 닫으면 닫는 issue마다 `4-<저장소>-<회차>-issue-<번호>.md`) [실행자](../../agents/runner.md)에게 넘긴다. 실행자는 거기서 `verify`를 다시 돌려 원출력을 `4-<저장소>-<회차>-<sha7>.verify.log`(UTF-8)로 저장하고, `harness/checks/ac_ids.py --issue <본문> --verify-log <로그>`를 닫는 issue마다 돌려 exit code와 출력을 남긴다. 마스터가 두 exit code를 보고 증거 종류 "테스트"인 AC 행을 AC ID 검사 표와 head SHA로 원장 판정 표에 채운다. AC ID 검사 exit 1·2면 4단계가 끝나지 않는다: exit 1은 같은 branch 3단계(증거 종류가 잘못 적혔으면 마스터가 issue를 고치고 기록), exit 2는 입력을 고쳐 다시. **구현자가 보고한 결과로 판정하지 않는다.**
 2. **리뷰:** 마스터가 `git diff $(git merge-base origin/<default_branch> <head>)..<head>`(쌓인 `depends_on`이면 `git diff <depends_on head>..<head>`)를 저장소 밖 파일로 만들고 [리뷰어](../../council/roles/reviewer.md) 1명을 [격리 호출](../../council/isolation.md)로 부른다. 리뷰어는 새 컨텍스트에서 **코드만** 본다: 설계·계약에 맞는가. 구현자의 의도 설명은 넣지 않는다.
    - 비밀값·보호 데이터 경로를 건드리면 [인프라](../../council/roles/infra.md), 데이터 처리·평가를 건드리면 [AI 모델러](../../council/roles/ai-modeler.md)를 1명 더 붙인다(최대 2명).
-   - `verify`에서 이미 실패로 나온 것을 다시 지적하지 않는다. 설계 적합성과 함께 구조를 본다(원칙 4절 질문, 심각도는 6절). 스타일·취향 지적은 minor 이하다.
+   - 자격 증명·비밀값을 바꾸는 diff면 인프라가 필수이고, 값이 비거나 틀릴 때 멈추는 실패 경로를 명령으로 잰 증거를 확인한다([품질 축](../../rules/quality-axes.md) 보안).
+   - `verify`에서 이미 실패로 나온 것을 다시 지적하지 않는다. 설계 적합성과 함께 구조를 본다(원칙 4절 질문, 영역 v0 구조 절 대조, 심각도는 6절). 스타일·취향 지적은 minor 이하다.
 3. **수정:** 구현자가 같은 branch에서 고친다. minor는 구현자가 고칠지 정한다. 응답·재확인·상한은 [리뷰 지적 처리](../review.md)를 따른다. `설계 이의`가 나오면 0단계로 돌아간다. 결함 수정·head 변경 뒤 재진입은 [작은 변경](../review.md#작은-변경)이면 그 절차를 쓴다.
 
 **끝나는 조건:** 최신 head에서 실행자의 `verify` exit 0과 AC ID 검사 exit 0(닫는 issue마다), 리뷰가 [리뷰 지적 처리](../review.md)의 `끝남`(리뷰어 전원 실행됨, 깨끗한 라운드, 요약 회의록 커밋).
