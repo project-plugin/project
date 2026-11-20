@@ -76,7 +76,7 @@
 
 주제 파일: [review.md](review.md)(리뷰 지적 처리, 작은 변경), [backlog.md](backlog.md)(승격 대기), [요약 회의록과 원문](../council/minutes.md).
 
-**분량 예산** (`wc -m`, [stage_read.py](../harness/checks/stage_read.py)가 잰다): 마스터 컨텍스트 30,000자, 늘 읽힘(`AGENTS.md` + 모든 `SKILL.md` `description`) 4,195자, 입구 스킬(네 입구·`milestone`) 하나 1,000자, QA 시나리오 기능 하나 15,000자. 역할 컨텍스트·격리 묶음은 [격리 호출](../council/isolation.md) 규칙 사본 상한. 규칙을 빼서 맞추지 않는다(빠진 것 0이 먼저). 넘으면 ① 컨텍스트를 나누고 ② 그 목록 안 중복을 줄이고 ③ 그래도 넘으면 그 변경에서 사용자 승인(예외)을 받고 문구를 기록한다.
+**분량 예산** (`wc -m`): 마스터 컨텍스트 30,000자, 늘 읽힘(`AGENTS.md` + 모든 `SKILL.md` `description`) 4,195자(이 둘과 역할 컨텍스트는 [stage_read.py](../harness/checks/stage_read.py)가 잰다), 입구 스킬(네 입구·`milestone`) 하나 1,000자, QA 시나리오 기능 하나 15,000자. 역할 컨텍스트·격리 묶음은 [격리 호출](../council/isolation.md) 규칙 사본 상한. 규칙을 빼서 맞추지 않는다(빠진 것 0이 먼저). 넘으면 ① 컨텍스트를 나누고 ② 그 목록 안 중복을 줄이고 ③ 그래도 넘으면 그 변경에서 사용자 승인(예외)을 받고 문구를 기록한다.
 
 ## ID 규칙
 

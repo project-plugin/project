@@ -728,7 +728,27 @@ class LedgerSchemaTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         no_line = ledger().replace("원장 형식: 2\n", "", 1)
         self.assertNotIn("원장 형식:", no_line)
-        self.assertEqual(self.gate_with(self.original, no_line)[0], 2)
+        code, out = self.gate_with(self.original, no_line)
+        self.assertEqual(code, 2, out)
+        self.assertIn("(형식 1): 일감 표 오류", out)  # 형식 줄이 없으면 형식 1로 읽어 옛 일감 절을 찾는다
+        self.assertIn("`## 저장소별 일감` 절이 없습니다", out)
+
+
+
+class ValueSourceTest(unittest.TestCase):
+    """값 원본 하나 (F-PL-11 AC6): 원장 값 목록은 템플릿 스키마 블록에만 있고, 새 검사는 둘이다."""
+
+    def test_f_pl_11_ac6_gate_code_has_no_value_lists(self) -> None:
+        source = (CHECKS / "draft_gate.py").read_text(encoding="utf-8")
+        for text in ('"Ready", "merge"', "G14", "G15"):
+            with self.subTest(text=text):
+                self.assertNotIn(text, source)
+        self.assertIn("구동 / QA / Ready / merge / 멈춤", draft_gate.TEMPLATE.read_text(encoding="utf-8"))  # 대조: 값은 블록에
+
+    def test_f_pl_11_ac6_new_checks_exist(self) -> None:
+        for name in ("fixed_tag.sh", "stage_read.py"):
+            with self.subTest(name=name):
+                self.assertTrue((CHECKS / name).is_file())
 
 
 if __name__ == "__main__":

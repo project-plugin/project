@@ -291,22 +291,28 @@ def check_concept_files(inputs: Inputs, report: Report) -> None:
         report.add(1, f"개념 없음: {rel}")
 
 
-def description(text: str) -> str:
+def description(text: str, rel: str) -> str:
+    """머리 `description:` 한 줄 값. 여러 줄 값(`>`·`|`, 이어지는 들여쓴 줄, 빈 값)은 셀 수 없어 InputError(exit 2)."""
     lines = text.split("\n")
     if not lines or lines[0].strip() != "---":
         return ""
-    for line in lines[1:]:
+    for i, line in enumerate(lines[1:], 1):
         if line.strip() == "---":
             break
         if line.startswith("description:"):
-            return line.removeprefix("description:").strip()
+            value = line.removeprefix("description:").strip()
+            follows = i + 1 < len(lines) and lines[i + 1][:1] in (" ", "\t")
+            if not value or value[0] in ">|" or follows:
+                raise InputError(f"{rel}: description이 한 줄 값이 아닙니다(여러 줄 값은 셀 수 없음)")
+            return value
     return ""
 
 
 def check_always(inputs: Inputs, report: Report) -> None:
     agents = len(read_required(inputs.root, AGENTS))
     skills = sorted(inputs.root.glob("skills/*/SKILL.md"))
-    described = sum(len(description(p.read_text(encoding="utf-8"))) for p in skills)
+    described = sum(len(description(p.read_text(encoding="utf-8"), p.relative_to(inputs.root).as_posix()))
+                    for p in skills)
     total, limit = agents + described, inputs.budget["always"]
     report.out.append(f"{PREFIX} 늘 읽힘: {total}자 / 상한 {limit} ({AGENTS} {agents} + SKILL.md {len(skills)}개 description {described})")
     if total > limit:

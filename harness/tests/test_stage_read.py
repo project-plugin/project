@@ -245,5 +245,16 @@ class StageReadTest(unittest.TestCase):
         self.assertEqual(self.run_check()[0], 2)
 
 
+    def test_stage_read_multiline_description_is_input_error(self) -> None:
+        for value in (">\n  여러 줄 설명", "|\n  여러 줄 설명", "첫 줄\n  이어지는 줄", ""):
+            with self.subTest(value=value):
+                self.write("skills/run/SKILL.md", f"---\nname: run\ndescription: {value}\n---\n\n# run\n")
+                code, out = self.run_check()
+                self.assertEqual(code, 2, out)
+                self.assertIn("skills/run/SKILL.md: description이 한 줄 값이 아닙니다", out)
+        self.write("skills/run/SKILL.md", skill("run"))
+        self.assertEqual(self.run_check()[0], 0)  # 대조: 한 줄 값이면 통과
+
+
 if __name__ == "__main__":
     unittest.main()
