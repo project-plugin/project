@@ -67,7 +67,7 @@ GitLab 계정명은 `glab api user`의 `username`이다.
 
 ## 6. 누가 무엇을
 
-- 마일스톤에서 push, MR 생성, issue·댓글·라벨 쓰기, Draft 해제는 **마스터만** 한다. 구현자는 로컬 커밋까지, 실행자는 실행과 보고 파일까지만 한다([마일스톤 주체와 권한](../milestone/README.md#주체와-권한)). 이 구분은 지시문이고, 서버가 막는 것은 아래 표의 첫 행뿐이다(`서버`). 첫 행은 merge·push가 40 미만인 보호 branch를 뺀다.
+- 마일스톤에서 push, MR 생성, issue·댓글·라벨 쓰기, Draft 해제는 **마스터만** 한다. 구현자는 로컬 커밋까지, 실행자는 실행과 보고 파일까지만 한다([마일스톤 주체와 권한](../milestone/README.md#주체와-권한)). 이 구분은 지시문이고, 서버가 막는 것은 아래 표의 첫 행뿐이다(`서버`). 첫 행의 조건은 표에 있다.
 
 | 구분 | 내용 |
 | --- | --- |
@@ -84,26 +84,26 @@ GitLab 계정명은 `glab api user`의 `username`이다.
 
 토큰 값은 키체인에만 두고 파일·본문·로그·보고에 쓰지 않는다. 항목 이름은 `user.toml`의 `agent_token_item`이고 넣는 법은 [README](../README.md#새-과제에-붙이기) 8번이다. 마스터는 쓰기 명령마다 그 명령에만 토큰을 준다. 셸 환경에 올리지 않으므로 같은 셸의 하위 에이전트에게 넘어가지 않는다. 키체인에서 못 꺼내면 [멈춤](../milestone/README.md#주체와-권한)이다.
 
-빈 `GITLAB_TOKEN`이면 glab이 사람 로그인을 쓴다(확인 2026-11-20). 그래서 꺼낸 값이 비면 명령 전에 멈춘다.
+빈 `GITLAB_TOKEN`이면 glab이 사람 로그인을 쓴다(확인 2026-11-20). 그래서 꺼낸 값이 비면 뒤 명령이 돌지 않게 `&&`로 잇는다. **확인과 사용은 같은 명령 호출 안에서 한다**(셸 변수는 호출 사이에 남지 않을 수 있다).
 
 ```bash
-t=$(security find-generic-password -s <항목 이름> -w) && test -n "$t" || { echo "멈춤: 토큰 없음"; exit 1; }
-GITLAB_TOKEN="$t" glab api --hostname <[git] host> -X POST ...
+t=$(security find-generic-password -s <항목 이름> -w) && test -n "$t" && GITLAB_TOKEN="$t" glab api --hostname <[git] host> -X POST ...; unset t
 ```
 
-push는 그 명령에만 자격 증명을 준다. 저장소·전역 git 설정은 바꾸지 않는다. `-c credential.helper=`로 앞 helper를 끄고 환경 변수만 읽는 helper를 둔다. 토큰이 비면 helper는 아무것도 내지 않는다. push는 원격이 https일 때만 helper를 탄다. `git remote get-url --push origin`이 https가 아니면 멈추고, 명령 앞에 `GIT_TERMINAL_PROMPT=0`을 붙여 묻지 않게 한다. 위 `t` 확인을 먼저 한다.
+push는 그 명령에만 자격 증명을 준다. 저장소·전역 git 설정은 바꾸지 않는다. `-c credential.helper=`로 앞 helper를 끄고 환경 변수만 읽는 helper를 둔다. 토큰이 비면 helper는 아무것도 내지 않는다. push는 원격이 https일 때만 helper를 탄다. 원격이 https가 아니면 멈추고(아래 `grep -q`), `GIT_TERMINAL_PROMPT=0`으로 묻지 않게 한다. 토큰 확인·https 확인·push를 한 호출에 둔다.
 
 ```bash
+t=$(security find-generic-password -s <항목 이름> -w) && test -n "$t" && git remote get-url --push origin | grep -q '^https:' && \
 GITLAB_TOKEN="$t" GIT_TERMINAL_PROMPT=0 git -c credential.helper= \
   -c 'credential.helper=!f() { test "$1" = get && test -n "$GITLAB_TOKEN" && echo "username=<봇 username>" && echo "password=$GITLAB_TOKEN"; }; f' \
-  push origin <branch>
+  push origin <branch>; unset t
 ```
 
-`<봇 username>`은 `glab api user`의 `username`이다. 읽기(GET)는 사람 로그인으로 해도 된다. GitLab에 보고·댓글을 올리기 전에 본문 파일에 `grep -n 'glpat-'`을 돌려 0줄인지 본다.
+`<봇 username>`은 `glab api user`의 `username`이다. 읽기(GET)는 사람 로그인으로 해도 된다. GitLab에 보고·댓글을 올리기 전에 본문 파일에 `grep -n 'glpat-'`을 돌려 0줄인지 보고, 0줄이 아니면 올리지 않고 멈춘다.
 
 ### merge는 사람이
 
-- 에이전트는 `glab mr merge`, merge API, auto-merge, 기본 branch 직접 push로 병합하지 않는다. 보호 branch는 봇 토큰 요청이면 서버가 거부한다(`서버`, 6절 첫 행 조건: merge·push가 40 미만인 branch는 뺀다). 그 밖의 branch는 지시문이다.
+- 에이전트는 `glab mr merge`, merge API, auto-merge, 기본 branch 직접 push로 병합하지 않는다. 보호 branch는 봇 토큰 요청이면 서버가 거부한다(`서버`, 6절 표 첫 행 조건). 그 밖의 branch는 지시문이다.
 - merge 권한자가 diff와 설명을 보고 GitLab에서 직접 merge한다.
 - 마일스톤 MR(문서·구현, 쌓인 아래 MR 포함)은 모두 merge commit으로 merge한다(squash·rebase 금지, [병렬](../milestone/README.md#병렬)).
 - merge 후 issue 종료와 원격 source branch 삭제를 확인한다.
