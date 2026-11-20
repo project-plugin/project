@@ -69,8 +69,8 @@ SUB_LINE = re.compile(
 SUB_LOOSE = re.compile(r"^갈음:\s*!(\d+)\b.*?⊂\s*!(\d+)")
 DEPENDS_ON = re.compile(r"^(?:[-*] )?depends_on:(.*)$")
 # G7 증거 칸(F-PL-12 3.3): `통과` 행의 재현 명령 칸에 코드 표기, 측정값 칸에 링크. 링크가 가리키는 곳은 보지 않는다.
-CODE_SPAN = re.compile(r"`[^`]+`")
-EVIDENCE_LINK = re.compile(r"https?://|#note_")
+CODE_SPAN = re.compile(r"`[^`\s][^`]*`")
+EVIDENCE_LINK = re.compile(r"https?://\S+|#note_\d+")
 
 
 # CP-8, CP-12: 원장 스키마 블록. 템플릿 머리 HTML 주석 안 `스키마 <형식 번호>:` 줄 아래 한 줄 =

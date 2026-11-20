@@ -314,14 +314,16 @@ class DraftGateTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
     def test_f_pl_03_ac14_judgement_cells(self) -> None:
-        for name, rows in {
-            "실패": [row("F-AB-01-AC1", value="실패")],
-            "면제 없는 미확인": [row("F-AB-01-AC1", value="미확인")],
-            "면제 없는 빈 판정": [row("F-AB-01-AC1", "", value="")],
-            "통과인데 측정값 빈 칸": [row("F-AB-01-AC1", result="")],
+        for name, (rows, reason) in {
+            "실패": ([row("F-AB-01-AC1", value="실패")], "판정 실패 (G5)"),
+            "면제 없는 미확인": ([row("F-AB-01-AC1", value="미확인")], "미확인이고 판정 head"),
+            "면제 없는 빈 판정": ([row("F-AB-01-AC1", "", value="")], "빈 판정이고 판정 head"),
+            "통과인데 측정값 빈 칸": ([row("F-AB-01-AC1", result="")], "통과인데 측정값·결과 칸이 비었습니다 (G7)"),
         }.items():
             with self.subTest(case=name):
-                self.assertEqual(gate(snapshot([ledger(rows=rows)]))[0], 1)
+                code, out = gate(snapshot([ledger(rows=rows)]))
+                self.assertEqual(code, 1, out)
+                self.assertIn(reason, out)
         waived = waiver_table(["`F-AB-01-AC1`", HEAD, "2026-01-01", '"합성 면제"'])
         code, out = gate(snapshot([ledger(rows=[row("F-AB-01-AC1", value="미확인")], waivers=waived)]))
         self.assertEqual(code, 0, out)
@@ -342,6 +344,16 @@ class DraftGateTest(unittest.TestCase):
         code, out = gate(snapshot([ledger(rows=[row("F-AB-01-AC1", result="실행자 보고: 모두 통과")])]))
         self.assertEqual(code, 1, out)
         self.assertIn("`F-AB-01-AC1`: 통과인데 측정값·결과 칸에 링크(`http`·`#note_`)가 없습니다 (G7)", out)
+
+    def test_f_pl_12_ac6_blank_code_span_and_bare_note_rejected(self) -> None:
+        cases = {"공백만 든 백틱": (row("F-AB-01-AC1", cmd="` `"), "코드 표기(백틱)가 없습니다 (G7)"),
+                 "번호 없는 #note_": (row("F-AB-01-AC1", result="[보고](#note_)"), "링크(`http`·`#note_`)가 없습니다 (G7)"),
+                 "주소 없는 http://": (row("F-AB-01-AC1", result="http:// 뒤 없음"), "링크(`http`·`#note_`)가 없습니다 (G7)")}
+        for name, (bad, reason) in cases.items():
+            with self.subTest(case=name):
+                code, out = gate(snapshot([ledger(rows=[bad])]))
+                self.assertEqual(code, 1, out)
+                self.assertIn(reason, out)
 
     def test_f_pl_12_ac6_command_cell_empty(self) -> None:
         code, out = gate(snapshot([ledger(rows=[row("F-AB-01-AC1", cmd="")])]))
