@@ -736,7 +736,7 @@ class LedgerSchemaTest(unittest.TestCase):
 
 
 class ValueSourceTest(unittest.TestCase):
-    """값 원본 하나 (F-PL-11 AC6): 원장 값 목록은 템플릿 스키마 블록에만 있고, 새 검사는 둘이다."""
+    """값 원본 하나 (F-PL-11 AC6): draft_gate.py에 원장 값 목록이 없고, harness/checks/에 fixed_tag.sh·stage_read.py 파일이 있다."""
 
     def test_f_pl_11_ac6_gate_code_has_no_value_lists(self) -> None:
         source = (CHECKS / "draft_gate.py").read_text(encoding="utf-8")

@@ -66,7 +66,7 @@ class FixedTagTest(unittest.TestCase):
         self.assertEqual(got, code, out)
         self.assertIn(text, out)
 
-    def test_fixed_tag_six_cases(self) -> None:
+    def test_f_pl_11_ac9_six_cases(self) -> None:
         self.assert_run(0, "판 고정: 같음 plugin-fixed-1 (설치판 확인 안 함)")
         inst = self.installed()
         self.assert_run(0, "판 고정: 같음 plugin-fixed-1 (설치판 같음)")
