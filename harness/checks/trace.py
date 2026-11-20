@@ -117,6 +117,16 @@ def tables(lines: list[str]) -> list[tuple[list[str], list[tuple[int, list[str]]
     return found
 
 
+def plain(text: str) -> str:
+    """칸 값의 앞뒤 공백·백틱을 벗긴다(SHA·저장소·REQ 칸 공통)."""
+    return text.strip().strip("`")
+
+
+def counts_as_test(kinds: list[str] | None) -> bool:
+    """증거 종류에 `테스트`가 있나. 종류 나누기는 `ac_ids.parse_kinds`, build·unit-tests가 이 함수 하나를 쓴다."""
+    return bool(kinds) and "테스트" in kinds
+
+
 def cell(cells: list[str], index: int) -> str:
     return cells[index] if index < len(cells) else ""
 
@@ -138,7 +148,7 @@ class AcEntry:
 
     @property
     def has_test(self) -> bool:
-        return "테스트" in self.kinds.split(" — ", 1)[0].split(" + ")
+        return counts_as_test(_lib().parse_kinds(self.kinds))
 
 
 def feature_key(feature: str) -> tuple[str, int]:
@@ -263,7 +273,7 @@ def requirement_ids(design: Path, notes: list[str]) -> list[str] | None:
     for header, rows in tables(read_text(path, "요구사항 정의서").split("\n")):
         index = columns(header, ["요구사항 ID", "상태"])
         if index is not None:
-            return [cell(c, index[0]).strip("`") for _, c in rows if cell(c, index[1]) == "유효"]
+            return [plain(cell(c, index[0])) for _, c in rows if cell(c, index[1]) == "유효"]
     raise TraceError(f"{path}: `요구사항 ID`·`상태` 열이 있는 표가 없습니다")
 
 
@@ -294,7 +304,7 @@ def updated(lines: list[str]) -> str:
 def mr_repos(rows: list[dict], repo_key: str) -> dict[str, set[str]]:
     found: dict[str, set[str]] = {}
     for row in rows:
-        repo = row[repo_key].split("#", 1)[0].strip("`")
+        repo = plain(row[repo_key]).split("#", 1)[0]
         if row["MR"].startswith("!") and repo:
             found.setdefault(row["MR"], set()).add(repo)
     return found
@@ -312,7 +322,7 @@ def merge_rows(lines: list[str], path: str) -> list[tuple[str, str]]:
         table = lib.first_table(lines, span[0], span[1], MERGE_READ)
     except lib.InputError as exc:
         raise TraceError(f"원장 {path}: `{MERGE_HEADING}` {exc}") from exc
-    return [(r["MR"], r["merge commit SHA"].strip("`")) for r in table.rows]
+    return [(r["MR"], plain(r["merge commit SHA"])) for r in table.rows]
 
 
 def load_ledger(path: str, index: int, notes: list[str], with_heads: bool = False) -> LedgerInfo | None:
@@ -377,6 +387,7 @@ def merge_names(info: LedgerInfo, clones: dict[str, str], cache: dict) -> list[s
 
 
 def test_cell(entry: AcEntry, info: LedgerInfo | None, clones: dict[str, str], cache: dict) -> str:
+    """info = 테스트 이름을 읽는 원장(판정 행과 무관하게 `갱신:`이 가장 늦은 형식 2 원장)."""
     if not entry.has_test:
         return "-"
     names = merge_names(info, clones, cache) if info else None
@@ -391,7 +402,7 @@ def verdict_cells(info: LedgerInfo | None, ac_id: str) -> tuple[str, str]:
     row = info.verdicts.get(ac_id) if info else None
     if row is None:
         return "미확인", "-"
-    heads = [s[:7] for s in row["판정한 head SHA"].split(", ") if s]
+    heads = [plain(s)[:7] for s in row["판정한 head SHA"].split(", ") if plain(s)]
     return row["판정"], ", ".join(heads) or "-"
 
 
@@ -417,6 +428,7 @@ def build_block(args: argparse.Namespace, notes: list[str]) -> list[str]:
     valid = requirement_ids(design, notes)
     ledgers = load_ledgers(args.ledger, notes)
     clones, cache = parse_clones(args.clone or []), {}
+    latest = ledgers[-1] if ledgers else None
     lines = [render(HEADER), render(["---"] * len(HEADER))]
     for entry in sorted(entries, key=lambda e: (feature_key(e.feature), ac_number(e.ac_id))):
         entry.scenarios = scenarios.get(entry.ac_id, set())
@@ -424,7 +436,7 @@ def build_block(args: argparse.Namespace, notes: list[str]) -> list[str]:
         verdict, head = verdict_cells(info, entry.ac_id)
         reqs = entry.reqs if valid is not None else "-"
         lines.append(render([reqs, entry.feature, f"`{entry.ac_id}`", entry.kinds,
-                             test_cell(entry, info, clones, cache), scenario_cell(entry), verdict, head, ""]))
+                             test_cell(entry, latest, clones, cache), scenario_cell(entry), verdict, head, ""]))
     if valid is not None:
         linked = {r for e in entries for r in REQ_ID.findall(e.reqs)}
         orphan = [r for r in valid if r not in linked]
@@ -492,7 +504,7 @@ def provenance(path: str, sha: str, repo: str, info: LedgerInfo) -> bool:
     stage4, stage8 = LOG_STAGE4.match(name), LOG_STAGE8.match(name)
     if stage4:
         return stage4.group(1) == sha[:7] and any(
-            r["저장소"] == repo and r["판정한 head"].strip("`") == sha for r in info.heads)
+            r["저장소"] == repo and plain(r["판정한 head"]) == sha for r in info.heads)
     if stage8:
         return stage8.group(1) == sha[:7] and any(
             s == sha and repo in info.mr_repos.get(mr, ()) for mr, s in info.merges)
@@ -527,7 +539,7 @@ def run_unit_tests(args: argparse.Namespace, notes: list[str]) -> tuple[int, lis
     info = load_ledger(args.ledger, 0, notes, with_heads=True)
     if info is None:
         raise TraceError(f"원장 {args.ledger}: 원장 형식 2가 아닙니다")
-    counted = [r.ac_id for r in table.rows if r.ac_id != "-" and "테스트" in r.kinds]
+    counted = [r.ac_id for r in table.rows if r.ac_id != "-" and counts_as_test(r.kinds)]
     log_text = read_log(args.verify_log, notes)
     bound = log_text is not None and provenance(args.verify_log, args.sha, args.repo, info)
     if log_text is not None and not bound:

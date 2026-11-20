@@ -97,7 +97,7 @@ EXPECTED = [
     "| REQ-001 | F-ZZ-01 | `F-ZZ-01-AC2` | QA 시나리오 | - | S3 | 미확인 | - |  |",
     "| REQ-001 | F-ZZ-01 | `F-ZZ-01-AC3` | 테스트 + 구동 측정 | 없음 | S3 | 실패 | aaaaaaa, bbbbbbb |  |",
     "| - | F-ZZ-02 | `F-ZZ-02-AC1` | QA 시나리오 | - | S5, F-ZZ-01 S2 | 미확인 | - |  |",
-    "| - | F-ZZ-02 | `F-ZZ-02-AC2` | 테스트 | 미확인 | - | 미확인 | - |  |",
+    "| - | F-ZZ-02 | `F-ZZ-02-AC2` | 테스트 | 없음 | - | 미확인 | - |  |",
     "",
     "연결 기능 없음: REQ-002",
 ]
@@ -108,7 +108,7 @@ def ledger(updated: str = "2026-01-02T00:00:00Z", verdicts: list[tuple[str, str,
            fmt: bool = True, merge_section: bool = True) -> str:
     """형식 2 원장 본문(합성). verdicts: (AC ID, head 칸, 판정)."""
     if verdicts is None:
-        verdicts = [("F-ZZ-01-AC1", HEAD_A, "통과"), ("F-ZZ-01-AC3", f"{HEAD_A}, {HEAD_B}", "실패")]
+        verdicts = [("F-ZZ-01-AC1", f"`{HEAD_A}`", "통과"), ("F-ZZ-01-AC3", f"{HEAD_A}, `{HEAD_B}`", "실패")]  # 백틱 SHA 행 포함
     merges = [("!1", SHA_C)] if merges is None else merges
     heads = [("project", "!1", HEAD_A)] if heads is None else heads
     parts = ["원장 형식: 2\n" if fmt else "", f"갱신: {updated}\n\n## 계획\n\n- 목표: 합성\n\n## 일감\n\n",
@@ -164,7 +164,7 @@ class Workspace:
         self.merge_sha = git(self.clone, "rev-parse", "HEAD")
 
     def ledger_file(self, name: str = "ledger.md", **kwargs) -> str:
-        kwargs.setdefault("merges", [("!1", self.merge_sha)])
+        kwargs.setdefault("merges", [("!1", f"`{self.merge_sha}`")])  # 백틱 SHA
         path = self.root / name
         path.write_text(ledger(**kwargs), encoding="utf-8")
         return str(path)
@@ -343,11 +343,31 @@ class TraceUnitTestsTest(unittest.TestCase):
         self.assertEqual(len(expected), 4)
         self.assertEqual(got, expected)
         self.assertEqual(got["`F-PL-03-AC1`"], ("1 / 0 / 0", "있음"))
-        led = ledger()
-        board = draft_gate.Board(draft_gate.read_ledger({"description": led, "project": "p", "iid": 1}))
+        ws = Workspace(self.root / "ws")
+        led_path = ws.ledger_file()
+        board = draft_gate.Board(draft_gate.read_ledger(
+            {"description": Path(led_path).read_text(encoding="utf-8"), "project": "p", "iid": 1}))
         draft_gate.read_verdicts(board)
-        info = trace.load_ledger(self.write("led.md", led), 0, [])
-        self.assertEqual(info.verdicts, board.verdicts)
+        self.assertEqual(len(board.verdicts), 2)
+        _, build_out, _ = ws.build(led_path)
+        for ac_id, verdict in board.verdicts.items():
+            heads = ", ".join(h.strip().strip("`")[:7] for h in verdict["판정한 head SHA"].split(", "))
+            self.assertEqual(row(build_out, ac_id)[6:8], [verdict["판정"], heads])
+
+    def test_f_pl_07_ac12_integration_kind_same_in_both(self) -> None:
+        """증거 종류 칸 글자에 `테스트`가 들어 있어도 종류가 `통합 테스트`(메모)면 두 명령 모두 테스트 AC로 세지 않는다."""
+        kind = "QA 시나리오 — 통합 테스트"
+        ws = Workspace(self.root / "ws")
+        spec = ws.design / "zz" / "F-ZZ-02.md"
+        spec.write_text(SPEC_2.replace("| `F-ZZ-02-AC1` | 가 | 가 | QA 시나리오 |", f"| `F-ZZ-02-AC1` | 가 | 가 | {kind} |"),
+                        encoding="utf-8")
+        _, build_out, _ = ws.build(ws.ledger_file())
+        self.assertEqual(row(build_out, "F-ZZ-02-AC1")[3:5], [kind, "-"])
+        issue = ISSUE.replace("| `F-ZZ-01-AC4` | QA 시나리오 | 합성 |", f"| `F-ZZ-01-AC4` | {kind} | 합성 |")
+        code, out, _ = self.unit(issue, f"4-x-1-{HEAD_A[:7]}.verify.log", LOG, heads=[("x", "!1", HEAD_A)])
+        self.assertEqual(code, 1)
+        self.assertNotIn("F-ZZ-01-AC4", out)
+        self.assertEqual(sum(line.startswith("| `") for line in out.splitlines()), 4)
 
     def test_f_pl_07_ac13_unit_rows_provenance(self) -> None:
         issue = ISSUE.replace("| `F-ZZ-01-AC2` | 테스트 | 합성 |\n| `F-ZZ-01-AC3` | 테스트 + 구동 측정 | 합성 |\n", "")
@@ -384,7 +404,7 @@ class TraceUnitTestsTest(unittest.TestCase):
         self.assertEqual(results, ["미확인"] * 4)
         self.assertIn("원출력 없음", err)
 
-    def test_f_pl_07_ac14_format_errors_exit_2(self) -> None:
+    def test_trace_unit_tests_format_errors_exit_2(self) -> None:
         self.assertEqual(self.unit("## 할 일\n", None, "", heads=[("x", "!1", HEAD_A)])[0], 2)
         self.assertEqual(self.unit(ISSUE, None, "", fmt=False)[0], 2)
 
