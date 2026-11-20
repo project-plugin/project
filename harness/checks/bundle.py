@@ -11,7 +11,9 @@
 - exit 0 = 만듦, 1 = 입력은 읽었고 조건이 안 맞음(위쪽 지시 파일, 빈 규칙 사본, 상한), 2 = 입력을 읽을 수 없거나 형식이 틀림.
   1·2면 만든 폴더를 지운다(반쯤 찬 묶음을 쓰지 않음). 형식 오류와 조건 어긋남이 같이 있으면 2다.
 - 글자 수는 `wc -m`과 같게 UTF-8 글자로 센다. 규칙 사본 합이 12,000자를 넘으면 `--limit-approved`(사용자 문구)가 있어야 한다.
-- stdout에는 실행마다 달라지는 값(`--out`, 입력 경로)을 넣지 않는다. 그 값은 stderr로 찍는다.
+- 빈 규칙 사본: 통째 파일이든 절이든 본문이 공백뿐이면(절은 제목 줄을 뺀 아래가 공백뿐이면) 빈 사본이다.
+- stdout에는 실행마다 달라지는 값(`--out`, 입력 경로)을 넣지 않는다. 그 값은 stderr로 찍는다. 예외: 위쪽 지시 파일, 이름 겹침,
+  빈 사본 메시지는 어느 파일인지 알려야 하므로 그 경로를 stdout에 찍는다(F-PL-03-AC39).
 """
 
 from __future__ import annotations
@@ -152,7 +154,7 @@ def load_item(spec: str, kind: str, problems: Problems) -> Item | None:
     if loaded is None:
         return None
     data, text = loaded
-    item = Item(bundle_name(path), str(path), data, len(text), kind, empty=(kind == RULE and not text))
+    item = Item(bundle_name(path), str(path), data, len(text), kind, empty=(kind == RULE and not text.strip()))
     if wanted:
         cut = cut_section(text, wanted)
         if cut is None:

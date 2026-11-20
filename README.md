@@ -93,5 +93,5 @@
 | [측정값은 기록에 그때그때 적는다](milestone/README.md#기록) | 없음 | 단계 경계 | - | 기록 측정 칸 | `project-flow-m1` (2026-11-15) |
 | [작업 기준과 MR 대상은 `default_branch`](rules/git-workflow.md#2-기준-branch) | 없음 | 0단계, MR | - | MR 대상 branch, issue 자동 종료 안 됨 | `plugin-diet` (2026-11-17) |
 | [모든 blocker·major는 결정 표에 한 행씩](council/minutes.md#요약-회의록) | 없음 | 요약 회의록 커밋 | - | 9단계 원문 삭제 확인 표 | `plugin-diet` (2026-11-17) |
-| [단계별로 정한 자료만 복사하고 규칙 사본을 센다](council/isolation.md#절차) | 스크립트 (손으로) (`harness/checks/bundle.py`) | 격리 호출, 묶음 만들 때 마스터 | - | 묶음 사본 목록 대조 | `plugin-diet` (2026-11-17), `plugin-gate-parallel` (2026-11-18), `project-flow-m4` (2026-11-20) |
+| [단계별로 정한 자료만 복사하고 규칙 사본을 센다](council/isolation.md#절차) (`harness/checks/bundle.py`) | 스크립트 (손으로) | 격리 호출, 묶음 만들 때 마스터 | - | 묶음 사본 목록 대조 | `plugin-diet` (2026-11-17), `plugin-gate-parallel` (2026-11-18), `project-flow-m4` (2026-11-20) |
 | [재확인은 새 컨텍스트·지적만](milestone/review.md#재확인) | 없음 | 재확인 호출 | - | 재확인 자료 묶음·호출 대상 | `plugin-gate-parallel` (2026-11-18) |

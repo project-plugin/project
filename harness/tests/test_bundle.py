@@ -90,6 +90,10 @@ class BundleTest(unittest.TestCase):
         code, stdout = self.run_bundle("--out", str(out), "--rule", str(zero))
         self.assertEqual(code, 1, stdout)
         self.assertFalse(out.exists())
+        blank = self.write(self.repo / "rules" / "blank.md", " \n\t\n")  # 공백뿐인 통째 파일
+        code, stdout = self.run_bundle("--out", str(out), "--rule", str(blank))
+        self.assertEqual(code, 1, stdout)
+        self.assertFalse(out.exists())
         # 상한: 12,000자는 통과, 12,001자는 실패, 승인 문구가 있으면 통과하고 기록
         exact = self.write(self.repo / "rules" / "exact.md", "가" * 12000)
         self.assertEqual(self.run_bundle("--out", str(self.outside / "exact"), "--rule", str(exact))[0], 0)

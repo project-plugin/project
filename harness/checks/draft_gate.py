@@ -54,7 +54,7 @@ WORK_COLUMNS = ["유형", "기능 ID", "저장소 issue", "depends_on", "에이�
                 "상태", "멈춤 사유", "결과"]
 # CP-12: 일감 표 `상태` 값 목록(F-PL-03 9.1 G14). 원본은 F-PL-05 3.3과 원장 템플릿 머리 주석이다.
 WORK_STATES = ("대기", "구현", "검수", "MR", "구동", "QA", "Ready", "merge", "멈춤")
-WORK_MR_CELL = re.compile(r"^(-|!\d+)$")
+WORK_MR_CELL = re.compile(r"-|![0-9]+")
 OLD_WORK_HEADING = "## 저장소별 일감"
 OLD_WORK_COLUMNS = ["저장소", "MR"]
 JUDGE_HEADING = "## AC 판정 표 (정본)"
@@ -201,7 +201,7 @@ def read_work_cells(board: Board) -> None:
         if row["상태"] not in WORK_STATES:
             board.problems.append(
                 f"일감 표 {line}행: 상태 칸은 {' / '.join(WORK_STATES)} 중 하나입니다 (`{row['상태']}`) (G14)")
-        if not WORK_MR_CELL.match(row["MR"]):
+        if not WORK_MR_CELL.fullmatch(row["MR"]):
             board.problems.append(f"일감 표 {line}행: MR 칸은 `-` 또는 `!<숫자>`입니다 (`{row['MR']}`) (G15)")
 
 
