@@ -1,4 +1,6 @@
-함께 읽음: [review.md](../review.md), [evidence.md](../../council/evidence.md), [isolation.md](../../council/isolation.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md)
+함께 읽음(작성): [STRUCTURE.md](../../STRUCTURE.md), [quality-axes.md](../../rules/quality-axes.md)
+함께 읽음(리뷰): [review.md](../review.md), [evidence.md](../../council/evidence.md), [isolation.md](../../council/isolation.md), [minutes.md](../../council/minutes.md), [templates/minutes.md](../../council/templates/minutes.md)
+함께 읽음(끝): [STRUCTURE.md](../../STRUCTURE.md)
 
 # 1. 설계 (확정)
 
@@ -6,7 +8,7 @@
 
 ## 세 층과 멈추는 선
 
-- 시스템(`[docs] design`의 README): 영역 목록과 관계. 영역(`[docs] design`/`<영역>/`): **설계의 기본 단위**, 흐름·기능 목록·기능 명세(`<영역>/deliverables/`는 설계가 아니다). 구현 세부(저장소 `docs/`·코드): 설계에 넣지 않는다. 처음 보는 사람용 설명은 7단계 판정 head 기준으로 [영역 산출물](8-9-close.md#영역-산출물)에 쓴다.
+- 시스템(`[docs] design`의 README): 영역 목록과 관계. 영역(`[docs] design`/`<영역>/`): **설계의 기본 단위**, 흐름·기능 목록·기능 명세(`<영역>/deliverables/`는 설계가 아니다). 구현 세부(저장소 `docs/`·코드): 설계에 넣지 않는다. 처음 보는 사람용 설명은 7단계 판정 head 기준으로 [영역 산출물](../deliverables.md)에 쓴다.
 
 - 영역 폴더 이름은 구현 저장소 이름과 같게 둔다. 저장소 사이 입출력 형식은 `[docs] contracts`에 둔다.
 - **멈추는 선:** "밖에서 관찰할 수 있는 동작"까지만 쓴다. 바꾸면 테스트나 화면이 달라지는 것은 설계, 그렇지 않은 것(내부 구조, 함수 나누기)은 구현 세부다. 변경 예상 지점도 무엇이 바뀔 수 있고 그때 어떤 동작이 달라지는지만 쓴다.
@@ -56,7 +58,7 @@
 - 기능 안 버그로 AC를 더하면 1단계 보충이다(일반 재리뷰). 마스터가 저장소 issue의 `설계@SHA`·완료 조건과 원장 판정 표 행을 고친다. 고칠 곳 목록(부록 A)에 행을 더하면 같은 보충에서 QA 시나리오에 그 행의 확인 grep을 더한다. 출처 재대조 문구는 AC 문구와 글자 그대로 같게 쓴다. 시나리오 상한(15,000자)을 넘으면 사용자 승인. 같은 보충의 재리뷰가 시나리오 행 누락을 본다(QA 리뷰어).
 - "설계에 추가한 결정"은 **4단계 리뷰가 끝난 뒤** 설계에 반영한다(먼저 반영하면 "설계에 없는 동작" 검사가 무력해진다).
 - 문서 MR은 1단계 리뷰가 `끝남`이 되고 1단계 끝 승인을 받으면 마스터가 Draft를 푼다. AC 표가 없으므로 Draft 게이트는 적용하지 않는다.
-- 4~7단계 요약 회의록, 기록 3~7절, 영역 산출물, 인수인계서는 **두 번째 문서 issue·MR**로 올린다. 이 issue·branch는 4단계 시작 때 만든다. 8단계 merge 뒤에 쓰는 것(기록 8·9절, 회고, 측정·비용)은 **세 번째 문서 issue·MR**로 올린다. 회의 폴더에는 요약만 커밋한다([요약 회의록과 원문](../../council/minutes.md)). 순서는 [영역 산출물](8-9-close.md#영역-산출물)의 "순서와 닫는 조건".
+- 4~7단계 요약 회의록, 기록 3~7절, 영역 산출물, 인수인계서는 **두 번째 문서 issue·MR**로 올린다. 이 issue·branch는 4단계 시작 때 만든다. 8단계 merge 뒤에 쓰는 것(기록 8·9절, 회고, 측정·비용)은 **세 번째 문서 issue·MR**로 올린다. 회의 폴더에는 요약만 커밋한다([요약 회의록과 원문](../../council/minutes.md)). 순서는 [영역 산출물](../deliverables.md)의 "순서와 닫는 조건".
 - 문서 branch에 push하기 전에 그 branch의 MR `state`를 본다(`glab api projects/<id>/merge_requests/<iid>`). `merged`면 그 branch에 push하지 않고 두 번째 문서 branch에 넣는다(없으면 만든다). 세 번째 문서 branch도 같다. `opened`일 때만 push한다.
 
 ## 작성자와 리뷰어

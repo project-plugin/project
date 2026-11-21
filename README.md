@@ -56,7 +56,7 @@
 | Codex | 저장소 `AGENTS.md` 첫머리에 `../project/AGENTS.md`를 먼저 읽으라고 적음 | plugin 설치 (`.codex-plugin/plugin.json`) | `AGENTS.md` | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
 | Antigravity | 저장소 `AGENTS.md`(위와 같음) | 저장소 `.agents/skills`를 `../project/skills`로 연결(junction) | `AGENTS.md`, `GEMINI.md`, `.agents/` | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
 
-격리 수단과 호출 기록 위치는 [격리 호출](council/isolation.md#툴별-수단)에 있다. 격리 칸 값과 시험 방법은 [격리 호출](council/isolation.md#툴-확인-시험)을 따른다(통과면 `확인함(<버전>, 툴 확인 시험)`, 시험 안 함이면 `미확인`).
+격리 수단과 호출 기록 위치는 [격리 호출](council/isolation.md#툴별-수단)에 있다. 격리 칸 값과 시험 방법은 [툴 확인 시험](council/tool-check.md)을 따른다(통과면 `확인함(<버전>, 툴 확인 시험)`, 시험 안 함이면 `미확인`).
 
 6. 구현 저장소의 `.gitlab-ci.yml`에 [ci/mr-body.yml](ci/mr-body.yml)을 불러 MR 본문의 "영역 산출물" 줄을 검사한다(준비는 파일 머리말).
 7. 화면 시안 도구를 쓰려면 한 번 준비한다: `pip install playwright`, `cd project/tools/mockup && npm install` ([도구 설명](tools/mockup/README.md)).
@@ -78,27 +78,20 @@
 
 ## 강제 장치
 
-규칙을 기계가 막는지, 지시문인지 한곳에서 본다. 행은 ① 강제 장치가 있는 규칙 ② 한 번 이상 어겨진 지시문(강제 장치 칸 "없음")만 둔다. 지시문이 처음 어겨지면 행을 더하고 위반 기록에 마일스톤 slug·날짜를 위반마다 하나씩 적는다. 위반 기록이 두 개가 되면 회고 승격 후보다([AGENTS.md](AGENTS.md) 원칙 6). 표 행과 본문 표시는 규칙 칸의 `파일#절` 링크로 짝짓는다. 절은 본문 표시가 있는 줄에서 가장 가까운 위쪽 heading이다. 본문에 규칙 문장이 없는 행은 링크를 두지 않는다.
+규칙을 기계가 막는지, 지시문인지 한곳에서 본다. 행은 강제 장치가 있는 규칙만 둔다. 어겨진 지시문은 관찰 파일에 쓴다([AGENTS.md](AGENTS.md) 원칙 6). `개념`은 [STRUCTURE.md](STRUCTURE.md)의 개념 ID다. 표 행과 본문 표시는 규칙 칸의 `파일#절` 링크로 짝짓는다. 절은 본문 표시가 있는 줄에서 가장 가까운 위쪽 heading이다. 본문에 규칙 문장이 없는 행은 링크를 두지 않는다.
 
-| 규칙 | 강제 장치 | 시점 | 설정 키 | 위반이 보이는 곳 | 위반 기록 |
+| 규칙 | 개념 | 강제 장치 | 시점 | 설정 키 | 위반이 보이는 곳 |
 | --- | --- | --- | --- | --- | --- |
-| [보호 branch 직접 커밋 금지](rules/git-workflow.md#2-기준-branch) | `하네스` | pre-commit | `[git] protected_branches` | 커밋 거부 메시지 | - |
-| [커밋 메시지 형식](rules/git-workflow.md#4-커밋-메시지) | `하네스` | commit-msg | `[git] commit_pattern` | 커밋 거부 메시지 | - |
-| [커밋 신원 일치](rules/git-workflow.md#4-커밋-메시지) | `하네스` | pre-commit | `[git] identity` | 커밋 거부 메시지 | - |
-| [보호 데이터 파일(확장자·경로) stage 금지](rules/git-workflow.md#4-커밋-메시지) | `하네스` | pre-commit | `[data] protected_globs` | 커밋 거부 메시지 | - |
-| 큰 파일 커밋 금지 | `하네스` | pre-commit | `[data] max_file_mb` | 커밋 거부 메시지 | - |
-| [MR 설명의 영역 산출물 줄](milestone/stages/3-5-build.md#5-mr) | `CI` | MR 파이프라인 (`ci/mr-body.yml`을 불러 쓴 구현 저장소) | - | MR 파이프라인 실패 | - |
-| [테스트 AC마다 통과한 테스트](milestone/stages/3-5-build.md#4-검수) (`harness/checks/ac_ids.py`) | 스크립트 (손으로) | 4단계 실행자, merge 뒤 검증 | `[verify]` | AC ID 검사 exit 1·2 | - |
-| [Draft 게이트](milestone/stages/6-7-verify.md#draft-게이트) (`harness/checks/draft_gate.py`, 면제는 미확인·빈 판정만) | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 | `[git] host`·`group`·`ledger_repo` | 게이트 exit 1·2, 원장 Draft 게이트 줄의 스냅숏 sha256 | `plugin-retro-promote` (2026-11-19) |
-| [merge는 사람이 (보호 branch)](rules/git-workflow.md#merge는-사람이) | 서버 | 마스터 쓰기·push (봇 토큰 요청만) | `agent_token_item` (`user.toml`) | GitLab 거부 응답, 기록 0절 `GitLab 주체`와 다른 작성자 | - |
-| [수정 상한](milestone/review.md#상한) | 없음 | 리뷰 수정 | - | 기록 회차 수 | `plugin-retro-promote` (2026-11-19) |
-| [블록 exit code 기록](agents/runner.md#하는-일) | 없음 | 4·6·7단계 실행 | - | 실행자 보고 파일 | `plugin-retro-promote` (2026-11-19) |
-| 원장 일감 표 `상태` 9값 (`milestone/templates/milestone-ledger.md`) | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 (Draft 게이트 G14) | `[git] host`·`group`·`ledger_repo` | 게이트 exit 2 | `project-flow-m4` (2026-11-20) |
-| 원장 일감 표 `MR` 칸 `!<n>` (`milestone/templates/milestone-ledger.md`) | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 (Draft 게이트 G15) | `[git] host`·`group`·`ledger_repo` | 게이트 exit 2 | `project-flow-m4` (2026-11-20) |
-| [재QA는 그 기능의 전체 시나리오를 다시 돌린다](milestone/stages/6-7-verify.md#결함이-나왔을-때) | 없음 | 7단계 | - | 기록 7절 반려 표 | `project-flow-m1` (2026-11-15) |
-| [증거는 원장 댓글로 올린 것을 링크한다](milestone/README.md#주체와-권한) | 없음 | 4~7단계 | - | 원장 댓글 수 | `project-flow-m1` (2026-11-15) |
-| [측정값은 기록에 그때그때 적는다](milestone/README.md#기록) | 없음 | 단계 경계 | - | 기록 측정 칸 | `project-flow-m1` (2026-11-15) |
-| [작업 기준과 MR 대상은 `default_branch`](rules/git-workflow.md#2-기준-branch) | 없음 | 0단계, MR | - | MR 대상 branch, issue 자동 종료 안 됨 | `plugin-diet` (2026-11-17) |
-| [모든 blocker·major는 결정 표에 한 행씩](council/minutes.md#요약-회의록) | 없음 | 요약 회의록 커밋 | - | 9단계 원문 삭제 확인 표 | `plugin-diet` (2026-11-17) |
-| [단계별로 정한 자료만 복사하고 규칙 사본을 센다](council/isolation.md#절차) (`harness/checks/bundle.py`) | 스크립트 (손으로) | 격리 호출, 묶음 만들 때 마스터 | - | 묶음 사본 목록 대조 | `plugin-diet` (2026-11-17), `plugin-gate-parallel` (2026-11-18), `project-flow-m4` (2026-11-20) |
-| [재확인은 새 컨텍스트·지적만](milestone/review.md#재확인) | 없음 | 재확인 호출 | - | 재확인 자료 묶음·호출 대상 | `plugin-gate-parallel` (2026-11-18) |
+| [보호 branch 직접 커밋 금지](rules/git-workflow.md#2-기준-branch) | K5 | `하네스` | pre-commit | `[git] protected_branches` | 커밋 거부 메시지 |
+| [커밋 메시지 형식](rules/git-workflow.md#4-커밋-메시지) | K5 | `하네스` | commit-msg | `[git] commit_pattern` | 커밋 거부 메시지 |
+| [커밋 신원 일치](rules/git-workflow.md#4-커밋-메시지) | K5 | `하네스` | pre-commit | `[git] identity` | 커밋 거부 메시지 |
+| [보호 데이터 파일(확장자·경로) stage 금지](rules/git-workflow.md#4-커밋-메시지) | K5 | `하네스` | pre-commit | `[data] protected_globs` | 커밋 거부 메시지 |
+| 큰 파일 커밋 금지 | K5 | `하네스` | pre-commit | `[data] max_file_mb` | 커밋 거부 메시지 |
+| [MR 설명의 영역 산출물 줄](milestone/stages/3-5-build.md#5-mr) | K3 | `CI` | MR 파이프라인 (`ci/mr-body.yml`을 불러 쓴 구현 저장소) | - | MR 파이프라인 실패 |
+| [테스트 AC마다 통과한 테스트](milestone/stages/3-5-build.md#4-검수) (`harness/checks/ac_ids.py`) | K4 | 스크립트 (손으로) | 4단계 실행자, merge 뒤 검증 | `[verify]` | AC ID 검사 exit 1·2 |
+| [Draft 게이트](milestone/draft-gate.md#draft-게이트) (`harness/checks/draft_gate.py`, 면제는 미확인·빈 판정만) | K4 | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 | `[git] host`·`group`·`ledger_repo` | 게이트 exit 1·2, 원장 Draft 게이트 줄의 스냅숏 sha256 |
+| 원장 스키마: `## 일감` 표 열·`유형`·`상태`·`MR`, `### MR별 판정 head` `관계`, `## AC 판정 표 (정본)` 열·`판정` (`milestone/templates/milestone-ledger.md` 머리 주석의 형식 번호별 스키마 블록) | K3 | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 (Draft 게이트 `원장 스키마`) | `[git] host`·`group`·`ledger_repo` | 게이트 exit 2, 메시지에 허용 값 |
+| [merge는 사람이 (보호 branch)](rules/git-workflow.md#merge는-사람이) | K5 | 서버 | 마스터 쓰기·push (봇 토큰 요청만) | `agent_token_item` (`user.toml`) | GitLab 거부 응답, 기록 0절 `GitLab 주체`와 다른 작성자 |
+| [단계별로 정한 자료만 복사하고 규칙 사본을 센다](council/isolation.md#절차) (`harness/checks/bundle.py`) | K4 | 스크립트 (손으로) | 격리 호출, 묶음 만들 때 마스터 | - | 묶음 사본 목록 대조 |
+| [읽는 컨텍스트마다 빠진 것·안 쓰는 것·중복 0, 분량 예산](milestone/README.md#단계-파일) (`harness/checks/stage_read.py`) | K7 | 스크립트 (손으로) | Plugin 규칙 파일을 바꾸는 변경의 구동 측정, 마스터 | - | exit 1 `빠진 것`·`예외 필요`, exit 2 |
+| [판 고정 대조](milestone/stages/0-intake.md#0-안건-검토-확정) (`harness/checks/fixed_tag.sh`) | K7 | 스크립트 (손으로) | 0단계 첫머리 마스터 | `[plugin] fixed_tag` | exit 1 `판 고정: 다름`·`태그 없음`·`설치판 어긋남`·`설정 못 읽음` |

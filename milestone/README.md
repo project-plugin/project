@@ -51,30 +51,32 @@
 | 4. 검수 | 실행자 → 리뷰어 | `verify`, AC ID 검사, 코드 리뷰, 수정 | `verify` exit 0 + AC ID 검사 exit 0 + 리뷰 `끝남` | 없음 |
 | 5. MR | 마스터 | push, Draft MR | MR 있음 | 보고만 |
 | 6. 구동·검증 | 실행자 | 기능의 branch를 함께 띄워 AC를 잰다 | AC 표에 증거 | 없음 |
-| 7. QA | 실행자 + QA 판정 | 시나리오 실행, 판정 | [Draft 게이트](stages/6-7-verify.md#draft-게이트) 충족 → 마스터가 Draft 해제 | 보고만 (면제는 예외) |
+| 7. QA | 실행자 + QA 판정 | 시나리오 실행, 판정 | [Draft 게이트](draft-gate.md) 충족 → 마스터가 Draft 해제 | 보고만 (면제는 예외) |
 | 8. merge | **사용자** | 원장 순서대로 merge | merge, 두 번째 문서 MR merge | **merge** (diff 검토) |
 | 9. 회고 | 사용자 + 마스터 | 측정값으로 승격·조정 | 기록 `completed` | **승인** (원문 삭제 확인 포함, [minutes.md](../council/minutes.md#원문-삭제)) |
 
-- 사람 승인은 0단계, 1단계 끝, merge, 9단계 회고, 예외 다섯 지점이고 줄이지 않는다. **예외:** 설계 미정, ⚠ 승인, 면제, 사용자 넘김, 상한 초과, 0단계로 되돌아감, 분량 예산 초과, 승인한 2단계 요약과 결과가 다름. "다름"은 마스터 혼자 "같음"으로 닫지 않는다.
+- 사람 승인은 0단계, 1단계 끝, merge, 9단계 회고, 예외 다섯 지점이고 줄이지 않는다. **예외:** 설계 미정, ⚠ 승인, 면제, 사용자 넘김, 상한 초과, 0단계로 되돌아감, 분량 예산 초과, 판 고정 어긋남(0단계 `fixed_tag.sh` exit 1), 승인한 2단계 요약과 결과가 다름. "다름"은 마스터 혼자 "같음"으로 닫지 않는다.
 - QA는 **merge 전에** 한다. merge 후 결함은 bugfix issue가 되기 때문이다.
 - 4·6·7단계는 **구현자 자기 보고만으로 닫히지 않는다.** 구현자 보고는 실행자·리뷰어·QA가 다시 확인한다. 실행자 보고도 에이전트 보고이며 기계 판정이 아니다.
 
 ## 단계 파일
 
-단계 하나를 진행할 때 이 파일, 그 단계 파일, 그 파일 첫 줄 `함께 읽음:`의 파일만 읽는다.
+마스터는 단계마다 이 파일, 단계 파일, 그 머리 `함께 읽음:` 줄의 파일, `입구` 스킬만 읽는다. `함께 읽음(<구간>):` 줄이 여럿이면 줄마다 따로 읽는다. 따로 부르는 역할은 역할 파일과 그 첫 줄 `함께 읽음:`만 읽는다. 조건부 파일은 그 줄 `조건부:` 뒤에 적는다.
 
-| 단계 | 파일 | 함께 읽음 |
+| 단계 | 파일 | 입구 |
 | --- | --- | --- |
-| 0 | [stages/0-intake.md](stages/0-intake.md) | 회의체 README, meeting, evidence, isolation, minutes, 요약 양식 |
-| 1 | [stages/1-design.md](stages/1-design.md) | review, evidence, isolation, minutes, 요약 양식 |
-| 2 | [stages/2-ledger.md](stages/2-ledger.md) | 없음 |
-| 3·4·5 | [stages/3-5-build.md](stages/3-5-build.md) | 1단계와 같음 |
-| 6·7 | [stages/6-7-verify.md](stages/6-7-verify.md) | evidence, isolation, minutes, 요약 양식 |
-| 8·9 | [stages/8-9-close.md](stages/8-9-close.md) | 1단계와 같음 + backlog |
+| 0 앞 | [skills/brief/template.md](../skills/brief/template.md) | `brief` |
+| 0 | [stages/0-intake.md](stages/0-intake.md) | `intake` |
+| 1 | [stages/1-design.md](stages/1-design.md) | `design` |
+| 2 | [stages/2-ledger.md](stages/2-ledger.md) | `run` |
+| 3·4·5 | [stages/3-5-build.md](stages/3-5-build.md) | `run` |
+| 6·7 | [stages/6-7-verify.md](stages/6-7-verify.md) | `run` |
+| 7 산출물 | [deliverables.md](deliverables.md) | `run` |
+| 8·9 | [stages/8-9-close.md](stages/8-9-close.md) | `close` |
 
 주제 파일: [review.md](review.md)(리뷰 지적 처리, 작은 변경), [backlog.md](backlog.md)(승격 대기), [요약 회의록과 원문](../council/minutes.md).
 
-**분량 예산** (`wc -m`): 단계 하나에 읽는 규칙 30,000자, `skills/milestone/SKILL.md` 3,500자, [격리 묶음](../council/isolation.md) 규칙 사본 12,000자, QA 시나리오 기능 하나 15,000자. 넘기려면 그 변경에서 사용자 승인(예외)을 받고 문구를 기록한다.
+**분량 예산** (`wc -m`): 마스터 컨텍스트 30,000자, 늘 읽힘(`AGENTS.md` + 모든 `SKILL.md` `description`) 4,195자(이 둘과 역할 컨텍스트는 [stage_read.py](../harness/checks/stage_read.py)가 잰다), 입구 스킬(네 입구·`milestone`) 하나 1,000자, QA 시나리오 기능 하나 15,000자. 역할 컨텍스트·격리 묶음은 [격리 호출](../council/isolation.md) 규칙 사본 상한. 규칙을 빼서 맞추지 않는다(빠진 것 0이 먼저). 넘으면 ① 컨텍스트를 나누고 ② 그 목록 안 중복을 줄이고 ③ 그래도 넘으면 그 변경에서 사용자 승인(예외)을 받고 문구를 기록한다.
 
 ## ID 규칙
 
@@ -99,45 +101,8 @@
   - `<slug>`로 원장이 0개면 진행하지 않고 비슷한 이름을 보여 준다. 형식 1 원장(기능별, 이 변경 전 마일스톤)이 여럿이면 열린 원장을 표로 보여 주고 고르게 한다.
 - **이어받기**: ① 기록과 문서 MR branch의 plans ② 원장 본문(일감 표·AC 판정 표) ③ 저장소 issue의 branch head와 MR 상태 ④ 실행 폴더의 마지막 보고를 읽는다. 어긋나면 git·GitLab의 실제 상태를 사실로 보고 원장을 고친다.
 
-## 병렬
-
-원장 하나 안의 기능 여럿, 같은 저장소의 issue 여럿, 쌓인 branch(아래 issue head에서 위 issue를 시작)를 함께 돌리는 규칙이다. 계약이 걸린 저장소 사이는 이 절 밖이다(2단계 6번).
-
-- **동시 구현 상한:** 마일스톤 전체에서 원장 일감 표 `단계`가 `3`인 행 2개(`추정`, [승격 대기](backlog.md)).
-- **`depends_on`:** 저장소 issue `## 실행`에 `depends_on: <저장소 이름>#<번호>[, …]` 또는 `depends_on: 없음`. 쌓으면 위 issue에 아래 issue를 적는다. 원장 일감 표 칸도 같은 값이고 merge 순서는 그 위상 순서(아래 먼저)다. 쌓는 의존은 하나만, 나머지는 merge된 뒤 시작한다.
-- **경로 겹침 (2단계):** 같은 저장소 issue끼리 `paths`를 짝마다 비교해 원장 `겹침:` 줄에 적는다. `paths` 항목은 파일이나 디렉터리(끝 `/`) 경로이고 glob은 쓰지 않으며 앞의 `./`는 없는 것으로 본다. 두 항목이 같거나 한쪽이 디렉터리이고 다른 쪽이 그 아래 경로면 겹친다. 공용 파일(`verify.py`, lock 파일, `README.md` 등)도 같다. 겹치면 `depends_on`으로 쌓거나 차례로 하고 따로 동시에 구현하지 않는다.
-- **쌓인 branch (3·4단계):** 위 branch는 아래 issue의 현재 head에서 만들고 아래 head가 바뀌면 들여온다(head 변경). 4단계 리뷰 diff는 `depends_on` head가 이 head의 조상(`git merge-base --is-ancestor`)이고 아래 MR이 merge 전이면 `git diff <depends_on head>..<head>`, 아니면 `merge-base(origin/<default_branch>, head)..head`다. 같은 기준의 `git diff --name-only`가 모두 `paths` 안인지 보고 원장에 적는다(밖이면 3단계 `paths` 밖 규칙, 겹침 다시 판정).
-- **merge (8단계):** 첫 문서 MR → `depends_on` 순서 → 두 번째 문서 MR → 세 번째 문서 MR. 마일스톤 MR은 모두 merge commit으로 merge한다. 쌓인 MR은 Draft 게이트의 갈음 줄로 판정 head를 채운다.
-- **merge 뒤 검증:** merge마다 마스터가 merge commit worktree에서 실행자에게 `verify`와 AC ID 검사(merge된 MR이 닫은 issue마다)를 돌리게 하고 원장 `### merge 뒤 검증` 표에 적는다. 실패하면 되돌리지 않고 bugfix 일감을 만들어 사용자에게 올린다.
-- **아래만 merge:** 위 MR이 아래 merge(`merged_at`, 재판정 뒤에는 마지막 재판정 날) 뒤 7일(`추정`) 넘게 merge되지 않거나 위 기능이 QA 반려 상한에 닿으면, 아래 MR이 닫은 issue의 AC 행을 그때 `default_branch` head에서 다시 판정하고(6단계 측정, 7단계 시나리오) head 칸에 새 head를 덧붙인다. 마스터는 단계 보고마다, 그리고 위 MR Draft 게이트 전에 원장 `아래만 merge:` 줄의 날짜를 본다.
-
 ## 기록
 
 - 기록은 [구조](#구조)의 이름으로 [템플릿](templates/milestone-log.md)을 따른다. 0단계 회의는 `[docs] meetings`에 남기고 링크한다.
 - 측정값은 기록에 그때그때 적는다. 단계가 끝날 때 비용 표도 적는다.
 - 한 단계가 막히면 다음 단계로 넘어가지 않고 막힌 이유를 적는다. 단계를 건너뛰면 이유를 적는다.
-
-## 옮긴 절
-
-밖에서 이 파일의 옛 앵커로 들어왔으면 이 표로 찾는다.
-
-| 옛 앵커 | 새 위치 |
-| --- | --- |
-| `리뷰-지적-처리응답과-재확인` | [review.md](review.md#리뷰-지적-처리응답과-재확인) |
-| `리뷰-원문-보존` | [council/minutes.md](../council/minutes.md#요약-회의록과-원문) (절 이름 바뀜) |
-| `draft-게이트` | [stages/6-7-verify.md](stages/6-7-verify.md#draft-게이트) |
-| `7-qa` | [stages/6-7-verify.md](stages/6-7-verify.md#7-qa) |
-| `결함이-나왔을-때` | [stages/6-7-verify.md](stages/6-7-verify.md#결함이-나왔을-때) |
-| `5-mr` | [stages/3-5-build.md](stages/3-5-build.md#5-mr) |
-| `화면-설계` | [stages/1-design.md](stages/1-design.md#화면-설계) |
-| `영역-산출물` | [stages/8-9-close.md](stages/8-9-close.md#영역-산출물) |
-| `승격-대기` | [backlog.md](backlog.md#승격-대기) |
-| `설계-반영`, `구현-보고-고정-형식`, 그 밖의 단계 절 | 단계 파일의 같은 제목 ([단계 파일](#단계-파일)) |
-
-### 리뷰 지적 처리(응답과 재확인)
-
-[review.md](review.md)로 옮겼다.
-
-### 화면 설계
-
-[stages/1-design.md](stages/1-design.md#화면-설계)로 옮겼다.
