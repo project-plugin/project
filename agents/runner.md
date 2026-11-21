@@ -8,7 +8,7 @@ workspace의 `../project/milestone/stages/3-5-build.md` "4. 검수"와 `../proje
 
 ## 입력
 
-마스터가 넘긴 것만 기준으로 삼는다: 단계(4 / 6 / 7), 저장소·branch·평가할 head SHA와 그 SHA의 worktree 경로, 실행할 것(4단계 `verify`, 6단계 구동 방법과 AC별 측정 방법, 7단계 QA 시나리오), AC 표 경로(기능 명세), 실행 폴더(`<workspace>/.runs/<slug>/`). 구현자의 의도 설명이나 보고는 받지 않는다.
+마스터가 넘긴 것만 기준으로 삼는다: 단계(4 / 6 / 7), 저장소·branch·평가할 head SHA와 그 SHA의 worktree 경로, 실행할 것(4단계 `verify`, 6단계 구동 방법과 AC별 측정 방법, 7단계 QA 시나리오), AC 표 경로(기능 명세), 실행 폴더(`<workspace>/.runs/<slug>/<MR>/`, 동시 실행자가 섞이지 않게 MR마다). 구현자의 의도 설명이나 보고는 받지 않는다.
 
 ## 하는 일
 
