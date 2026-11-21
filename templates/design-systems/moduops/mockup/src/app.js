@@ -1,14 +1,14 @@
-// ModuOps 디자인 시스템 시안 뼈대. index.html?s=<화면 ID> 로 화면 하나를 그린다.
-// 표시 값은 예시만 쓴다. 고객 원본 값은 넣지 않는다. 꺾쇠(<영문...>)는 HTML 태그로 읽혀 사라지므로 쓰지 않는다.
-const S = new URLSearchParams(location.search).get("s") || "f-xx-01";
+// ModuOps 디자인 시스템 시안 뼈대. index.html?s=<장면 ID> 로 화면 하나를 그린다.
+// 표시 값은 합성 값만 쓴다. 고객 원본 값은 넣지 않는다. 꺾쇠(<영문...>)는 HTML 태그로 읽혀 사라지므로 쓰지 않는다.
+const S = new URLSearchParams(location.search).get("s") || "S-001";
 
 // ---- 과제 값으로 바꾼다 ----
 const SERVICE = "서비스 이름";
 const PROJECT = "과제 이름";
 const STAMP = "데이터 기준 2026-01-01 06:00"; // 모든 화면 상단에 데이터 기준 시각
-// [화면 ID, 메뉴, 아이콘, 꼬리표(선택: 들어갈 마일스톤 등)]
-const MENU = [["f-xx-01", "메뉴 1", "☰", ""], ["f-xx-02", "메뉴 2", "▦", ""]];
-const MENU_OF = { "st-empty": "f-xx-01", "st-error": "f-xx-01" };
+// [장면 ID, 메뉴, 아이콘, 꼬리표(선택: 들어갈 마일스톤 등)]
+const MENU = [["S-001", "메뉴 1", "☰", ""], ["S-002", "메뉴 2", "▦", ""]];
+const MENU_OF = { "S-004": "S-001", "S-003": "S-001" };
 
 // ---- 공통 부품 ----
 // 상태는 색 + 기호 + 글자. ok=통과·완료(success), run=진행 중(info), wait=사람 대기·주의(caution), fail=실패·멈춤(warning), na=미확인(inactive)
@@ -27,7 +27,7 @@ function shell(body, opt = {}) {
     <div class="proj"><small>과제</small><b>${PROJECT}</b></div>
     <div class="grp">메뉴</div>
     ${MENU.map(([id, t, ic, ms]) => `<a class="${id === cur ? "on" : ""}"><span class="ic">${ic}</span>${t}${ms ? `<span class="ms">${ms}</span>` : ""}</a>`).join("")}
-    <div class="foot">표시 값은 예시입니다</div>
+    <div class="foot">값 출처: 합성</div>
   </aside>
   <div class="main">
     <header class="top"><span class="crumb">${PROJECT} / <b>${(MENU.find((m) => m[0] === cur) || MENU[0])[1]}</b></span>
@@ -39,7 +39,7 @@ const head = (title, desc, right = "") => `<div class="head"><div><h1>${title}</
 
 // ---- 화면 ----  (함수 이름에 top, name 같은 브라우저 전역 이름을 쓰지 않는다)
 const SCREENS = {};
-SCREENS["f-xx-01"] = () => shell(`
+SCREENS["S-001"] = () => shell(`
   ${head("화면 이름", "이 화면에서 무엇을 판단하는지 한 줄", `<span class="select"><small>기간</small>최근 14일<span class="car">▼</span></span><span class="btn line">↻ 다시 읽기</span>`)}
   <div class="kpis">
     <div class="kpi"><small>지표 1</small><div class="v">12<span>건</span></div><div class="sub">${chip("ok", "정상 10")}</div></div>
@@ -55,11 +55,11 @@ SCREENS["f-xx-01"] = () => shell(`
       <tr><td class="t1">대상 C</td><td>${chip("na", "미확인")}</td><td>값을 받지 못함 (0이 아님)</td><td class="r hatch"></td></tr>
     </tbody></table>
   </section>`);
-SCREENS["f-xx-02"] = () => shell(`${head("화면 2", "한 줄")}<section class="card" style="flex:1"></section>`);
-SCREENS["st-empty"] = () => shell(`${head("화면 이름", "보여 줄 값이 없을 때")}
+SCREENS["S-002"] = () => shell(`${head("화면 2", "한 줄")}<section class="card" style="flex:1"></section>`);
+SCREENS["S-004"] = () => shell(`${head("화면 이름", "보여 줄 값이 없을 때")}
   <section class="card" style="flex:1;display:flex"><div class="empty"><div class="big na">–</div><h3>아직 값이 없습니다</h3><p>왜 비어 있는지와 언제 생기는지를 한두 문장으로.</p></div></section>`);
-SCREENS["st-error"] = () => shell(`${head("화면 이름", "결과를 받지 못하면 이전 값을 지우고 다시 시도를 안내합니다.")}
+SCREENS["S-003"] = () => shell(`${head("화면 이름", "결과를 받지 못하면 이전 값을 지우고 다시 시도를 안내합니다.")}
   <section class="card" style="flex:1;display:flex"><div class="empty"><div class="big fail">✕</div><h3>결과를 불러오지 못했습니다</h3><p>연결 상태를 확인한 뒤 다시 시도하세요.</p><span class="btn line">↻ 다시 읽기</span></div></section>`, { fail: true });
 
-document.body.innerHTML = (SCREENS[S] || SCREENS["f-xx-01"])();
+document.body.innerHTML = (SCREENS[S] || SCREENS["S-001"])();
 document.title = "시안 · " + S;

@@ -6,14 +6,14 @@
  "viewport": [1440, 900],
  "theme": {"font": "Pretendard", "colors": {"primary": "#2F6FEB", "ink": "#141414", "text": "#4B4B4B", "sub": "#787878", "line": "#DDDDDD", "panel": "#F8F8F7", "dark": "#141414"}},
  "slides": [
-  {"type": "cover", "title": "<과제 이름>", "subtitle": "화면·사용 시나리오 시안 v0", "line": "<다루는 화면 나열>", "note": "<YYYY.MM.DD> · 표시 값은 모두 예시입니다"},
+  {"type": "cover", "title": "<과제 이름>", "subtitle": "화면·사용 시나리오 시안 v0", "line": "<다루는 화면 나열>", "note": "<YYYY.MM.DD> · 값 출처: 합성"},
   {"type": "divider", "num": "01", "title": "<챕터>", "desc": "<챕터 한 줄>", "items": "<화면 1>   /   <화면 2>"},
-  {"type": "screen", "image": "f-xx-01", "kicker": "CHAPTER 01 · <챕터>", "title": "<화면 이름> · F-XX-01", "subtitle": "<한 줄>",
+  {"type": "screen", "image": "S-001", "kicker": "CHAPTER 01 · <챕터>", "title": "<화면 이름> · S-001", "subtitle": "<한 줄>",
    "callouts": [["시작 상태", "<사용자가 어떤 상황에서 이 화면에 오는가>"], ["화면 조작", "<무엇을 누르고 고르는가>"], ["결과와 다음 단계", "<무엇을 보고 어디로 가는가>"]],
-   "caption": "화면 시안(HTML) · 표시 값은 예시", "notes": "근거: <설계 문서>"},
-  {"type": "screen", "image": "st-error", "kicker": "CHAPTER 02 · 상태와 예외", "title": "결과를 불러오지 못함", "subtitle": "<한 줄>",
-   "callouts": [["시작 상태", "<상황>"], ["화면 조작", "<조작>"], ["결과와 다음 단계", "<결과>"]], "caption": "화면 시안(HTML) · 표시 값은 예시"},
+   "caption": "화면 시안(HTML) · 값 출처: 합성", "notes": "근거: <설계 문서>"},
+  {"type": "screen", "image": "S-003", "kicker": "CHAPTER 02 · 상태와 예외", "title": "결과를 불러오지 못함", "subtitle": "<한 줄>",
+   "callouts": [["시작 상태", "<상황>"], ["화면 조작", "<조작>"], ["결과와 다음 단계", "<결과>"]], "caption": "화면 시안(HTML) · 값 출처: 합성"},
   {"type": "table", "kicker": "부록", "title": "설계 미정 항목", "subtitle": "시안에서 임시로 정한 값과 정의서 전에 정할 것",
-   "columns": [["항목", 3.1], ["내용", 5.9], ["관련 화면", 3.15]], "rows": [["<항목>", "<내용>", "F-XX-01"]]}
+   "columns": [["항목", 3.1], ["내용", 5.9], ["관련 장면", 3.15]], "rows": [["<항목>", "<내용>", "S-001"]]}
  ]
 }
