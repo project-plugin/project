@@ -23,7 +23,7 @@ POSITIVE = (2, "[양성] 합성 파일에서 첫 칸 1")
 FLAGGED = re.compile(r"^[^ ]*:[0-9]* #")  # 걸린 행 줄 `<파일>:<줄> #<행> <이유>`
 
 
-def scenario(*rows: tuple[int, str], head: str = HEAD) -> str:
+def scenario(*rows: tuple[int | str, str], head: str = HEAD) -> str:
     body = "".join(f"| {n} | `F-AB-01-AC1` | bash: `합성 명령` | {expected} | 합성 |\n" for n, expected in rows)
     return f"# 합성 QA 시나리오\n\n## 시나리오\n\n{head}{body}"
 
@@ -83,6 +83,7 @@ class ScenarioCtrlTest(unittest.TestCase):
         errors = {
             "기대 결과 표 없음": no_table,
             "행 번호 겹침": scenario((1, "첫 칸 1"), (1, "첫 칸 1")),
+            "행 번호 2a (정수 아님)": scenario((1, "첫 칸 1"), ("2a", "첫 칸 1")),
             "못 읽음": None,
             "UTF-8 아님": b"\xff\xfe\x00\xd8 bad",
         }

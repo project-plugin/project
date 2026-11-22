@@ -15,6 +15,7 @@
   exit 1은 쓰지 않는다. `--verify-log`를 함께 주면 exit 2.
 
 Markdown 표 읽기, 입력 글자 읽기, issue 완료 조건 표 규칙은 `draft_gate.py`도 이 파일의 것을 쓴다.
+Markdown 표 읽기와 입력 글자 읽기는 `scenario_ctrl.py`도 쓴다.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ ISSUE_ONLY_LIMIT = f"{PREFIX} 이 검사는 issue 완료 조건 표의 형식만
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+FENCE = re.compile(r"^\s*(```|~~~)")
 
 
 class InputError(Exception):
@@ -54,21 +56,32 @@ def normalize(text: str) -> str:
     return ANSI.sub("", text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
-def decode(data: bytes) -> str:
-    """UTF-8(BOM 허용)과 BOM이 있는 UTF-16만 받는다."""
+def decode(data: bytes, utf16: bool = True) -> str:
+    """UTF-8(BOM 허용)과 BOM이 있는 UTF-16만 받는다. `utf16=False`면 UTF-8만(F-PL-06 9.2 시나리오 파일)."""
     try:
-        if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        if utf16 and data.startswith((b"\xff\xfe", b"\xfe\xff")):
             text = data.decode("utf-16")
         else:
             text = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
-        raise InputError("UTF-8도 BOM이 있는 UTF-16도 아닙니다. UTF-8로 저장하세요") from exc
+        reason = "UTF-8도 BOM이 있는 UTF-16도 아닙니다" if utf16 else "UTF-8이 아닙니다"
+        raise InputError(f"{reason}. UTF-8로 저장하세요") from exc
     return normalize(text)
 
 
 def visible_lines(text: str) -> list[str]:
     """HTML 주석 안을 지운 줄 목록. 줄 번호는 원문과 같다."""
     return HTML_COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), text).split("\n")
+
+
+def blank_fences(lines: list[str]) -> list[str]:
+    """울타리 코드 블록(```·~~~) 줄과 그 안을 빈 줄로 바꾼다. 줄 번호는 그대로다."""
+    out, fence = [], False
+    for line in lines:
+        is_fence = bool(FENCE.match(line))
+        out.append("" if fence or is_fence else line)
+        fence = fence != is_fence
+    return out
 
 
 # ---------------------------------------------------------------- Markdown 표 (두 스크립트 공통)
@@ -134,6 +147,21 @@ def first_table(lines: list[str], start: int, end: int, columns: list[str]) -> T
         numbers.append(j + 1)
         j += 1
     return Table(rows, numbers, j)
+
+
+def tables_with(lines: list[str], key: str, columns: list[str]) -> list[Table]:
+    """머리에 `key` 열이 있는 모든 표를 `columns`로 읽는다(머리 글자로 찾음, CP-12). 형식이 틀리면 InputError."""
+    found, i = [], 0
+    while i < len(lines):
+        if not lines[i].lstrip().startswith("|"):
+            i += 1
+        elif column_index(split_cells(lines[i]), key) is None:
+            while i < len(lines) and lines[i].lstrip().startswith("|"):
+                i += 1
+        else:
+            found.append(first_table(lines, i, len(lines), columns))
+            i = found[-1].end
+    return found
 
 
 def section_table(lines: list[str], heading: str, columns: list[str]) -> Table:

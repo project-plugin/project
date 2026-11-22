@@ -420,6 +420,11 @@ def read_waiver(board: Board, row: dict, line: int) -> None:
 
 # ---------------------------------------------------------------- MR 판정
 
+def repo_name(project: str) -> str:
+    """GitLab 경로의 마지막 부분(저장소 이름). 받기와 판정이 같은 값을 쓴다."""
+    return project.rsplit("/", 1)[-1]
+
+
 @dataclass
 class Context:
     snap: dict
@@ -427,7 +432,7 @@ class Context:
 
     @property
     def repo(self) -> str:
-        return self.snap["mr"]["project"].rsplit("/", 1)[-1]
+        return repo_name(self.snap["mr"]["project"])
 
 
 def closing_issues(description: str) -> list[int]:
@@ -918,7 +923,7 @@ def fetch(args: FetchArgs) -> Path:
         "ledgers_source": source, "mr": mr, "default_branch": default_branch, "ledgers": ledgers,
         "related_mrs": related, "issues": issues, "ancestry": ancestry, "calls": calls,
     }
-    return write_snapshot(args.out, project.rsplit("/", 1)[-1], iid, snap)
+    return write_snapshot(args.out, repo_name(project), iid, snap)
 
 
 def fetch_ledgers(glab: Glab, ledger_project: str, mr: dict) -> list[dict]:
@@ -946,7 +951,7 @@ def substitute_children(ledgers: list[dict], repo: str, iid: int) -> tuple[bool,
 
 def fetch_substitutes(glab: Glab, args: FetchArgs, project: str, mr: dict, ledgers: list[dict],
                       issues: dict, calls: list[str]) -> tuple[dict, list[dict]]:
-    is_sub, children = substitute_children(ledgers, project.rsplit("/", 1)[-1], mr["iid"])
+    is_sub, children = substitute_children(ledgers, repo_name(project), mr["iid"])
     if not is_sub:
         return {}, []
     if not args.clone:
@@ -957,7 +962,7 @@ def fetch_substitutes(glab: Glab, args: FetchArgs, project: str, mr: dict, ledge
         related[str(child_iid)] = child
         for n in closing_issues(child["description"]):
             issues.setdefault(str(n), pick_issue(glab.get(f"projects/{enc}/issues/{n}")))
-        fetch_chain(glab, enc, project.rsplit("/", 1)[-1], mr, child, issues)
+        fetch_chain(glab, enc, repo_name(project), mr, child, issues)
         ancestry.append(measure_ancestry(args.clone, mr["sha"], child["sha"], calls))
     return related, ancestry
 

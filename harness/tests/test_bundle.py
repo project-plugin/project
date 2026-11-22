@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,7 @@ sys.path.insert(0, str(CHECKS))
 
 import _config  # noqa: E402
 import bundle  # noqa: E402
+import pre_commit  # noqa: E402
 
 SECTION_DOC = "# 제목\n\n## 절차\n본문\n### 하위\n하위 본문\n## 다음\n다음 본문\n"
 SECTION_ONLY = "## 절차\n본문\n### 하위\n하위 본문\n"
@@ -188,10 +190,13 @@ class BundleTest(unittest.TestCase):
         # 확장자·읽기 실패
         jpg = self.src / "scene.jpg"
         jpg.write_bytes(b"\xff\xd8\xff")
-        for name, path in {".jpg": jpg, "읽기 실패": self.src / "none.png"}.items():
+        for name, (path, text) in {".jpg": (jpg, "--asset은 .png만 받습니다"),
+                                   "읽기 실패": (self.src / "none.png", "파일을 읽을 수 없습니다")}.items():
             with self.subTest(case=name):
                 code, stdout = self.run_bundle("--out", str(self.outside / "bad"), "--asset", str(path))
                 self.assertEqual(code, 2, stdout)
+                self.assertIn(text, stdout)
+                self.assertNotIn("보호 데이터입니다", stdout)  # 확장자에서 걸림(설정의 `*.jpg` 때문이 아님)
                 self.assertFalse((self.outside / "bad").exists())
         # 장수 상한 40, 합 상한 20,971,520바이트
         many = [self.png(self.src / "many" / f"s{n:02d}.png", 8) for n in range(41)]
@@ -225,6 +230,7 @@ class BundleTest(unittest.TestCase):
         with mock.patch.object(_config, "config_path", lambda: None):
             code, stdout = self.run_bundle("--out", str(self.outside / "nocfg"), "--asset", str(first))
             self.assertEqual(code, 2, stdout)
+            self.assertIn("과제 설정(project.toml)을 찾지 못해 보호 데이터 여부를 알 수 없습니다", stdout)
             code, file_only = self.run_bundle("--out", str(self.outside / "nocfg"), "--file", str(self.src / "m.md"))
             self.assertEqual(code, 2, file_only)  # 지금과 같음: workspace를 알 수 없어 2 (9.2 단계 1)
             self.assertIn("workspace 위치를 알 수 없습니다", file_only)
@@ -237,6 +243,41 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(code, 2, stdout)
         self.assertIn("묶음 안 이름이 겹칩니다", stdout)
         self.assertFalse((self.outside / "dup").exists())
+
+    def test_f_pl_03_protected_rule_shared_with_pre_commit(self) -> None:
+        # 보호 데이터 규칙은 pre_commit.py 하나(4단계 리뷰 r1). 커밋 검사 쪽 뜻(저장소 기준 경로나 파일 이름, 대소문자 무시,
+        # allow_globs 예외)이 그대로인지와, 자산은 뒤쪽 부분 경로를 모두 기준 경로로 보는지(더 넓게 막음) 본다. 규칙은 합성 값.
+        rules = pre_commit.data_rules({"data": {"protected_globs": ["*.csv", "sources/*"], "allow_globs": ["keep.csv"]}})
+        self.assertEqual(rules, (["*.csv", "sources/*"], ["keep.csv"]))
+        for path, want in {"a/B.CSV": "*.csv", "sources/x.png": "sources/*", "lib/sources/x.png": None,
+                           "a/keep.csv": None, "a/x.png": None}.items():
+            with self.subTest(commit=path):
+                self.assertEqual(pre_commit.protected_rule([path], *rules), want)
+        tails = pre_commit.base_paths(Path("/w/lib/sources/x.png"))
+        self.assertEqual(tails, ["/w/lib/sources/x.png", "w/lib/sources/x.png", "lib/sources/x.png", "sources/x.png", "x.png"])
+        self.assertEqual(pre_commit.protected_rule(tails, *rules), "sources/*")
+        for cfg in ({}, {"data": {}}, {"data": {"protected_globs": "*.csv"}}, {"data": {"protected_globs": [1]}}):
+            with self.subTest(cfg=cfg):
+                self.assertIsNone(pre_commit.data_rules(cfg)[0])
+        self.assertEqual(pre_commit.data_rules({"data": {"protected_globs": [], "allow_globs": "*"}}), ([], []))
+        # 커밋 검사 끝까지: 합성 저장소에서 pre_commit.py를 돌려 막는 것과 통과하는 것이 이전 뜻과 같다
+        repo = self.root / "commit-repo"
+        config = self.write(self.root / "commit.toml",
+                            '[git]\nprotected_branches = []\n[data]\nprotected_globs = ["*.csv", "sources/*"]\n'
+                            'allow_globs = ["keep.csv"]\nmax_file_mb = 1\n')
+        git = ["git", "-C", str(repo), "-c", "user.name=synthetic", "-c", "user.email=synthetic@example.invalid"]
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(git + ["config", "project.config", str(config)], check=True)
+        for files, want in {("a.csv",): 1, ("sources/x.txt",): 1, ("lib/sources/x.txt", "keep.csv", "b.md"): 0}.items():
+            with self.subTest(staged=files):
+                subprocess.run(git + ["rm", "-q", "-r", "--cached", "--ignore-unmatch", "."], check=True)
+                for name in files:
+                    self.write(repo / name, "합성\n")
+                subprocess.run(git + ["add", *files], check=True)
+                result = subprocess.run([sys.executable, str(CHECKS / "pre_commit.py")], cwd=repo,
+                                        capture_output=True, text=True, encoding="utf-8")
+                self.assertEqual(result.returncode, want, result.stderr)
+                self.assertEqual("보호 데이터" in result.stderr, bool(want), result.stderr)
 
     def test_f_pl_03_bundle_input_errors(self) -> None:
         rule = self.write(self.repo / "rules" / "a.md", "규칙\n")
