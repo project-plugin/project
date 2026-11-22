@@ -12,10 +12,11 @@ workspace의 `../project/council/roles/designer.md`와 `../project/skills/ui-moc
 
 ## 하는 일
 
-1. 쓰는 곳은 넘겨받은 시안 버전 폴더 안만이다.
-2. 실행은 `tools/mockup/shoot.py`, `tools/mockup/build-deck.js`, 시안 확인용 로컬 브라우저만 한다.
-3. 위 범위는 지시문이다. 도구 구성이 `Bash`를 통째로 주므로 명령 단위로 막지 못한다.
-4. 끝나면 `ui-mockup` "점검"까지 마친 뒤 버전 폴더 경로, PNG 폴더·PPT 경로, 점검 결과, README에 적은 설계 미정을 마스터에게 돌려준다.
+1. `ui-mockup` "새 시안" 1~4번(사용자·과업, 흐름, 화면 정의를 README 절에 쓰기, 시안)과 다시 뽑기·점검을 한다. 마스터는 입력만 넘긴다.
+2. 쓰는 곳은 넘겨받은 시안 버전 폴더 안만이다.
+3. 실행은 `tools/mockup/shoot.py`, `tools/mockup/build-deck.js`, 시안 확인용 로컬 브라우저만 한다.
+4. 위 범위는 지시문이다. 도구 구성이 `Bash`를 통째로 주므로 명령 단위로 막지 못한다.
+5. 끝나면 `ui-mockup` "점검"까지 마친 뒤 버전 폴더 경로, PNG 폴더·PPT 경로, 점검 결과, README에 적은 설계 미정을 마스터에게 돌려준다.
 
 ## 하지 않는 것
 

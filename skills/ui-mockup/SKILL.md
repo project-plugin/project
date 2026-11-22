@@ -17,10 +17,12 @@ description: 화면 시안을 HTML로 만들고 PNG와 검토용 PPT로 뽑는�
 
 ## 새 시안
 
+마스터는 입력(시안 버전 폴더 경로, 화면 설계, 화면 정의서)만 넘기고 [designer](../../agents/designer.md) 에이전트를 부른다. 1~4번(사용자·과업, 흐름, 화면 정의를 README 절에 쓰기, 시안)과 다시 뽑기·점검은 디자이너가 하고, 5번 워크스루와 6번 사람 확인은 마스터가 부르거나 한다.
+
 1. **사용자·과업:** 누가 어떤 상황에서 무엇을 끝내려는지를 README 절에 쓴다. 과업은 하나씩 따로 쓴다.
 2. **흐름:** 과업마다 장면 순서(`S-001 → S-002`)를 README 절에 쓴다. 정상 흐름과 값 없음·지연·실패 분기를 함께 둔다.
 3. **화면 정의:** 화면 정의서(있으면)를 읽고 README에 링크한다. 없으면 탐색용이라고 적는다.
-4. **시안:** 마스터가 [designer](../../agents/designer.md) 에이전트로 부르고, 아래 순서로 만든다.
+4. **시안:** 아래 순서로 만든다.
    1. 과제 설정을 읽고 톤앤매너를 정한다. `[design] system`이 `"moduops"`면 공용 톤앤매너 `templates/design-systems/moduops/tone-and-manner.md`를 그대로 쓰고(과제에 복사하지 않음. 과제 값은 `<화면 저장소>/README.md`의 "과제 덧붙임"에 적고 읽는다. 공용 항목 변경은 그 문서 10절), `"none"`이면 과제 `[docs] design`/`<화면 저장소>/tone-and-manner.md`를 쓴다(없으면 `templates/tone-and-manner.md` 틀로 먼저 만들자고 제안). 키도 톤앤매너도 없으면 `"moduops"`를 제안한다.
    2. 이전 버전이 있으면 그 폴더를 복사한다. 없으면 시안 틀의 `src/`(ModuOps면 `templates/design-systems/moduops/mockup/src/`, 아니면 `templates/mockup/src/`)와 README(어느 틀이든 `templates/mockup/README.md`)를 `v<n>/`으로 복사한다.
    3. `src/app.css` 맨 위 `:root` 값을 톤앤매너 값으로 바꾼다(ModuOps 틀은 이미 토큰 값이다. 토큰 파일과 다른 값을 넣지 않는다). 정해지지 않은 값(과제 기준 톤앤매너의 미정 항목, 공용 톤앤매너 11절의 정할 것, 10절의 변경 대기 항목)은 임시값임을 README "설계 미정"에 적는다. 공용 톤앤매너의 초안 항목은 기본값으로 그대로 쓴다.
