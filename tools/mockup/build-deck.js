@@ -240,4 +240,11 @@ for (const d of D.slides) {
   }
   fs.writeFileSync(OUT, await out.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
   console.log("written", OUT);
+  // 저장소 크기 제한은 커밋 때서야 드러나므로 PPT를 쓴 직후 과제 설정과 견주어 본다. 결과 코드를 그대로 돌려준다
+  const r = require("child_process").spawnSync("python3", [path.join(__dirname, "size_check.py"), OUT], { stdio: "inherit" });
+  if (r.error || r.status === null) {
+    console.error("python3를 띄우지 못해 PPT 크기를 확인하지 못했습니다: " + (r.error ? r.error.message : "신호 " + r.signal));
+    process.exit(2);
+  }
+  process.exit(r.status);
 })();
