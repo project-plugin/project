@@ -3,12 +3,16 @@
 마일스톤 4단계와 merge 뒤 검증에서 실행자가 돌린다(손으로 돌리는 스크립트, git hook 아님).
 
     python <project>/harness/checks/ac_ids.py --issue <저장소 issue 본문 파일> --verify-log <verify 출력 파일>
+    # issue만 검사 (저장소 issue를 올리기 전, F-PL-03 10.2): 완료 조건 표와 `해당 없음` 줄 규칙만 본다
+    python <project>/harness/checks/ac_ids.py --issue <저장소 issue 본문 파일> --issue-only
 
 - issue `## 완료 조건`의 첫 표(열 `AC ID`, `이 저장소의 증거`, `확인 방법`)에서 증거 종류에 `테스트`가 든 AC만 센다.
 - `verify` 출력에서 pytest `-v`, unittest `-v`, Playwright `list` 결과 줄만 읽고,
   `test_<AC ID 소문자, -→_>` 이름(뒤가 숫자가 아님)으로 AC를 찾는다.
 - exit 0 = 모든 테스트 AC에 통과 줄이 있고 실패 줄이 없다, 1 = 아닌 AC가 있다, 2 = 입력을 읽을 수 없거나 형식이 틀리다.
 - 테스트 AC가 0개면 issue에 `AC ID 검사: 해당 없음 — <이유>` 줄이 있어야 exit 0이다.
+- `--issue-only`: exit 0 = 형식 맞음(테스트 AC 목록 표, 또는 `해당 없음`), 2 = issue 형식 오류(문구는 전체 모드와 같다).
+  exit 1은 쓰지 않는다. `--verify-log`를 함께 주면 exit 2.
 
 Markdown 표 읽기, 입력 글자 읽기, issue 완료 조건 표 규칙은 `draft_gate.py`도 이 파일의 것을 쓴다.
 """
@@ -29,6 +33,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 PREFIX = "[ac-ids]"
 LIMIT = f"{PREFIX} 이 검사는 테스트 이름과 결과 줄만 센다. 테스트가 AC를 제대로 재는지는 보지 않는다."
+ISSUE_ONLY_LIMIT = f"{PREFIX} 이 검사는 issue 완료 조건 표의 형식만 본다. 테스트 결과 줄은 보지 않는다."
 
 # ---------------------------------------------------------------- 입력 글자 (두 스크립트 공통)
 
@@ -157,6 +162,7 @@ class AcRow:
     ac_id: str  # "-"이면 기능 ID 없는 조건 행
     kinds: list[str]
     line: int
+    method: str = ""  # 확인 방법 칸
 
 
 @dataclass
@@ -195,7 +201,7 @@ def check_row(row: dict[str, str], line: int, seen: set[str]) -> tuple[AcRow | N
     if problems:
         return None, problems
     seen.add(ac_id)
-    return AcRow(ac_id, kinds or [], line), []
+    return AcRow(ac_id, kinds or [], line, row["확인 방법"]), []
 
 
 def parse_issue_table(text: str) -> IssueTable:
@@ -346,9 +352,10 @@ class Inputs:
     problems: list[str] = field(default_factory=list)
 
 
-def read_inputs(issue_path: str | None, log_path: str | None) -> Inputs:
+def read_inputs(issue_path: str | None, log_path: str | None, issue_only: bool = False) -> Inputs:
     inputs = Inputs(None, None)
-    for label, path, attr in (("--issue", issue_path, "issue"), ("--verify-log", log_path, "log")):
+    wanted = (("--issue", issue_path, "issue"),) + (() if issue_only else (("--verify-log", log_path, "log"),))
+    for label, path, attr in wanted:
         if not path:
             inputs.problems.append(f"{label} 인자가 없습니다")
             continue
@@ -375,6 +382,11 @@ def header_line(issue: bytes | None, log: bytes | None) -> str:
             f" / verify 출력 sha256 {sha256_hex(log) if log is not None else '없음'}")
 
 
+def issue_header(issue: bytes | None) -> str:
+    """`--issue-only` stdout 머리: issue sha256 (읽지 못하면 `없음`)."""
+    return f"{PREFIX} issue sha256 {sha256_hex(issue) if issue is not None else '없음'}"
+
+
 def argv_value(argv: list[str], flag: str) -> str | None:
     """인자 목록에서 `flag`의 첫 값 (`--x v`, `--x=v`). 인자 오류 때 머리 줄을 찍으려고 쓴다."""
     for i, arg in enumerate(argv):
@@ -394,24 +406,54 @@ def read_or_none(path: str | None) -> bytes | None:
         return None
 
 
+@dataclass
+class IssueCheck:
+    table: IssueTable
+    counted: list[AcRow]  # 센 행(테스트 AC)
+    reason: str | None  # `해당 없음` 이유
+    problems: list[str]
+
+
+def check_issue(issue_text: str | None, problems: list[str]) -> IssueCheck:
+    """3.2.2 AC 목록 읽기와 `해당 없음` 줄 규칙. 문제는 `problems`에 더한다(전체 모드와 issue만 모드가 같은 문구)."""
+    table = parse_issue_table(issue_text) if issue_text is not None else IssueTable()
+    problems.extend(f"issue {p}" for p in table.problems)
+    counted = [r for r in table.rows if r.ac_id != "-" and "테스트" in r.kinds]
+    reason, na_problem = not_applicable(issue_text or "")
+    if na_problem:
+        problems.append(f"issue {na_problem}")
+    if reason is not None and counted:
+        problems.append("issue: 테스트 AC가 있는데 `AC ID 검사: 해당 없음` 줄이 있습니다")
+    if issue_text is not None and not table.problems and not counted and reason is None:
+        problems.append("issue: 테스트 AC가 0개입니다. 없으면 `AC ID 검사: 해당 없음 — <이유>` 줄을 둡니다")
+    return IssueCheck(table, counted, reason, problems)
+
+
 def evaluate(inputs: Inputs) -> tuple[int, list[str]]:
     """stdout 줄과 exit code. 입출력 없이 바이트만 본다."""
     out = [header_line(inputs.issue, inputs.log)]
     problems = list(inputs.problems)
     issue_text = decoded(inputs.issue, "issue", problems)
-    table = parse_issue_table(issue_text) if issue_text is not None else IssueTable()
-    problems.extend(f"issue {p}" for p in table.problems)
-    counted = [r.ac_id for r in table.rows if r.ac_id != "-" and "테스트" in r.kinds]
-    reason, na_problem = not_applicable(issue_text or "")
-    if na_problem:
-        problems.append(f"issue {na_problem}")
-    if issue_text is not None and not problems and reason is not None and not counted:
-        return 0, out + [f"{PREFIX} 결과: 해당 없음 — {reason}", LIMIT]
-    if reason is not None and counted:
-        problems.append("issue: 테스트 AC가 있는데 `AC ID 검사: 해당 없음` 줄이 있습니다")
-    if issue_text is not None and not table.problems and not counted and reason is None:
-        problems.append("issue: 테스트 AC가 0개입니다. 없으면 `AC ID 검사: 해당 없음 — <이유>` 줄을 둡니다")
-    return judge(out, problems, decoded(inputs.log, "verify 출력", problems), table, counted)
+    check = check_issue(issue_text, problems)
+    if issue_text is not None and not problems and check.reason is not None and not check.counted:
+        return 0, out + [f"{PREFIX} 결과: 해당 없음 — {check.reason}", LIMIT]
+    counted = [r.ac_id for r in check.counted]
+    return judge(out, problems, decoded(inputs.log, "verify 출력", problems), check.table, counted)
+
+
+def evaluate_issue_only(inputs: Inputs) -> tuple[int, list[str]]:
+    """`--issue-only` (F-PL-03 10.2): exit 0 / 2만 쓴다."""
+    out = [issue_header(inputs.issue)]
+    problems = list(inputs.problems)
+    check = check_issue(decoded(inputs.issue, "issue", problems), problems)
+    if problems:
+        out += [f"{PREFIX} 입력 오류: {p}" for p in problems]
+        return 2, out + [f"{PREFIX} 결과: 입력 오류 {len(problems)}건", ISSUE_ONLY_LIMIT]
+    if not check.counted:
+        return 0, out + [f"{PREFIX} 결과: 해당 없음 — {check.reason}", ISSUE_ONLY_LIMIT]
+    out += ["| AC ID | 확인 방법 |", "| --- | --- |"]
+    out += [f"| `{r.ac_id}` | {r.method} |" for r in check.counted]
+    return 0, out + [f"{PREFIX} 결과: 형식 맞음 — 테스트 AC {len(check.counted)}개", ISSUE_ONLY_LIMIT]
 
 
 def judge(out: list[str], problems: list[str], log_text: str | None, table: IssueTable, counted: list[str]) -> tuple[int, list[str]]:
@@ -468,13 +510,14 @@ class _Once(argparse.Action):
 
 class _Parser(argparse.ArgumentParser):
     header: str | None = None  # 인자 오류 때도 읽을 수 있는 입력의 sha256 머리 줄을 먼저 찍는다
+    limit: str = LIMIT
 
     def error(self, message: str) -> None:  # 인자 오류도 exit 2와 한계 문장으로 끝낸다
         if self.header:
             print(self.header)
         print(f"{PREFIX} 입력 오류: {message}")
         print(f"{PREFIX} 결과: 입력 오류 1건")
-        print(LIMIT)
+        print(self.limit)
         sys.exit(2)
 
 
@@ -482,12 +525,23 @@ def main(argv: list[str] | None = None) -> int:
     parser = _Parser(description=__doc__.splitlines()[0])
     parser.add_argument("--issue", action=_Once, help="저장소 issue 본문 파일 (하나)")
     parser.add_argument("--verify-log", action=_Once, help="verify 원출력 파일 (stdout+stderr, UTF-8)")
+    parser.add_argument("--issue-only", action="store_true", help="issue 완료 조건 표 형식만 본다 (--verify-log 없이)")
     given = sys.argv[1:] if argv is None else argv
-    parser.header = header_line(read_or_none(argv_value(given, "--issue")),
-                                read_or_none(argv_value(given, "--verify-log")))
+    issue_bytes = read_or_none(argv_value(given, "--issue"))
+    if "--issue-only" in given:
+        parser.header, parser.limit = issue_header(issue_bytes), ISSUE_ONLY_LIMIT
+    else:
+        parser.header = header_line(issue_bytes, read_or_none(argv_value(given, "--verify-log")))
     args = parser.parse_args(argv)
-    print(f"{PREFIX} issue {args.issue} / verify 출력 {args.verify_log} / harness {harness_version()}", file=sys.stderr)
-    code, out = evaluate(read_inputs(args.issue, args.verify_log))
+    if args.issue_only and args.verify_log is not None:
+        parser.error("--issue-only는 --verify-log를 받지 않습니다")
+    if args.issue_only:
+        print(f"{PREFIX} issue {args.issue} / issue만 검사 / harness {harness_version()}", file=sys.stderr)
+        code, out = evaluate_issue_only(read_inputs(args.issue, None, issue_only=True))
+    else:
+        print(f"{PREFIX} issue {args.issue} / verify 출력 {args.verify_log} / harness {harness_version()}",
+              file=sys.stderr)
+        code, out = evaluate(read_inputs(args.issue, args.verify_log))
     print("\n".join(out))
     return code
 

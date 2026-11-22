@@ -308,6 +308,58 @@ class AcIdsTest(unittest.TestCase):
         body = "".join(f"| 합성 | {a} | {b} |\n" for a, b, _ in rows)
         self.assertEqual(run(f"## 완료 조건\n\n{head}{body}", log)[0], 2)
 
+    def test_f_pl_03_ac43_issue_only(self) -> None:
+        # issue만 검사 (F-PL-03 10.2). 관찰 plugin-architecture 행의 실수 셋을 넣은 합성 본문.
+        log = pytest_line("test_f_ab_01_ac1")
+        mistakes = {
+            "AC 행 표 구분 깨짐(칸 사이 | 빠짐)": issue(t(2)).replace("| 테스트 | test_f_ab_01_ac2_* |",
+                                                                "| 테스트 test_f_ab_01_ac2_* |"),
+            "AC 행 표 구분 깨짐(구분 줄)": issue(t(1), head=TABLE_HEAD.replace("| --- | --- | --- |", "| AC 행 |")),
+            "테스트 AC 0인데 AC ID 검사 줄 없음": issue(t(1, "QA 시나리오"), ("-", "QA 시나리오", "README 확인")),
+            "AC ID 안 백틱 -": issue(t(1), ("`-`", "QA 시나리오", "README 확인")),
+        }
+        for name, text in mistakes.items():
+            with self.subTest(case=name):
+                code, out = run_issue_only(text)
+                self.assertEqual(code, 2, out)
+                errors = [x for x in out.splitlines() if x.startswith("[ac-ids] 입력 오류:")]
+                full = [x for x in run(text, log)[1].splitlines() if x.startswith("[ac-ids] 입력 오류:")]
+                self.assertTrue(errors, out)
+                self.assertEqual(errors, full)  # 문구가 전체 모드와 같다
+                self.assertEqual(out.splitlines()[-1], ac_ids.ISSUE_ONLY_LIMIT)
+        code, out = run_issue_only(issue(t(1), t(2, "구동 측정"), t(3, "테스트 + QA 시나리오")))
+        self.assertEqual(code, 0, out)
+        lines = out.splitlines()
+        self.assertRegex(lines[0], r"^\[ac-ids\] issue sha256 [0-9a-f]{64}$")
+        self.assertEqual(lines[1:5], ["| AC ID | 확인 방법 |", "| --- | --- |",
+                                      "| `F-AB-01-AC1` | test_f_ab_01_ac1_* |", "| `F-AB-01-AC3` | test_f_ab_01_ac3_* |"])
+        self.assertEqual(lines[5], "[ac-ids] 결과: 형식 맞음 — 테스트 AC 2개")
+        code, out = run_issue_only(issue(("-", "QA 시나리오", "README 확인"), extra="\nAC ID 검사: 해당 없음 — 합성 이유\n"))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.splitlines()[1], "[ac-ids] 결과: 해당 없음 — 합성 이유")
+        code, out = run_issue_only(issue(t(1)), with_log=log)
+        self.assertEqual(code, 2, out)
+        self.assertIn("--verify-log", out)
+        self.assertEqual(out.splitlines()[-1], ac_ids.ISSUE_ONLY_LIMIT)
+
+
+def run_issue_only(issue_text: str, with_log: str | None = None) -> tuple[int, str]:
+    """`--issue-only`로 돌린다. `with_log`가 있으면 `--verify-log`도 함께 준다(인자 오류는 SystemExit)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        issue_path, log_path = Path(tmp, "issue.md"), Path(tmp, "verify.log")
+        issue_path.write_text(issue_text, encoding="utf-8")
+        args = ["--issue", str(issue_path), "--issue-only"]
+        if with_log is not None:
+            log_path.write_text(with_log, encoding="utf-8")
+            args += ["--verify-log", str(log_path)]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                code = ac_ids.main(args)
+            except SystemExit as exc:
+                code = exc.code
+        return code, out.getvalue()
+
 
 def all_imports(node: ast.AST) -> list[str]:
     """노드 하나가 import면 불러온 모듈의 최상위 이름 목록."""

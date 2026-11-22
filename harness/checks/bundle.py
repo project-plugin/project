@@ -1,13 +1,16 @@
-"""격리 호출 자료 묶음 만들기 (F-PL-03 9.2). 표준 라이브러리만 쓴다.
+"""격리 호출 자료 묶음 만들기 (F-PL-03 9.2, 10.3). 표준 라이브러리만 쓴다.
 
 마스터가 손으로 돌린다(git hook·CI 아님). 묶음에 무엇을 넣을지는 정하지 않고(`council/isolation.md` 표가 원본, 마스터가 고름)
 복사, 글자 수, 위쪽 지시 파일만 본다.
 
     python <project>/harness/checks/bundle.py --out <새 폴더> \\
-        [--rule <파일>[#<제목 글자>]]... [--file <파일>]... [--limit-approved "<사용자 문구>"]
+        [--rule <파일>[#<제목 글자>]]... [--file <파일>]... [--asset <PNG 파일>]... [--limit-approved "<사용자 문구>"]
 
 - `--rule`: 규칙 사본(`rules/`·`council/`·`milestone/`에서 복사한 것, `git archive`로 푼 판정 head 파일 포함). `#<제목 글자>`가 있으면
   그 글자로 끝나는 제목 줄부터 같은 수준 이상의 다음 제목 전까지만 복사한다. `--file`: 그 밖 자료.
+- `--asset`: 이미지 자산(`.png`만). 바이트 그대로 복사하고 글자 수를 세지 않으며 규칙 사본 합에도 넣지 않는다.
+  `copies.txt` 크기 칸은 바이트, 분류 칸은 `자산`. 상한 40장·합 20,971,520바이트(넘으면 1). 원본 경로가 과제 설정
+  `[data] protected_globs`에 걸리면 복사하지 않고 2. 과제 설정이나 그 키가 없으면 보호 여부를 모르므로 `--asset`이 있을 때만 2.
 - exit 0 = 만듦, 1 = 입력은 읽었고 조건이 안 맞음(위쪽 지시 파일, 빈 규칙 사본, 상한), 2 = 입력을 읽을 수 없거나 형식이 틀림.
   1·2면 만든 폴더를 지운다(반쯤 찬 묶음을 쓰지 않음). 형식 오류와 조건 어긋남이 같이 있으면 2다.
 - 글자 수는 `wc -m`과 같게 UTF-8 글자로 센다. 규칙 사본 합이 12,000자를 넘으면 `--limit-approved`(사용자 문구)가 있어야 한다.
@@ -19,8 +22,10 @@
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import shutil
 import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,7 +39,11 @@ RULE_LIMIT = 12000
 # 툴 지시 파일 이름(isolation.md 절차 1). 툴 표 "지시 파일 이름" 칸이 늘면 여기도 늘린다.
 INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", ".agents", ".claude")
 RULE_DIRS = ("rules", "council", "milestone")
-RULE, MATERIAL = "규칙 사본", "자료"
+RULE, MATERIAL, ASSET = "규칙 사본", "자료", "자산"
+# 이미지 자산(F-PL-03 10.3): 확장자와 상한. 상한은 작성자가 데이터 없이 정한 값이다.
+ASSET_SUFFIX = ".png"
+ASSET_COUNT_LIMIT = 40
+ASSET_BYTES_LIMIT = 20 * 1024 * 1024
 
 
 @dataclass
@@ -42,8 +51,8 @@ class Item:
     name: str  # 묶음 안 이름
     origin: str  # 원본 경로(절이면 `#<제목 글자>`가 붙음)
     data: bytes
-    chars: int
-    kind: str  # RULE / MATERIAL
+    chars: int  # 자산은 바이트 수
+    kind: str  # RULE / MATERIAL / ASSET
     empty: bool = False
 
 
@@ -167,6 +176,74 @@ def load_item(spec: str, kind: str, problems: Problems) -> Item | None:
     return item
 
 
+# ---------------------------------------------------------------- 이미지 자산 (F-PL-03 10.3)
+
+def protected_globs(problems: Problems) -> list[str] | None:
+    """과제 설정 `[data] protected_globs`. 설정을 못 찾거나 읽지 못하거나 키가 없으면 None(보호 여부를 모름, exit 2)."""
+    path = _config.config_path()
+    if path is None:
+        problems.add(2, "과제 설정(project.toml)을 찾지 못해 보호 데이터 여부를 알 수 없습니다. --asset은 복사하지 않습니다")
+        return None
+    try:
+        with path.open("rb") as f:
+            data = tomllib.load(f).get("data")
+    except (OSError, tomllib.TOMLDecodeError):
+        problems.add(2, "과제 설정(project.toml)을 읽을 수 없어 보호 데이터 여부를 알 수 없습니다. --asset은 복사하지 않습니다")
+        return None
+    globs = data.get("protected_globs") if isinstance(data, dict) else None
+    if not isinstance(globs, list) or not all(isinstance(g, str) for g in globs):
+        problems.add(2, "과제 설정에 `[data] protected_globs` 목록이 없어 보호 데이터 여부를 알 수 없습니다. "
+                        "--asset은 복사하지 않습니다")
+        return None
+    return globs
+
+
+def protected_hit(spec: str, globs: list[str]) -> str | None:
+    """원본 경로(적힌 경로와 링크 푼 경로)의 모든 뒤쪽 부분 경로를 규칙과 맞춘다(대소문자 무시). 걸린 규칙."""
+    for path in {Path(spec).absolute(), Path(spec).resolve()}:
+        parts = path.as_posix().lower().split("/")
+        tails = ["/".join(parts[i:]) for i in range(len(parts))]
+        hit = next((g for g in globs for tail in tails if fnmatch.fnmatchcase(tail, g.lower())), None)
+        if hit:
+            return hit
+    return None
+
+
+def load_asset(spec: str, globs: list[str], problems: Problems) -> Item | None:
+    path = Path(spec).resolve()
+    if path.suffix.lower() != ASSET_SUFFIX:
+        problems.add(2, f"--asset은 {ASSET_SUFFIX}만 받습니다: {path.name}")
+        return None
+    hit = protected_hit(spec, globs)
+    if hit:
+        problems.add(2, f"--asset {path.name}은 보호 데이터입니다(규칙 `{hit}`). 복사하지 않습니다")
+        return None
+    try:
+        data = path.read_bytes()
+    except OSError:
+        problems.add(2, f"파일을 읽을 수 없습니다: {path.name}")
+        return None
+    return Item(bundle_name(path), str(path), data, len(data), ASSET)
+
+
+def load_assets(specs: list[str], problems: Problems) -> list[Item]:
+    if not specs:
+        return []
+    globs = protected_globs(problems)
+    if globs is None:
+        return []
+    return [item for item in (load_asset(s, globs, problems) for s in specs) if item]
+
+
+def check_assets(items: list[Item], problems: Problems) -> None:
+    assets = [i for i in items if i.kind == ASSET]
+    size = sum(i.chars for i in assets)
+    if len(assets) > ASSET_COUNT_LIMIT:
+        problems.add(1, f"자산 {len(assets)}장이 상한 {ASSET_COUNT_LIMIT}장을 넘습니다")
+    if size > ASSET_BYTES_LIMIT:
+        problems.add(1, f"자산 합 {size}바이트가 상한 {ASSET_BYTES_LIMIT}바이트를 넘습니다")
+
+
 # ---------------------------------------------------------------- 5 빈 사본, 6 상한, 이름 겹침
 
 def check_items(items: list[Item], approved: str | None, problems: Problems) -> int:
@@ -217,7 +294,9 @@ def build(args: argparse.Namespace, problems: Problems) -> tuple[list[Item], int
     check_upward(out, problems)
     specs = [(s, RULE) for s in args.rule] + [(s, MATERIAL) for s in args.file]
     items = [item for item in (load_item(s, k, problems) for s, k in specs) if item]
+    items += load_assets(args.asset, problems)
     total = check_items(items, args.limit_approved, problems)
+    check_assets(items, problems)
     if problems.code == 0:
         existed = out.exists()
         try:
@@ -241,6 +320,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--out", required=True, help="새 폴더(없거나 빈 폴더). 저장소와 workspace 밖")
     parser.add_argument("--rule", action="append", default=[], metavar="파일[#제목 글자]", help="규칙 사본")
     parser.add_argument("--file", action="append", default=[], metavar="파일", help="자료")
+    parser.add_argument("--asset", action="append", default=[], metavar="PNG 파일", help="이미지 자산(.png, 바이트 그대로)")
     parser.add_argument("--limit-approved", metavar="사용자 문구", help="규칙 사본 상한 예외 승인 문구")
     return parser.parse_args(argv)
 
@@ -256,8 +336,9 @@ def result_line(problems: Problems, items: list[Item], total: int) -> str:
         return f"{PREFIX} 결과: 입력 오류 {sum(c == 2 for c, _ in problems.items)}건"
     if problems.code == 1:
         return f"{PREFIX} 결과: 실패 {len(problems.items)}건"
-    rules = sum(i.kind == RULE for i in items)
-    return f"{PREFIX} 결과: 묶음 만듦 (규칙 사본 {rules}개, 자료 {len(items) - rules}개, 규칙 사본 합 {total}자)"
+    rules, assets = sum(i.kind == RULE for i in items), sum(i.kind == ASSET for i in items)
+    counts = f"규칙 사본 {rules}개, 자료 {len(items) - rules - assets}개" + (f", 자산 {assets}개" if assets else "")
+    return f"{PREFIX} 결과: 묶음 만듦 ({counts}, 규칙 사본 합 {total}자)"
 
 
 def main(argv: list[str] | None = None) -> int:

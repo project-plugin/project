@@ -12,6 +12,8 @@
 - 이 MR 행이 `갈음`이면 `--clone`이 있어야 한다(조상 관계를 두 MR의 현재 head로 잰다). 스크립트는 fetch하지 않는다.
 - exit 0 = 통과, 1 = 조건이 하나 이상 안 맞음, 2 = 입력을 읽을 수 없거나 형식이 틀림(glab 실패 포함, 이때 스냅숏 없음).
 - stdout은 스냅숏에서 온 값만 담는다. 같은 스냅숏이면 받기와 `--from-snapshot`의 stdout이 바이트 단위로 같다.
+- A5는 자손 MR이 닫는 issue에서 같은 저장소의 `depends_on:` 사슬을 너비 우선으로 따라간다(깊이 상한 20, F-PL-03 10.1).
+  받기는 같은 순서로 사슬 중간 issue를 받아 스냅숏 `issues`에 넣는다.
 - 원장 본문 형식은 원장 템플릿(`milestone/templates/milestone-ledger.md`) 머리 주석의 형식 번호별 스키마 블록(F-PL-11 3.4,
   형식 2의 뜻은 F-PL-05 3.2·3.3), 판정 조건은 F-PL-03 3.3.5와 9.1(G1~G13, M1·M2, A1~A6. G7 증거 칸은 F-PL-12 3.3)과 `원장 스키마`다.
 """
@@ -27,6 +29,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -68,6 +71,9 @@ SUB_LINE = re.compile(
 )
 SUB_LOOSE = re.compile(r"^갈음:\s*!(\d+)\b.*?⊂\s*!(\d+)")
 DEPENDS_ON = re.compile(r"^(?:[-*] )?depends_on:(.*)$")
+DEPENDS_ITEM = re.compile(r"^([^\s#]+)#(\d+)$")
+# A5 사슬 깊이 상한(F-PL-03 10.1). 자손 MR이 닫는 issue = 깊이 0, 조상 issue는 깊이 20까지 닿을 수 있다.
+CHAIN_DEPTH = 20
 # G7 증거 칸(F-PL-12 3.3): `통과` 행의 재현 명령 칸에 코드 표기, 측정값 칸에 링크. 링크가 가리키는 곳은 보지 않는다.
 CODE_SPAN = re.compile(r"`[^`\s][^`]*`")
 EVIDENCE_LINK = re.compile(r"https?://\S+|#note_\d+")
@@ -561,8 +567,7 @@ def check_substitution(ctx: Context, mr: dict, board: Board, head: str, verdict:
     if not (child_sha == child["sha"] == head):
         verdict.add(1, f"갈음 줄의 자손 SHA {child_sha}, 자손 head {child['sha']}, 판정 head {head}가 같지 않습니다 (A3)", key)
     check_ancestry(ctx, mr, child, verdict, key)
-    if not depends_on_ancestor(ctx, mr, child):
-        verdict.add(1, f"자손 !{child_iid}이 닫는 issue에 `depends_on: {ctx.repo}#<조상 issue>`가 없습니다 (A5)", key)
+    check_chain(ctx, mr, child, verdict, key)
     result = judge_mr(ctx, child, descendant=True)
     if result.code:
         detail = "; ".join(f.text for f in result.findings)
@@ -577,16 +582,57 @@ def check_ancestry(ctx: Context, mr: dict, child: dict, verdict: Verdict, key: s
         verdict.add(1, f"조상 head {mr['sha']}가 자손 head {child['sha']}의 조상이 아닙니다 (A4)", key)
 
 
-def depends_on_ancestor(ctx: Context, mr: dict, child: dict) -> bool:
-    lib = _lib()
-    wanted = {f"{ctx.repo}#{n}" for n in closing_issues(mr["description"])}
-    for n in closing_issues(child["description"]):
-        issue = ctx.snap["issues"].get(str(n)) or {"description": ""}
-        for line in lib.visible_lines(lib.normalize(issue["description"] or "")):
-            match = DEPENDS_ON.match(line.strip())
-            if match and wanted & {item.strip() for item in match.group(1).split(",")}:
-                return True
-    return False
+def check_chain(ctx: Context, mr: dict, child: dict, verdict: Verdict, key: str) -> None:
+    """A5: 자손이 닫는 issue에서 `depends_on:` 사슬을 따라 조상이 닫는 issue에 닿는가 (F-PL-03 10.1)."""
+    chain = follow_chain(ctx.repo, closing_issues(child["description"]), set(closing_issues(mr["description"])),
+                         ctx.snap["issues"].get)
+    if chain.missing is not None:
+        verdict.add(2, f"스냅숏에 issue #{chain.missing} 없음, 다시 받으세요 (A5)", key)
+    elif chain.too_deep and not chain.reached:
+        verdict.add(2, f"`depends_on` 사슬이 깊이 상한 {CHAIN_DEPTH}을 넘습니다 (A5)", key)
+    elif not chain.reached:
+        verdict.add(1, f"자손 !{child['iid']}이 닫는 issue에 `depends_on: {ctx.repo}#<조상 issue>`가 없습니다 (A5)", key)
+
+
+@dataclass
+class Chain:
+    reached: bool = False
+    missing: int | None = None  # 따라가다 만난, 찾을 수 없는 issue
+    too_deep: bool = False  # 깊이 상한 밖으로 더 따라가야 하는 항목이 있었음
+
+
+def depends_items(repo: str, issue: dict) -> list[int]:
+    """issue 본문 `depends_on:` 줄의 같은 저장소 항목(적힌 순서). 다른 저장소 항목과 형식 밖 글은 뺀다."""
+    lib, found = _lib(), []
+    for line in lib.visible_lines(lib.normalize(issue.get("description") or "")):
+        match = DEPENDS_ON.match(line.strip())
+        items = [DEPENDS_ITEM.match(item.strip()) for item in match.group(1).split(",")] if match else []
+        found += [int(m.group(2)) for m in items if m and m.group(1) == repo]
+    return found
+
+
+def follow_chain(repo: str, starts: list[int], targets: set[int], lookup) -> Chain:
+    """번호 순 `starts`(깊이 0)에서 너비 우선. `targets`에 닿으면 바로 멈춘다. 본 issue는 다시 보지 않는다.
+
+    `lookup("<번호>")`은 issue 객체 또는 None(없음). 받기는 여기서 GET하고, 판정은 스냅숏에서 찾는다(같은 순서).
+    """
+    queue, seen, too_deep = deque((n, 0) for n in sorted(starts)), set(starts), False
+    while queue:
+        number, depth = queue.popleft()
+        issue = lookup(str(number))
+        if issue is None:
+            return Chain(missing=number)
+        for item in depends_items(repo, issue):
+            if item in targets:
+                return Chain(reached=True)
+            if item in seen:
+                continue
+            seen.add(item)
+            if depth + 1 >= CHAIN_DEPTH:  # 조상이 아닌 깊이 20 항목: 더 따라가려면 깊이 21이 필요하다
+                too_deep = True
+                continue
+            queue.append((item, depth + 1))
+    return Chain(too_deep=too_deep)
 
 
 def check_rows(wanted: list[str], boards: list[Board], heads: dict, verdict: Verdict) -> None:
@@ -911,8 +957,19 @@ def fetch_substitutes(glab: Glab, args: FetchArgs, project: str, mr: dict, ledge
         related[str(child_iid)] = child
         for n in closing_issues(child["description"]):
             issues.setdefault(str(n), pick_issue(glab.get(f"projects/{enc}/issues/{n}")))
+        fetch_chain(glab, enc, project.rsplit("/", 1)[-1], mr, child, issues)
         ancestry.append(measure_ancestry(args.clone, mr["sha"], child["sha"], calls))
     return related, ancestry
+
+
+def fetch_chain(glab: Glab, enc: str, repo: str, mr: dict, child: dict, issues: dict) -> None:
+    """A5 사슬 중간 issue를 판정과 같은 순서로 받아 `issues`에 넣는다. 이미 있는 issue는 다시 받지 않는다."""
+    def lookup(key: str) -> dict:
+        if key not in issues:
+            issues[key] = pick_issue(glab.get(f"projects/{enc}/issues/{key}"))
+        return issues[key]
+
+    follow_chain(repo, closing_issues(child["description"]), set(closing_issues(mr["description"])), lookup)
 
 
 def run_git(clone: str, args: list[str], calls: list[str]) -> int:

@@ -156,6 +156,88 @@ class BundleTest(unittest.TestCase):
         elsewhere = self.write(self.repo / "README.md", "저장소 루트 파일은 규칙 폴더가 아니다\n")
         self.assertEqual(self.run_bundle("--out", str(self.outside / "root-ok"), "--file", str(elsewhere))[0], 0)
 
+    def png(self, path: Path, size: int = 32) -> Path:
+        """합성 PNG(서명 8바이트 + 채움 바이트). 실제 이미지가 아니다."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        head = b"\x89PNG\r\n\x1a\n"
+        with path.open("wb") as f:
+            f.write(head[:size])
+            if size > len(head):
+                f.seek(size - 1)
+                f.write(b"\x00")
+        return path
+
+    def test_f_pl_03_ac44_bundle_asset(self) -> None:
+        config = self.workspace / "docs" / "project.toml"
+        config.write_text('[data]\nprotected_globs = ["*.jpg", "secret/*"]\n', encoding="utf-8")
+        rule = self.write(self.repo / "rules" / "a.md", "규칙 하나\n")
+        first, second = self.png(self.src / "scene-1.png", 40), self.png(self.src / "img" / "scene-2.png", 77)
+        code, plain = self.run_bundle("--out", str(self.outside / "plain"), "--rule", str(rule))
+        self.assertEqual(code, 0, plain)
+        out = self.outside / "assets"
+        code, stdout = self.run_bundle("--out", str(out), "--rule", str(rule), "--asset", str(first), "--asset", str(second))
+        self.assertEqual(code, 0, stdout)
+        for source in (first, second):
+            self.assertEqual((out / source.name).read_bytes(), source.read_bytes())
+        rows = (out / "copies.txt").read_text(encoding="utf-8").splitlines()
+        assets = [r.split("\t") for r in rows if r.endswith("\t자산")]
+        self.assertEqual(assets, [[first.name, str(first), "40", "자산"], [second.name, str(second), "77", "자산"]])
+        plain_rows = (self.outside / "plain" / "copies.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(rows[-1], plain_rows[-1])  # 규칙 사본 합 변화 0
+        self.assertIn("자산 2개", stdout)
+        # 확장자·읽기 실패
+        jpg = self.src / "scene.jpg"
+        jpg.write_bytes(b"\xff\xd8\xff")
+        for name, path in {".jpg": jpg, "읽기 실패": self.src / "none.png"}.items():
+            with self.subTest(case=name):
+                code, stdout = self.run_bundle("--out", str(self.outside / "bad"), "--asset", str(path))
+                self.assertEqual(code, 2, stdout)
+                self.assertFalse((self.outside / "bad").exists())
+        # 장수 상한 40, 합 상한 20,971,520바이트
+        many = [self.png(self.src / "many" / f"s{n:02d}.png", 8) for n in range(41)]
+        args = [a for path in many for a in ("--asset", str(path))]
+        self.assertEqual(self.run_bundle("--out", str(self.outside / "n40"), *args[:80])[0], 0)
+        code, stdout = self.run_bundle("--out", str(self.outside / "n41"), *args)
+        self.assertEqual(code, 1, stdout)
+        self.assertIn("41장", stdout)
+        self.assertFalse((self.outside / "n41").exists())
+        big = self.png(self.src / "big" / "big.png", bundle.ASSET_BYTES_LIMIT)
+        one = self.png(self.src / "big" / "one.png", 1)
+        self.assertEqual(bundle.ASSET_BYTES_LIMIT, 20971520)
+        self.assertEqual(self.run_bundle("--out", str(self.outside / "b0"), "--asset", str(big))[0], 0)
+        code, stdout = self.run_bundle("--out", str(self.outside / "b1"), "--asset", str(big), "--asset", str(one))
+        self.assertEqual(code, 1, stdout)
+        self.assertIn("20971521바이트", stdout)
+        # 보호 데이터 경로
+        secret = self.png(self.src / "secret" / "site.png")
+        code, stdout = self.run_bundle("--out", str(self.outside / "sec"), "--asset", str(secret))
+        self.assertEqual(code, 2, stdout)
+        self.assertIn("`secret/*`", stdout)
+        self.assertFalse((self.outside / "sec").exists())
+        # 과제 설정 키 없음 / 설정 못 찾음
+        config.write_text("[git]\n", encoding="utf-8")
+        code, stdout = self.run_bundle("--out", str(self.outside / "nokey"), "--asset", str(first))
+        self.assertEqual(code, 2, stdout)
+        self.assertIn("protected_globs", stdout)
+        material = self.write(self.src / "m.md", "자료\n")
+        code, stdout = self.run_bundle("--out", str(self.outside / "nokey-file"), "--file", str(material))
+        self.assertEqual(code, 0, stdout)  # 키가 없어도 --file만이면 지금과 같음
+        with mock.patch.object(_config, "config_path", lambda: None):
+            code, stdout = self.run_bundle("--out", str(self.outside / "nocfg"), "--asset", str(first))
+            self.assertEqual(code, 2, stdout)
+            code, file_only = self.run_bundle("--out", str(self.outside / "nocfg"), "--file", str(self.src / "m.md"))
+            self.assertEqual(code, 2, file_only)  # 지금과 같음: workspace를 알 수 없어 2 (9.2 단계 1)
+            self.assertIn("workspace 위치를 알 수 없습니다", file_only)
+            self.assertNotIn("보호 데이터", file_only)
+        self.assertFalse((self.outside / "nocfg").exists())
+        # 이름 겹침: 자산 이름이 --file 사본과 같으면 지금 규칙대로 2
+        config.write_text('[data]\nprotected_globs = []\n', encoding="utf-8")
+        same = self.write(self.src / "other" / first.name, "글 자료\n")
+        code, stdout = self.run_bundle("--out", str(self.outside / "dup"), "--file", str(same), "--asset", str(first))
+        self.assertEqual(code, 2, stdout)
+        self.assertIn("묶음 안 이름이 겹칩니다", stdout)
+        self.assertFalse((self.outside / "dup").exists())
+
     def test_f_pl_03_bundle_input_errors(self) -> None:
         rule = self.write(self.repo / "rules" / "a.md", "규칙\n")
         out = self.outside / "errs"
