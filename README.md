@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | 목적 | 안건 하나를 **결정·검토**한다 | 기능·모델 하나를 **merge까지 완성**한다 |
 | 결과물 | 지적 표(L2) 또는 요약 회의록·리포트(L3) | 설계(AC 표·QA 시나리오), 원장·저장소 issue, 코드, MR, QA 판정, 기록, 회고 |
-| 에이전트 | `council-member`(읽기 전용), 반론자는 `council-isolated` | 그 둘 + `implementer`(구현) + `runner`(실행·측정) |
+| 에이전트 | `council-member`(읽기 전용), 반론자는 `council-isolated` | 그 둘 + `implementer`(구현) + `runner`(실행·측정) + `designer`(시안) |
 | 사람 | 결론 중 최종 결정 | 착수안 컨펌, 1단계 끝 승인, merge, 회고 승인, 예외 |
 | 원본 문서 | [council/README.md](council/README.md), [회의 절차](council/meeting.md) | [milestone/README.md](milestone/README.md#단계-파일) |
 
@@ -98,4 +98,5 @@
 | [merge는 사람이 (보호 branch)](rules/git-workflow.md#merge는-사람이) | K5 | 서버 | 마스터 쓰기·push (봇 토큰 요청만) | `agent_token_item` (`user.toml`) | GitLab 거부 응답, 기록 0절 `GitLab 주체`와 다른 작성자 |
 | [단계별로 정한 자료만 복사하고 규칙 사본을 센다](council/isolation.md#절차) (`harness/checks/bundle.py`) | K4 | 스크립트 (손으로) | 격리 호출, 묶음 만들 때 마스터 | - | 묶음 사본 목록 대조 |
 | [읽는 컨텍스트마다 빠진 것·안 쓰는 것·중복 0, 분량 예산](milestone/README.md#단계-파일) (`harness/checks/stage_read.py`) | K7 | 스크립트 (손으로) | Plugin 규칙 파일을 바꾸는 변경의 구동 측정, 마스터 | - | exit 1 `빠진 것`·`예외 필요`, exit 2 |
+| [QA 시나리오 "없음" 행의 표지와 대조 짝](milestone/stages/1-design.md#완료-조건과-qa-시나리오) (`harness/checks/scenario_ctrl.py`, 낱말·0 밖 "없음" 표현은 못 잡음, 대조의 실효성은 못 봄) | K4 | 스크립트 (손으로) | 1단계 QA 시나리오 작성 뒤 마스터 | - | exit 1 걸린 행 줄, exit 2 |
 | [판 고정 대조](milestone/stages/0-intake.md#0-안건-검토-확정) (`harness/checks/fixed_tag.sh`) | K7 | 스크립트 (손으로) | 0단계 첫머리 마스터 | `[plugin] fixed_tag` | exit 1 `판 고정: 다름`·`태그 없음`·`설치판 어긋남`·`설정 못 읽음` |
