@@ -10,7 +10,7 @@
   그 글자로 끝나는 제목 줄부터 같은 수준 이상의 다음 제목 전까지만 복사한다. `--file`: 그 밖 자료.
 - `--asset`: 이미지 자산(`.png`만). 바이트 그대로 복사하고 글자 수를 세지 않으며 규칙 사본 합에도 넣지 않는다.
   `copies.txt` 크기 칸은 바이트, 분류 칸은 `자산`. 상한 40장·합 20,971,520바이트(넘으면 1). 원본 경로가 과제 설정
-  `[data] protected_globs`에 걸리면(`allow_globs` 예외, 규칙은 `pre_commit.py`의 것) 복사하지 않고 2. 과제 설정이나 그 키가 없으면 보호 여부를 모르므로 `--asset`이 있을 때만 2.
+  `[data] protected_globs`에 걸리면(맞추기 함수는 `pre_commit.py`의 것, `allow_globs` 예외는 쓰지 않음) 복사하지 않고 2. 과제 설정이나 그 키가 없으면 보호 여부를 모르므로 `--asset`이 있을 때만 2.
 - exit 0 = 만듦, 1 = 입력은 읽었고 조건이 안 맞음(위쪽 지시 파일, 빈 규칙 사본, 상한), 2 = 입력을 읽을 수 없거나 형식이 틀림.
   1·2면 만든 폴더를 지운다(반쯤 찬 묶음을 쓰지 않음). 형식 오류와 조건 어긋남이 같이 있으면 2다.
 - 글자 수는 `wc -m`과 같게 UTF-8 글자로 센다. 규칙 사본 합이 12,000자를 넘으면 `--limit-approved`(사용자 문구)가 있어야 한다.
@@ -183,15 +183,18 @@ def _rules():
     return pre_commit
 
 
-def data_rules(problems: Problems) -> tuple[list[str], list[str]] | None:
-    """과제 설정의 (protected_globs, allow_globs). 설정을 못 찾거나 읽지 못하거나 키가 없으면 None(보호 여부를 모름, exit 2)."""
+def data_rules(problems: Problems) -> list[str] | None:
+    """과제 설정의 protected_globs. 설정을 못 찾거나 읽지 못하거나 키가 없으면 None(보호 여부를 모름, exit 2).
+
+    `allow_globs` 예외는 자산에 쓰지 않는다(F-PL-03 10.3).
+    """
     path = _config.config_path()
     if path is None:
         problems.add(2, "과제 설정(project.toml)을 찾지 못해 보호 데이터 여부를 알 수 없습니다. --asset은 복사하지 않습니다")
         return None
     try:
         with path.open("rb") as f:
-            globs, allow = _rules().data_rules(tomllib.load(f))
+            globs = _rules().data_rules(tomllib.load(f))[0]
     except (OSError, tomllib.TOMLDecodeError):
         problems.add(2, "과제 설정(project.toml)을 읽을 수 없어 보호 데이터 여부를 알 수 없습니다. --asset은 복사하지 않습니다")
         return None
@@ -199,22 +202,22 @@ def data_rules(problems: Problems) -> tuple[list[str], list[str]] | None:
         problems.add(2, "과제 설정에 `[data] protected_globs` 목록이 없어 보호 데이터 여부를 알 수 없습니다. "
                         "--asset은 복사하지 않습니다")
         return None
-    return globs, allow
+    return globs
 
 
-def protected_hit(spec: str, rules: tuple[list[str], list[str]]) -> str | None:
+def protected_hit(spec: str, globs: list[str]) -> str | None:
     """원본 경로(적힌 경로와 링크 푼 경로)를 보호 데이터 규칙에 맞춘다. 저장소 밖 파일이라 뒤쪽 부분 경로를 모두 기준 경로로 본다."""
     lib = _rules()
     candidates = [c for path in (Path(spec).absolute(), Path(spec).resolve()) for c in lib.base_paths(path)]
-    return lib.protected_rule(candidates, *rules)
+    return lib.protected_rule(candidates, globs, [])  # 자산은 allow_globs 예외 없음
 
 
-def load_asset(spec: str, rules: tuple[list[str], list[str]], problems: Problems) -> Item | None:
+def load_asset(spec: str, globs: list[str], problems: Problems) -> Item | None:
     path = Path(spec).resolve()
     if path.suffix.lower() != ASSET_SUFFIX:
         problems.add(2, f"--asset은 {ASSET_SUFFIX}만 받습니다: {path.name}")
         return None
-    hit = protected_hit(spec, rules)
+    hit = protected_hit(spec, globs)
     if hit:
         problems.add(2, f"--asset {path.name}은 보호 데이터입니다(규칙 `{hit}`). 복사하지 않습니다")
         return None
@@ -226,10 +229,10 @@ def load_asset(spec: str, rules: tuple[list[str], list[str]], problems: Problems
     return Item(bundle_name(path), str(path), data, len(data), ASSET)
 
 
-def load_assets(specs: list[str], rules: tuple[list[str], list[str]] | None, problems: Problems) -> list[Item]:
-    if not specs or rules is None:
+def load_assets(specs: list[str], globs: list[str] | None, problems: Problems) -> list[Item]:
+    if not specs or globs is None:
         return []
-    return [item for item in (load_asset(s, rules, problems) for s in specs) if item]
+    return [item for item in (load_asset(s, globs, problems) for s in specs) if item]
 
 
 def check_assets(items: list[Item], problems: Problems) -> None:
@@ -285,14 +288,14 @@ def clear(out: Path, existed: bool) -> None:
 
 
 def build(args: argparse.Namespace, problems: Problems) -> tuple[list[Item], int]:
-    rules = data_rules(problems) if args.asset else None  # 폴더 검사 전에 읽어, 설정이 없으면 자산 쪽 이유도 찍는다
+    globs = data_rules(problems) if args.asset else None  # 폴더 검사 전에 읽어, 설정이 없으면 자산 쪽 이유도 찍는다
     out = check_out(args.out, problems)
     if out is None:
         return [], 0
     check_upward(out, problems)
     specs = [(s, RULE) for s in args.rule] + [(s, MATERIAL) for s in args.file]
     items = [item for item in (load_item(s, k, problems) for s, k in specs) if item]
-    items += load_assets(args.asset, rules, problems)
+    items += load_assets(args.asset, globs, problems)
     total = check_items(items, args.limit_approved, problems)
     check_assets(items, problems)
     if problems.code == 0:

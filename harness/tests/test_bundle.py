@@ -219,6 +219,15 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(code, 2, stdout)
         self.assertIn("`secret/*`", stdout)
         self.assertFalse((self.outside / "sec").exists())
+        # allow_globs 예외는 자산에 쓰지 않는다(F-PL-03 10.3 보충): 뒤쪽 부분 경로가 allow에 맞아도 보호 경로면 2
+        config.write_text('[data]\nprotected_globs = ["sources/*"]\nallow_globs = ["docs/*"]\n', encoding="utf-8")
+        nested = self.png(self.src / "sources" / "docs" / "site.png")
+        code, stdout = self.run_bundle("--out", str(self.outside / "allow"), "--asset", str(nested))
+        self.assertEqual(code, 2, stdout)
+        self.assertIn("`sources/*`", stdout)
+        self.assertFalse((self.outside / "allow").exists())
+        tails = pre_commit.base_paths(nested)  # 대조: 같은 후보에 allow를 넘기면 `docs/site.png`가 맞아 빠진다(r2 결함)
+        self.assertIsNone(pre_commit.protected_rule(tails, ["sources/*"], ["docs/*"]))
         # 과제 설정 키 없음 / 설정 못 찾음
         config.write_text("[git]\n", encoding="utf-8")
         code, stdout = self.run_bundle("--out", str(self.outside / "nokey"), "--asset", str(first))
@@ -259,7 +268,8 @@ class BundleTest(unittest.TestCase):
         for cfg in ({}, {"data": {}}, {"data": {"protected_globs": "*.csv"}}, {"data": {"protected_globs": [1]}}):
             with self.subTest(cfg=cfg):
                 self.assertIsNone(pre_commit.data_rules(cfg)[0])
-        self.assertEqual(pre_commit.data_rules({"data": {"protected_globs": [], "allow_globs": "*"}}), ([], []))
+        self.assertEqual(pre_commit.data_rules({"data": {"protected_globs": [], "allow_globs": "*"}}), ([], None))
+        self.assertEqual(pre_commit.data_rules({"data": {"protected_globs": []}}), ([], []))
         # 커밋 검사 끝까지: 합성 저장소에서 pre_commit.py를 돌려 막는 것과 통과하는 것이 이전 뜻과 같다
         repo = self.root / "commit-repo"
         config = self.write(self.root / "commit.toml",
@@ -278,6 +288,15 @@ class BundleTest(unittest.TestCase):
                                         capture_output=True, text=True, encoding="utf-8")
                 self.assertEqual(result.returncode, want, result.stderr)
                 self.assertEqual("보호 데이터" in result.stderr, bool(want), result.stderr)
+        # 설정 값이 문자열 목록이 아니면 두 키 모두 같은 형식의 메시지로 막는다(exit 1). 대조: 위 셋째 사례는 같은 stage로 0
+        for key, data in {"protected_globs": 'protected_globs = "*.csv"\nallow_globs = []\n',
+                          "allow_globs": 'protected_globs = ["*.csv"]\nallow_globs = "*"\n'}.items():
+            with self.subTest(bad_setting=key):
+                config.write_text(f"[git]\nprotected_branches = []\n[data]\n{data}", encoding="utf-8")
+                result = subprocess.run([sys.executable, str(CHECKS / "pre_commit.py")], cwd=repo,
+                                        capture_output=True, text=True, encoding="utf-8")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"과제 설정 `[data] {key}`가 문자열 목록이 아닙니다.", result.stderr)
 
     def test_f_pl_03_bundle_input_errors(self) -> None:
         rule = self.write(self.repo / "rules" / "a.md", "규칙\n")

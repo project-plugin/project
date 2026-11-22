@@ -84,6 +84,8 @@ class ScenarioCtrlTest(unittest.TestCase):
             "기대 결과 표 없음": no_table,
             "행 번호 겹침": scenario((1, "첫 칸 1"), (1, "첫 칸 1")),
             "행 번호 2a (정수 아님)": scenario((1, "첫 칸 1"), ("2a", "첫 칸 1")),
+            "# 열 없음": "| 절차 | 기대 결과 |\n| --- | --- |\n| 합성 | 첫 칸 1 |\n",
+            "구분 줄 없음": "| # | 기대 결과 |\n| 1 | 첫 칸 1 |\n",
             "못 읽음": None,
             "UTF-8 아님": b"\xff\xfe\x00\xd8 bad",
         }
@@ -92,6 +94,9 @@ class ScenarioCtrlTest(unittest.TestCase):
                 code, out = run(content)
                 self.assertEqual(code, 2, out)
                 self.assertEqual(flagged(out), [], out)
+        short = scenario((1, "[양성] 첫 칸 1")) + "| 3 | `F-AB-01-AC1` |\n"  # 칸이 모자란 행: 빈 칸으로 읽고 exit 2가 아님
+        code, out = run(short)
+        self.assertEqual(code, 0, out)
         code, out = run(scenario((1, "로그 0줄")), no_table)  # exit 1 파일 + exit 2 파일
         self.assertEqual(code, 2, out)
         self.assertEqual(len(flagged(out)), 1, out)

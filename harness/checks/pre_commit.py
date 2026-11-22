@@ -33,14 +33,14 @@ def _globs(value: object) -> list[str] | None:
     return value if isinstance(value, list) and all(isinstance(g, str) for g in value) else None
 
 
-def data_rules(cfg: dict) -> tuple[list[str] | None, list[str]]:
-    """과제 설정의 (`[data] protected_globs`, `allow_globs`). protected_globs가 없거나 문자열 목록이 아니면 None.
+def data_rules(cfg: dict) -> tuple[list[str] | None, list[str] | None]:
+    """과제 설정의 (`[data] protected_globs`, `allow_globs`). 문자열 목록이 아니면 None.
 
-    allow_globs가 없거나 문자열 목록이 아니면 빈 목록(허용 없음, 막는 쪽).
+    protected_globs는 키가 없어도 None, allow_globs는 키가 없으면 빈 목록(허용 없음).
     """
     data = cfg.get("data")
     data = data if isinstance(data, dict) else {}
-    return _globs(data.get("protected_globs")), _globs(data.get("allow_globs")) or []
+    return _globs(data.get("protected_globs")), _globs(data.get("allow_globs", []))
 
 
 def allowed(paths: list[str], allow: list[str]) -> bool:
@@ -70,9 +70,10 @@ def check_files(cfg: dict, problems: list[str]) -> None:
     """stage된 파일의 보호 데이터·큰 파일."""
     data = cfg.get("data", {})
     globs, allow = data_rules(cfg)
-    if globs is None and "protected_globs" in data:
-        problems.append("과제 설정 `[data] protected_globs`가 문자열 목록이 아닙니다.")
-    globs = globs or []
+    for key, value in (("protected_globs", globs), ("allow_globs", allow)):
+        if value is None and key in data:
+            problems.append(f"과제 설정 `[data] {key}`가 문자열 목록이 아닙니다.")
+    globs, allow = globs or [], allow or []
     max_bytes = int(float(data.get("max_file_mb", 0)) * 1024 * 1024)
     for path in staged_files():
         if allowed([path], allow):
