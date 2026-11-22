@@ -31,13 +31,19 @@ def _rgb(literal):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
+def css_colors(text):
+    """CSS 글자에서 사용자 정의 속성 값의 hex 리터럴을 RGB 집합으로 돌려준다. 주석·var()·rgb()는 뺀다."""
+    found = set()
+    for value in _DECL.findall(_COMMENT.sub("", text)):
+        found.update(_rgb(m) for m in _HEX.findall(_FUNC.sub("", value)))
+    return found
+
+
 def token_colors(css_dir):
-    """css_dir의 *.css에서 사용자 정의 속성 값의 hex 리터럴을 RGB 집합으로 돌려준다."""
+    """css_dir의 *.css 전부에서 css_colors()를 모은다. 폴더가 없으면 빈 집합이다."""
     found = set()
     for css in sorted(pathlib.Path(css_dir).glob("*.css")):
-        text = _COMMENT.sub("", css.read_text(encoding="utf-8", errors="replace"))
-        for value in _DECL.findall(text):
-            found.update(_rgb(m) for m in _HEX.findall(_FUNC.sub("", value)))
+        found |= css_colors(css.read_text(encoding="utf-8", errors="replace"))
     return found
 
 
@@ -54,9 +60,17 @@ def _palette(colors, preserved):
     """보존 색을 앞에 고정하고 남은 자리를 많이 쓰인 색 순으로 채운다. 보존 색이 넘치면 256개만 고정한다."""
     keep = _by_use([c for c in colors if c[1] in preserved])
     rest = _by_use([c for c in colors if c[1] not in preserved])
-    if len(keep) > LIMIT:
-        print(f"보존 색 {len(keep)}개 중 {LIMIT}개만 고정")
     return (keep + rest)[:LIMIT]
+
+
+def notices(preserved):
+    """보존 색에 대해 찍을 안내 줄 목록."""
+    if not preserved:
+        return ["보존 색 없음"]
+    lines = [f"보존 색 {len(preserved)}개: " + ",".join(_hex(c) for c in sorted(preserved))]
+    if len(preserved) > LIMIT:
+        lines.append(f"보존 색 {len(preserved)}개 중 {LIMIT}개만 고정")
+    return lines
 
 
 def _nearest(palette, others):
@@ -92,10 +106,7 @@ def shrink(path, css_dir=None):
     colors = im.getcolors(im.width * im.height)
     present = {rgb for _, rgb in colors}
     preserved = (token_colors(css_dir) if css_dir else set()) & present
-    if preserved:
-        print(f"보존 색 {len(preserved)}개: " + ",".join(_hex(c) for c in sorted(preserved)))
-    else:
-        print("보존 색 없음")
+    print("\n".join(notices(preserved)))
     if preserved or len(colors) <= LIMIT:
         _remap(im, _palette(colors, preserved)).save(path, optimize=True)
         return

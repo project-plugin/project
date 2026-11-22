@@ -161,6 +161,14 @@ class ShrinkTest(unittest.TestCase):
         self.assertNotIn(max(color(i) for i in range(257)), colors_of(out))
         self.assertEqual(len(colors_of(out)), 256)
 
+    def case_pure_rules(self) -> None:
+        """보존 색 고르기와 안내 글자는 파일·Pillow 없이 정해진다."""
+        self.assertEqual(shrink.css_colors("--a: #111; --b: var(--a); /* --c: #222222; */ p { color: #333333 }"), {(17, 17, 17)})
+        self.assertEqual(shrink.notices(set()), ["보존 색 없음"])
+        self.assertEqual(shrink.notices({DOT, (1, 2, 3)}), ["보존 색 2개: #010203,#22a06b"])
+        many = {(i % 256, i // 256, 0) for i in range(257)}
+        self.assertEqual(shrink.notices(many)[1:], ["보존 색 257개 중 256개만 고정"])
+
     def case_imports_alone(self) -> None:
         """shrink.py만 import하고 shoot.py·playwright는 불러오지 않는다."""
         code = "import sys; sys.path.insert(0, sys.argv[1]); import shrink; sys.exit(1 if {'shoot', 'playwright'} & set(sys.modules) else 0)"
@@ -176,6 +184,7 @@ class ShrinkTest(unittest.TestCase):
         self.case_exact_256_and_257()
         self.case_no_preserved()
         self.case_preserved_overflow()
+        self.case_pure_rules()
         self.case_imports_alone()
 
 
@@ -192,36 +201,62 @@ def run_check(args: list[str], cwd: str, config: str | None, ceiling: str) -> su
 class SizeCheckTest(unittest.TestCase):
     def test_f_pl_13_ac17_size_check(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            work = Path(tmp, "work")
-            work.mkdir()
+            work, other = Path(tmp, "a", "work"), Path(tmp, "b", "other")  # 대상 파일 폴더, 엉뚱한 작업 폴더
+            work.mkdir(parents=True)
+            other.mkdir(parents=True)
             cfg = Path(tmp, "cfg.toml")
             cfg.write_text("[data]\nmax_file_mb = 0.001\n", encoding="utf-8")  # 1048바이트
-            exact, over = Path(tmp, "exact.bin"), Path(tmp, "over.bin")
+            exact, over = work / "exact.bin", work / "over.bin"
             exact.write_bytes(b"x" * 1048)
             over.write_bytes(b"x" * 1049)
 
             def check(path: Path | str, config: str | None = str(cfg)) -> subprocess.CompletedProcess:
-                return run_check([str(path)], str(work), config, tmp)
+                return run_check([str(path)], str(other), config, tmp)
 
             done = check(exact)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             done = check(over)
             self.assertEqual(done.returncode, 1)
             self.assertIn("deck.json의 화면 수를 줄이거나 시안 버전을 나눈다", done.stdout)
-            # 키 없음, 설정 파일 못 찾음: 비교하지 않고 exit 0
-            nokey = Path(tmp, "nokey.toml")
-            nokey.write_text("[data]\nprotected_globs = []\n", encoding="utf-8")
-            for config in (str(nokey), None):
-                done = check(over, config)
+            # 키 없음, 0, 설정 파일 못 찾음: 비교하지 않고 exit 0
+            for text in ("[data]\nprotected_globs = []\n", "[data]\nmax_file_mb = 0\n"):
+                path = Path(tmp, "nokey.toml")
+                path.write_text(text, encoding="utf-8")
+                done = check(over, str(path))
                 self.assertEqual((done.returncode, "크기 비교 안 함" in done.stdout), (0, True), done.stdout + done.stderr)
-            # 파일 없음: exit 2
-            self.assertEqual(check(Path(tmp, "none.bin")).returncode, 2)
-            self.assertEqual(run_check([], str(work), str(cfg), tmp).returncode, 2)
-            # git config가 없으면 ../docs/project.toml(저장소 옆 docs)을 본다
-            Path(tmp, "docs").mkdir()
-            Path(tmp, "docs", "project.toml").write_text("[data]\nmax_file_mb = 0.001\n", encoding="utf-8")
+            done = check(over, None)
+            self.assertEqual((done.returncode, "크기 비교 안 함" in done.stdout), (0, True), done.stdout + done.stderr)
+            # 파일 없음, 폴더, 인자 없음: exit 2
+            self.assertEqual(check(work / "none.bin").returncode, 2)
+            self.assertEqual(check(work).returncode, 2)
+            self.assertEqual(run_check([], str(other), str(cfg), tmp).returncode, 2)
+            # 값이 숫자가 아님, TOML 오류: 통과로 보이지 않게 exit 2
+            for text in ('[data]\nmax_file_mb = "abc"\n', "[data\nmax_file_mb = 1\n"):
+                path = Path(tmp, "bad.toml")
+                path.write_text(text, encoding="utf-8")
+                self.assertEqual(check(exact, str(path)).returncode, 2, text)
+            # git config가 없으면 대상 파일 폴더 옆 ../docs/project.toml을 본다(작업 폴더 옆 설정은 안 봄)
+            for repo_dir, mb in (("a", "0.001"), ("b", "50")):
+                Path(tmp, repo_dir, "docs").mkdir()
+                Path(tmp, repo_dir, "docs", "project.toml").write_text(f"[data]\nmax_file_mb = {mb}\n", encoding="utf-8")
             self.assertEqual(check(exact, None).returncode, 0)
             self.assertEqual(check(over, None).returncode, 1)
+        self.case_repo_of_target()
+
+    def case_repo_of_target(self) -> None:
+        """작업 폴더가 아니라 대상 파일이 있는 저장소의 git 설정을 읽는다."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, other = Path(tmp, "repo"), Path(tmp, "other")
+            repo.mkdir()
+            other.mkdir()
+            cfg = Path(tmp, "cfg.toml")
+            cfg.write_text("[data]\nmax_file_mb = 0.001\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "config", "project.config", str(cfg)], check=True)
+            over = repo / "over.bin"
+            over.write_bytes(b"x" * 1049)
+            done = run_check([str(over)], str(other), None, tmp)
+            self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
 
 
 if __name__ == "__main__":

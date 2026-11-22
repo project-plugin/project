@@ -1,55 +1,27 @@
-"""파일 크기가 과제 설정의 [data] max_file_mb 안인지 본다. 표준 라이브러리만 쓴다.
+"""파일 크기가 과제 설정의 [data] max_file_mb 안인지 본다.
 
 사용: python size_check.py <파일>
-종료 코드: 0 같거나 작음(또는 비교 안 함), 1 넘음, 2 파일을 못 읽음.
-설정은 하네스와 같이 찾는다: `git config project.config`, 없으면 저장소 폴더의 옆 ../docs/project.toml.
+종료 코드: 0 같거나 작음(또는 비교 안 함), 1 넘음, 2 파일을 못 읽음·설정을 못 읽음·값이 숫자가 아님.
+설정 찾기와 MB 환산은 하네스(harness/checks/_config.py)와 같은 코드다: `git config project.config`,
+없으면 저장소 옆 ../docs/project.toml. git은 대상 파일이 있는 폴더 기준으로 돈다(커밋할 저장소의 설정).
 커밋 때 pre-commit이 같은 키로 막으므로 시안 도구 끝에서 미리 본다.
 """
 import pathlib
-import subprocess
 import sys
+import tomllib
 
-try:
-    import tomllib
-except ImportError:  # Python 3.11 미만
-    tomllib = None
-
-# Windows 기본 콘솔 인코딩(cp949)에서 한글이 깨지지 않게 한다.
-for _stream in (sys.stdout, sys.stderr):
-    if hasattr(_stream, "reconfigure"):
-        _stream.reconfigure(encoding="utf-8")
+sys.dont_write_bytecode = True  # 하네스 폴더에 __pycache__를 남기지 않는다
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / "harness" / "checks"))
+from _config import config_path, max_file_bytes  # stdout을 UTF-8로 맞추는 일도 거기서 한다
 
 
-def _git(*args):
-    try:
-        done = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8")
-    except OSError:
-        return ""
-    return done.stdout.strip() if done.returncode == 0 else ""
-
-
-def find_config():
-    """과제 설정 경로를 돌려준다. 못 찾으면 None."""
-    configured = _git("config", "--get", "project.config")
-    candidates = [pathlib.Path(configured)] if configured else []
-    root = pathlib.Path(_git("rev-parse", "--show-toplevel") or ".").resolve()
-    candidates.append(root.parent / "docs" / "project.toml")
-    return next((p for p in candidates if p.is_file()), None)
-
-
-def max_bytes():
-    """(상한 바이트, 비교 안 하는 이유). 상한이 없으면 바이트는 None."""
-    if tomllib is None:
-        return None, "Python 3.11 이상이 아니라 과제 설정을 읽지 못했습니다"
-    path = find_config()
+def limit_of(folder):
+    """(상한 바이트, 비교 안 하는 이유). 설정이 없거나 키가 없거나 0이면 바이트는 None."""
+    path = config_path(folder)
     if path is None:
         return None, "과제 설정(project.toml)을 찾지 못했습니다"
-    try:
-        with path.open("rb") as f:
-            value = tomllib.load(f).get("data", {}).get("max_file_mb")
-        limit = int(float(value) * 1024 * 1024) if value is not None else 0
-    except (OSError, ValueError, TypeError, tomllib.TOMLDecodeError):
-        return None, f"과제 설정 {path}에서 [data] max_file_mb를 읽지 못했습니다"
+    with path.open("rb") as f:
+        limit = max_file_bytes(tomllib.load(f).get("data", {}))
     return (limit or None), f"과제 설정 {path}에 [data] max_file_mb가 없거나 0입니다"
 
 
@@ -57,12 +29,18 @@ def main(argv):
     if len(argv) != 1:
         print(__doc__, file=sys.stderr)
         return 2
+    target = pathlib.Path(argv[0]).resolve()
     try:
-        size = pathlib.Path(argv[0]).stat().st_size
+        with target.open("rb"):
+            size = target.stat().st_size
     except OSError as e:
         print(f"파일을 읽지 못했습니다: {argv[0]} ({e.strerror or e})", file=sys.stderr)
         return 2
-    limit, reason = max_bytes()
+    try:
+        limit, reason = limit_of(target.parent)
+    except (OSError, ValueError, TypeError, tomllib.TOMLDecodeError) as e:
+        print(f"과제 설정을 읽지 못했거나 [data] max_file_mb가 숫자가 아닙니다: {e}", file=sys.stderr)
+        return 2
     if limit is None:
         print(f"크기 비교 안 함: {reason}")
         return 0
