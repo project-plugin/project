@@ -8,11 +8,15 @@
 """
 import pathlib
 import sys
-import tomllib
 
 sys.dont_write_bytecode = True  # 하네스 폴더에 __pycache__를 남기지 않는다
 sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / "harness" / "checks"))
-from _config import config_path, max_file_bytes  # stdout을 UTF-8로 맞추는 일도 거기서 한다
+try:
+    import tomllib
+    from _config import config_path, max_file_bytes  # stdout을 UTF-8로 맞추는 일도 거기서 한다
+except ImportError as e:  # Python 3.11 미만이면 tomllib가 없다. 설정을 읽지 못하므로 exit 2
+    print(f"크기 비교 못 함: 설정을 읽는 모듈을 불러오지 못했습니다(Python 3.11 이상 필요): {e}", file=sys.stderr)
+    sys.exit(2)
 
 
 def limit_of(folder):

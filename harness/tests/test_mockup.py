@@ -257,6 +257,12 @@ class SizeCheckTest(unittest.TestCase):
             over.write_bytes(b"x" * 1049)
             done = run_check([str(over)], str(other), None, tmp)
             self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+            # 상대 경로 설정 값은 대상 저장소 루트에서 푼다(작업 폴더에는 같은 이름 파일이 없음)
+            subprocess.run(["git", "-C", str(repo), "config", "project.config", "../cfg.toml"], check=True)
+            deep = other / "deep"  # 작업 폴더 기준이면 other/cfg.toml이 되어 못 찾음
+            deep.mkdir()
+            done = run_check([str(over)], str(deep), None, tmp)
+            self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
 
 
 if __name__ == "__main__":
