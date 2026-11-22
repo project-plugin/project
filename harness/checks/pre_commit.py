@@ -48,7 +48,10 @@ def allowed(paths: list[str], allow: list[str]) -> bool:
 
 
 def protected_rule(paths: list[str], globs: list[str], allow: list[str]) -> str | None:
-    """기준 경로 후보 `paths` 중 하나라도 보호 규칙에 맞으면 그 규칙. allow_globs에 맞으면 보호 아님(None)."""
+    """기준 경로 후보 `paths` 중 하나라도 보호 규칙에 맞으면 그 규칙. allow_globs에 맞으면 보호 아님(None).
+
+    후보가 여럿(`base_paths`)이면 allow를 넘기지 않는다 — 허용은 여는 방향이라 뒤쪽 부분 경로에 맞으면 보호 경로가 빠진다.
+    """
     if allowed(paths, allow):
         return None
     return next((g for g in globs for p in paths if matches(p, g)), None)
