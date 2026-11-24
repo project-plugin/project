@@ -78,9 +78,11 @@ GitLab 계정명은 `glab api user`의 `username`이다.
 | 지시문 | 토큰 읽기: 키체인 항목은 같은 사용자의 다른 셸에서 프롬프트 없이 읽힐 수 있다(미확인). 꺼내는 것은 마스터만 한다 |
 | 지시문 | 비보호 branch force-push·삭제, MR approve: Developer도 할 수 있어 서버가 막지 않는다(미확인) |
 
-위 첫 행은 `user.toml`에 `agent_token_item`이 있고 [0단계 확인](../milestone/README.md#주체와-권한)을 통과한 마일스톤에서만 적용된다.
+위 첫 행은 `user.toml`에 `agent_token_item`이 있고 [0단계 확인](#마스터의-gitlab-쓰기-자격-증명)을 통과한 마일스톤에서만 적용된다.
 
 ### 마스터의 GitLab 쓰기 자격 증명
+
+- **GitLab 주체 확인:** 0단계 컨펌 뒤 문서 issue를 만들기 전에 마스터가 한다(읽기 GET은 사람 로그인으로 해도 된다). `user.toml`에 `agent_token_item`이 없거나 견본 `<…>` 그대로면 봇 토큰을 쓰지 않는다: 기록 0절 `GitLab 주체: glab <사람 계정> / push <사람 계정> (봇 토큰 설정 없음)`, 서버 강제는 적용되지 않는다. 항목 이름이 있으면 꺼내 그 토큰으로 `glab api user`의 username·id, 저장소마다 `members/all/<id>`의 `access_level`과 `protected_branches`를 읽는다. 봇 `access_level`이 모든 저장소에서 30 이하이고 username이 사람 계정과 다르고 `[git] protected_branches`마다 merge·push가 40 이상이면 이 마일스톤의 GitLab 쓰기·push는 모두 봇 토큰으로 하고(명령은 [Git 절차](#마스터의-gitlab-쓰기-자격-증명)) `GitLab 주체: glab <봇> / push <봇>`을 적는다. 보호 branch가 40 미만이면 기록에 적고 그 branch에는 서버 강제가 없다고 사용자에게 알린다.
 
 토큰 값은 키체인에만 두고 파일·본문·로그·보고에 쓰지 않는다. 항목 이름은 `user.toml`의 `agent_token_item`이고 넣는 법은 [README](../README.md#새-과제에-붙이기) 8번이다. 마스터는 쓰기 명령마다 그 명령에만 토큰을 준다. 셸 환경에 올리지 않으므로 같은 셸의 하위 에이전트에게 넘어가지 않는다. 키체인에서 못 꺼내면 [멈춤](../milestone/README.md#주체와-권한)이다.
 

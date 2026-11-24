@@ -17,10 +17,12 @@
 "8" = ["K1", "K3", "K4", "K5"]
 "9" = ["K1", "K3", "K5", "K7"]
 designer = ["K6"]
+walkthrough = ["K4", "K6"]
 
 # 따로 부르는 역할: 역할 파일(첫 줄 `함께 읽음:`)
 [roles]
 designer = "council/roles/designer.md"
+walkthrough = "council/roles/walkthrough.md"
 
 # 파일 → 붙는 개념 (안 쓰는 것 판정). rules/·council/roles/의 파일은 모두 여기 있어야 한다.
 [files]
@@ -50,6 +52,7 @@ designer = "council/roles/designer.md"
 "council/roles/qa.md" = ["K4"]
 "council/roles/challenger.md" = ["K4"]
 "council/roles/designer.md" = ["K6"]
+"council/roles/walkthrough.md" = ["K4", "K6"]
 "council/roles/ai-modeler.md" = ["K5"]
 "council/roles/backend.md" = ["K5"]
 "council/roles/data-analyst.md" = ["K5"]
