@@ -10,7 +10,7 @@ import fnmatch
 import sys
 from pathlib import Path, PurePosixPath
 
-from _config import fail, git, load
+from _config import fail, git, load, max_file_bytes
 
 
 def staged_files() -> list[str]:
@@ -77,7 +77,7 @@ def check_files(cfg: dict, problems: list[str]) -> None:
         if value is None and key in data:
             problems.append(f"과제 설정 `[data] {key}`가 문자열 목록이 아닙니다.")
     globs, allow = globs or [], allow or []
-    max_bytes = int(float(data.get("max_file_mb", 0)) * 1024 * 1024)
+    max_bytes = max_file_bytes(data)
     for path in staged_files():
         if allowed([path], allow):
             continue
