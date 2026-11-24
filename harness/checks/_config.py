@@ -13,25 +13,32 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8")
 
 
-def git(*args: str) -> str:
+def git(*args: str, cwd: str | Path | None = None) -> str:
     result = subprocess.run(
-        ["git", *args], capture_output=True, text=True, encoding="utf-8"
+        ["git", *args], capture_output=True, text=True, encoding="utf-8", cwd=cwd
     )
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
-def repo_root() -> Path:
-    return Path(git("rev-parse", "--show-toplevel") or ".").resolve()
+# cwd는 git을 돌릴 기준 폴더다. 없으면 지금 작업 폴더(기존 동작)다.
+def repo_root(cwd: str | Path | None = None) -> Path:
+    return Path(git("rev-parse", "--show-toplevel", cwd=cwd) or cwd or ".").resolve()
 
 
-def config_path() -> Path | None:
-    configured = git("config", "--get", "project.config")
-    candidates = [Path(configured)] if configured else []
-    candidates.append(repo_root().parent / "docs" / "project.toml")
+def config_path(cwd: str | Path | None = None) -> Path | None:
+    configured = git("config", "--get", "project.config", cwd=cwd)
+    base = repo_root(cwd) if cwd is not None else Path()  # 상대 경로는 cwd가 있으면 그 저장소 루트에서 푼다
+    candidates = [base / configured] if configured else []
+    candidates.append(repo_root(cwd).parent / "docs" / "project.toml")
     for path in candidates:
         if path.is_file():
             return path
     return None
+
+
+def max_file_bytes(data: dict) -> int:
+    """`[data] max_file_mb`를 바이트로 바꾼다(0이면 상한 없음). pre-commit의 큰 파일 검사와 같은 식이다."""
+    return int(float(data.get("max_file_mb", 0)) * 1024 * 1024)
 
 
 def load() -> dict:

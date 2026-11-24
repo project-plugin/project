@@ -18,12 +18,16 @@ cd <project>/tools/mockup && npm install
 시안 버전 폴더(`<docs design>/<화면 저장소>/mockups/v<n>/`) 하나를 넘긴다.
 
 ```bash
-python <project>/tools/mockup/shoot.py <버전 폴더>        # src/index.html → png/*.png
-node   <project>/tools/mockup/build-deck.js <버전 폴더>   # png/ + src/deck.json → <output>.pptx
+python <project>/tools/mockup/shoot.py [--raw] <버전 폴더>   # src/index.html → png/*.png
+node   <project>/tools/mockup/build-deck.js <버전 폴더>      # png/ + src/deck.json → <output>.pptx, 끝에서 크기 확인
+python <project>/tools/mockup/size_check.py <파일>           # 파일 크기를 과제 설정 [data] max_file_mb와 견줌
 ```
 
 - `shoot.py`는 화면에 스크립트 오류가 있거나 화면이 비어 있으면 그 화면을 저장하지 않고 실패로 끝난다.
-- `shoot.py`는 PNG를 256색(디더링 없음)으로 줄여 저장한다. 화면이 20장을 넘어도 PPT가 저장소 크기 제한(5MB) 안에 들게 하려는 것이다. Pillow가 없으면 줄이지 않고 안내만 한다.
+- `shoot.py`는 PNG를 256색(디더링 없음)으로 줄여 저장한다. 화면이 20장을 넘어도 PPT가 저장소 크기 제한 안에 들게 하려는 것이다. Pillow가 없으면 줄이지 않고 안내만 한다.
+- 줄이는 일은 `shrink.py`가 한다(playwright 없이 import됨). `src/*.css`의 사용자 정의 속성(`--이름: #rrggbb`·`#rgb`, 주석 안은 뺌) 중 원본 PNG에 있는 색은 팔레트 앞자리에 고정해 같은 RGB로 남긴다. 화면마다 `보존 색 <n>개: #aaaaaa,…` 또는 `보존 색 없음` 한 줄을 찍는다. 보존 색이 256개를 넘으면 많이 쓰인 순으로 256개만 고정하고 `보존 색 <n>개 중 256개만 고정`을 찍는다.
+- `shoot.py --raw`는 줄이기 전 PNG를 `<버전>/png-raw/<화면 ID>.png`에도 저장한다(색 보존 대조용, 기본은 끔).
+- `size_check.py`는 설정 찾기와 MB 환산을 하네스(`harness/checks/_config.py`)와 같은 코드로 한다(`git config project.config`, 없으면 `../docs/project.toml`, git은 대상 파일이 있는 폴더 기준). 파일이 상한 이하면 exit 0, 넘으면 exit 1과 안내, 파일·설정을 못 읽거나 값이 숫자가 아니면 exit 2다. 설정이나 `[data] max_file_mb`가 없거나 0이면 비교하지 않고 그렇다고 찍은 뒤 exit 0이다. `build-deck.js`는 PPT를 쓴 뒤 이것을 `python3`로 불러 exit 코드를 그대로 돌려준다(`python3`를 못 띄우면 exit 2).
 - `screen` 장은 화면을 크게 둔다: 화면 9.5 × 5.9인치 안에 맞춤, 오른쪽 설명(제목 12pt, 내용 9.5pt), 머리(제목 17pt, 부제 10pt). 흰 바탕에서 경계가 보이도록 화면 틀은 테두리 `CBD2D4`, 그림자 22%·번짐 14pt다.
 - `build-deck.js`는 ZIP 폴더 항목을 지우고 쓴다(클라우드 저장소에서 열리지 않는 문제 방지).
 
@@ -37,6 +41,7 @@ v<n>/
   src/app.css       모양. 맨 위 :root 값이 톤앤매너 값
   src/deck.json     PPT 내용
   png/              shoot.py 결과
+  png-raw/          shoot.py --raw 결과(줄이기 전)
   <output>.pptx     build-deck.js 결과
 ```
 
