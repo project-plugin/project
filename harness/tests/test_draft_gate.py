@@ -783,6 +783,128 @@ class LedgerSchemaTest(unittest.TestCase):
 
 
 
+# ---------------------------------------------------------------- A5 사슬 (F-PL-03 10.1, AC41·AC42)
+# 조상 !5가 #1을 닫고 자손 !6이 #3(또는 깊이 사례의 #100)을 닫는다. 본문·번호·SHA는 모두 합성 값이다.
+
+def chain_ledger(child_issue: int = 3) -> str:
+    return ledger(
+        works=[work(f"{REPO}#1", "!5"), work(f"{REPO}#{child_issue}", "!6")],
+        rows=[row("F-AB-01-AC1", OTHER), row("F-AB-01-AC2", OTHER)],
+        mrs=[mrrow("!5", OTHER, "갈음"), mrrow("!6", OTHER)],
+        subs=(sub_line(),),
+    )
+
+
+def middle(*depends: str) -> str:
+    """사슬 중간 issue 본문. `depends`가 없으면 `depends_on:` 줄도 없다."""
+    return "## 할 일\n\n합성 중간 issue\n\n## 실행\n\n" + "".join(f"depends_on: {d}\n" for d in depends)
+
+
+def chain_issues(child_depends: str, middles: dict, child_issue: int = 3) -> dict:
+    return {1: issue_body("F-AB-01-AC1"),
+            child_issue: issue_body("F-AB-01-AC2", extra=f"depends_on: {child_depends}")} | middles
+
+
+def chain_snapshot(issues: dict, child_issue: int = 3) -> dict:
+    return snapshot([chain_ledger(child_issue)], issues, mr(5, HEAD, "Closes #1"),
+                    {"6": mr(6, OTHER, f"Closes #{child_issue}")},
+                    [{"ancestor": HEAD, "descendant": OTHER, "exit": 0}])
+
+
+def deep_middles(levels: int) -> dict:
+    """#100(깊이 0) → #101 → … → #(100+levels) → #1. 조상 issue #1은 깊이 levels+1에서 닿는다."""
+    return {100 + k: middle(f"{REPO}#{100 + k + 1 if k < levels else 1}") for k in range(1, levels + 1)}
+
+
+def glab_issue(n: int, description: str) -> dict:
+    """10.1 외부 도구 출력 줄 형식(glab api projects/<id>/issues/<n> 응답의 키 이름·자료형, 값은 합성)."""
+    return {"iid": n, "project_id": 1000, "description": description, "state": "opened"}
+
+
+class ChainTest(unittest.TestCase):
+    def test_f_pl_03_ac41_a5_chain(self) -> None:
+        chain = chain_snapshot(chain_issues(f"{REPO}#2", {2: middle(f"{REPO}#1")}))
+        code, out = gate(chain)
+        self.assertEqual(code, 0, out)
+        self.assertIn("관계 갈음", out)
+        cases = {
+            "사슬 끊김": (chain_issues(f"{REPO}#2", {2: middle()}), 1, "(A5)"),
+            "순환": (chain_issues(f"{REPO}#2", {2: middle(f"{REPO}#3")}), 1, "(A5)"),
+            "다른 저장소 항목만": (chain_issues("other#1", {}), 1, "(A5)"),
+            "중간 #2가 스냅숏에 없음": (chain_issues(f"{REPO}#2", {}), 2, "스냅숏에 issue #2 없음, 다시 받으세요"),
+            "직접 여럿 적음(#2 없음)": (chain_issues(f"{REPO}#2, {REPO}#1", {}), 0, "결과: 통과"),
+        }
+        for name, (issues, want, text) in cases.items():
+            with self.subTest(case=name):
+                code, out = gate(chain_snapshot(issues))
+                self.assertEqual(code, want, out)
+                self.assertIn(text, out)
+        code, out = gate(chain_snapshot(chain_issues(f"{REPO}#101", deep_middles(19), 100), 100))
+        self.assertEqual(code, 0, out)  # 조상 issue가 깊이 20
+        code, out = gate(chain_snapshot(chain_issues(f"{REPO}#101", deep_middles(20), 100), 100))
+        self.assertEqual(code, 2, out)  # 깊이 21이 필요
+        self.assertIn(f"깊이 상한 {draft_gate.CHAIN_DEPTH}", out)
+        broken = chain_snapshot(chain_issues(f"{REPO}#2", {2: middle()}))
+        for snap in (chain, broken):
+            with self.subTest(replay=snap["issues"]["2"]["description"]):
+                self.assertEqual(gate(snap)[1].encode("utf-8"), gate(snap)[1].encode("utf-8"))
+
+    def test_f_pl_03_ac42_chain_fetch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            world = FakeWorld(tmp)
+            clone, first, second = make_clone(world.root)
+            issue_path = f"projects/{enc(PROJECT)}/issues/"
+
+            def fetch(name: str, middles: dict, child_depends: str, child_issue: int = 3):
+                body = chain_ledger(child_issue).replace(HEAD, first).replace(OTHER, second)
+                data = responses([body], chain_issues(child_depends, {}, child_issue),
+                                 {5: raw_mr(5, first, "Closes #1"), 6: raw_mr(6, second, f"Closes #{child_issue}")})
+                data |= {issue_path + str(n): reply for n, reply in middles.items()}
+                world.out, _ = world.root / f"run-{name}", world.log.write_text("", encoding="utf-8")
+                result = world.fetch("--clone", str(clone), mr_ref=f"{PROJECT}!5", data=data)
+                gets = [c[-1] for c in world.calls() if c[0] == "api"]
+                return result, {n: gets.count(issue_path + str(n)) for n in range(1, 130)}, gets
+
+            result, count, _ = fetch("chain", {2: glab_issue(2, f"depends_on: {REPO}#1\n")}, f"{REPO}#2")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual((count[1], count[2], count[3]), (1, 1, 1))
+            snap_file = world.snapshots()[0]
+            self.assertIn("2", json.loads(snap_file.read_text(encoding="utf-8"))["issues"])
+            replay = world.run("--from-snapshot", str(snap_file))
+            self.assertEqual(replay.stdout.encode("utf-8"), result.stdout.encode("utf-8"))
+
+            stop = {2: glab_issue(2, f"depends_on: {REPO}#1, {REPO}#7\n"),
+                    7: glab_issue(7, f"depends_on: {REPO}#1\n"), 8: glab_issue(8, f"depends_on: {REPO}#1\n")}
+            result, count, _ = fetch("stop", stop, f"{REPO}#2, {REPO}#8")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual((count[2], count[7], count[8]), (1, 0, 0))  # 조상에 닿은 뒤 GET 0
+
+            other = {2: glab_issue(2, f"depends_on: {REPO}#1\n")}
+            result, count, gets = fetch("other", other, f"other#4, {REPO}#2")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(count[4], 0)
+            self.assertEqual([g for g in gets if "other" in g], [])  # 다른 저장소 issue GET 0
+
+            cycle = {2: glab_issue(2, f"depends_on: {REPO}#3\n")}
+            result, count, _ = fetch("cycle", cycle, f"{REPO}#2")
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("(A5)", result.stdout)
+            self.assertEqual((count[2], count[3]), (1, 1))  # 순환에서도 issue마다 한 번
+
+            deep = {n: glab_issue(n, middle(*[f"{REPO}#{n + 1 if n < 120 else 1}"])) for n in range(101, 121)}
+            result, count, _ = fetch("deep", deep, f"{REPO}#101", child_issue=100)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn(f"깊이 상한 {draft_gate.CHAIN_DEPTH}", result.stdout)
+            self.assertEqual([count[n] for n in range(101, 121)], [1] * 19 + [0])  # 깊이 20 중간 issue는 받지 않음
+            replay = world.run("--from-snapshot", str(world.snapshots()[0]))
+            self.assertEqual(replay.stdout.encode("utf-8"), result.stdout.encode("utf-8"))
+
+            result, _, _ = fetch("get-fail", {2: {"__exit__": 1}}, f"{REPO}#2")
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn(f"{issue_path}2", result.stdout)
+            self.assertEqual(world.snapshots(), [])
+
+
 class ValueSourceTest(unittest.TestCase):
     """값 원본 하나 (F-PL-11 AC6): draft_gate.py에 원장 값 목록이 없고, harness/checks/에 fixed_tag.sh·stage_read.py 파일이 있다."""
 
