@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import socket
 import subprocess
 import time
 import tomllib
@@ -13,11 +14,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from http.client import HTTPException
 from http.cookiejar import CookieJar
+from ipaddress import ip_address
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import (
-    HTTPCookieProcessor, HTTPRedirectHandler, ProxyHandler, Request, build_opener,
+    HTTPCookieProcessor, HTTPHandler, HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener,
 )
 
 if __package__:
@@ -29,6 +31,8 @@ else:
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 SESSION_COOKIE = "project_manager_session"
+LOGIN = "/api/auth/login"
+LOGOUT = "/api/auth/logout"
 NO_GITLAB = "GitLab 연동이 없는 프로젝트입니다."
 SUMMARY = ("연결", "같음", "손 연결 유지", "연결 안 함", "대상 마일스톤 없음", "사본 없음", "실패")
 
@@ -43,7 +47,17 @@ def _nonlocal(host: str) -> PMError:
     return PMError(f"멈춤: PM 주소가 로컬 호스트가 아님 {host}", 2)
 
 
-def _pm_address(settings: config.ProjectConfig) -> tuple[str, str]:
+def _localhost_addresses(port: int) -> list[tuple]:
+    try:
+        addresses = socket.getaddrinfo("localhost", port, type=socket.SOCK_STREAM)
+    except OSError:
+        raise _nonlocal("localhost") from None
+    if not addresses or any(not ip_address(address[0]).is_loopback for *_, address in addresses):
+        raise _nonlocal("localhost")
+    return addresses
+
+
+def _pm_address(settings: config.ProjectConfig) -> tuple[str, str, list[tuple]]:
     plan = settings.data["plan"]
     url, project = plan.get("pm_url"), plan.get("pm_project_id")
     if not all(isinstance(value, str) and value.strip() for value in (url, project)):
@@ -57,10 +71,12 @@ def _pm_address(settings: config.ProjectConfig) -> tuple[str, str]:
         raise _nonlocal(host)
     if not host or parts.scheme not in ("http", "https") or parts.username is not None:
         raise PMError("PM 주소 형식", 2)
+    default_port = 443 if parts.scheme == "https" else 80
+    addresses = _localhost_addresses(port if port is not None else default_port) if host == "localhost" else []
     authority = "[::1]" if host == "::1" else host
     if port is not None:
         authority = f"{authority}:{port}"
-    return f"{parts.scheme}://{authority}", project
+    return f"{parts.scheme}://{authority}", project, addresses
 
 
 def _login_settings(args: argparse.Namespace) -> tuple[str, str]:
@@ -98,14 +114,45 @@ class NoRedirect(HTTPRedirectHandler):
     http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
 
+class LoopbackHandler(HTTPHandler, HTTPSHandler):
+    def __init__(self, addresses: list[tuple]):
+        super().__init__()
+        self.addresses = addresses
+
+    def do_open(self, http_class, req, **http_conn_args):
+        def connection(host, **kwargs):
+            client = http_class(host, **kwargs)
+            # Host 헤더와 TLS의 이름은 유지하고 TCP 연결에는 검사한 주소만 쓴다.
+            client._create_connection = self._connect
+            return client
+
+        return super().do_open(connection, req, **http_conn_args)
+
+    def _connect(self, _address, timeout, _source_address):
+        for family, socktype, proto, _, address in self.addresses:
+            try:
+                sock = socket.socket(family, socktype, proto)
+            except OSError:
+                continue
+            try:
+                sock.settimeout(timeout)
+                sock.connect(address)
+                return sock
+            except OSError:
+                sock.close()
+        raise OSError("루프백 연결 실패")
+
+
 # CP-24: PM 요청과 응답 형식의 경계.
 class PMClient:
-    def __init__(self, origin: str, project: str):
+    def __init__(self, origin: str, project: str, addresses: list[tuple]):
         self.origin = origin
         self.query = urlencode({"project_id": project})
         self.cookies = CookieJar()
-        self.opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPCookieProcessor(self.cookies))
+        handlers = [LoopbackHandler(addresses)] if addresses else []
+        self.opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPCookieProcessor(self.cookies), *handlers)
         self.password = ""
+        self.session_values: set[str] = set()
 
     def _request(self, method: str, path: str, body: dict | None = None) -> tuple[int, bytes]:
         url = self.origin + path
@@ -118,13 +165,17 @@ class PMClient:
             except HTTPError as error:
                 response = error
             with response:
+                # 이후 응답이 쿠키를 교체하거나 지워도 앞서 받은 값을 가린다.
+                self.session_values.update(cookie.value for cookie in self.cookies if cookie.name == SESSION_COOKIE)
                 code = response.code
+                if path == LOGOUT:
+                    return code, b""
                 if 300 <= code < 400:
                     host = _redirect_host(url, response.headers.get("Location"))
                     if host and host not in LOCAL_HOSTS:
                         raise _nonlocal(self._safe_error(host))
                     raise PMError("PM 읽기 실패 3xx")
-                if path == "/api/auth/login":
+                if path == LOGIN:
                     return code, b""
                 return code, response.read()
         except (OSError, URLError, HTTPException):
@@ -133,11 +184,17 @@ class PMClient:
     # CP-22: 로그인과 키체인 자격 증명을 사용하는 지점.
     def login(self, username: str, password: str) -> None:
         self.password = password
-        code, _ = self._request("POST", "/api/auth/login", {"username": username, "password": password})
+        code, _ = self._request("POST", LOGIN, {"username": username, "password": password})
         if code != 200:
             raise PMError(f"멈춤: PM 로그인 실패 {code}", 2)
         if not any(cookie.name == SESSION_COOKIE and cookie.value for cookie in self.cookies):
             raise PMError("멈춤: PM 로그인 실패 200", 2)
+
+    def logout(self) -> None:
+        try:
+            self._request("POST", LOGOUT)
+        except PMError:
+            pass
 
     def bootstrap(self) -> Snapshot:
         code, data = self._request("GET", f"/api/bootstrap?{self.query}")
@@ -155,7 +212,7 @@ class PMClient:
         return code, self._safe_error(message) if isinstance(message, str) else ""
 
     def _safe_error(self, message: str) -> str:
-        secrets = (self.password, SESSION_COOKIE, *(cookie.value for cookie in self.cookies))
+        secrets = (self.password, SESSION_COOKIE, *self.session_values, *(cookie.value for cookie in self.cookies))
         for secret in sorted(filter(None, secrets), key=len, reverse=True):
             message = message.replace(secret, "[가림]")
         return " ".join(message.splitlines())
@@ -186,11 +243,8 @@ def _timestamp(value) -> bool:
 
 
 BOOTSTRAP_FIELDS = {
-    "tasks": {
-        "id": (str,), "external_source": (str, type(None)),
-        "parent_id": (str, type(None)), "gitlab_milestone_id": (int, type(None)),
-    },
-    "milestones": {"id": (str,), "external_source": (str, type(None))},
+    "tasks": {"id": (str, int)},
+    "milestones": {"id": (str, int)},
     "work_package_links": {
         "gitlab_milestone_id": (int,), "milestone_id": (str, type(None)),
         "work_group_id": (str, type(None)), "updated_at": (str,),
@@ -215,8 +269,8 @@ def _rows(data, key: str) -> list[dict]:
 
 def _work_package(row: dict) -> bool:
     return (
-        row["external_source"] == "gitlab" and row["parent_id"] is None
-        and row["gitlab_milestone_id"] is not None
+        row.get("external_source") == "gitlab" and row.get("parent_id") is None
+        and type(row.get("gitlab_milestone_id")) is int
     )
 
 
@@ -228,8 +282,8 @@ class Snapshot:
 
     @classmethod
     def parse(cls, data) -> Snapshot:
-        tasks = {row["gitlab_milestone_id"]: row["id"] for row in _rows(data, "tasks") if _work_package(row)}
-        milestones = {row["id"] for row in _rows(data, "milestones") if row["external_source"] is None}
+        tasks = {row["gitlab_milestone_id"]: str(row["id"]) for row in _rows(data, "tasks") if _work_package(row)}
+        milestones = {str(row["id"]) for row in _rows(data, "milestones") if row.get("external_source") is None}
         links = {row["gitlab_milestone_id"]: row["milestone_id"] for row in _rows(data, "work_package_links")}
         return cls(tasks, milestones, links)
 
@@ -342,15 +396,20 @@ def run(argv: list[str], *, config_path: str | None = None) -> int:
     settings = config.load(args.config)
     print(settings.group_header())
     try:
-        origin, project = _pm_address(settings)
+        origin, project, addresses = _pm_address(settings)
         username, item = _login_settings(args)
-        settings.host
-        settings.ledger_project
+        # 원장 프로젝트와 호스트 설정을 검사한 뒤 기본 브랜치의 확정 계획을 읽는다.
         plan = gitlab_cmd.read_merged_plan(settings)
         ids = gitlab_cmd.read_milestone_ids(settings)
-        client = PMClient(origin, project)
+        client = PMClient(origin, project, addresses)
         client.login(username, _password(item))
-        return _apply_pairs(client, _pairs(plan.data, ids), args.wait_seconds)
+        try:
+            return _apply_pairs(client, _pairs(plan.data, ids), args.wait_seconds)
+        finally:
+            client.logout()
+    except config.ConfigError as error:
+        print(" ".join(str(error).splitlines()))
+        return 2
     except gitlab_cmd.GitLabReadError as error:
         print(error)
         return 1

@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
 LOGIN = "/api/auth/login"
+LOGOUT = "/api/auth/logout"
 BOOTSTRAP = "/api/bootstrap?project_id=synthetic-project"
 LINKS = "/api/work-package-links/"
 PROJECT_QUERY = "?project_id=synthetic-project"
@@ -53,6 +54,8 @@ class FakePM(HTTPServer):
         self.calls = []
         self.state = snapshot(ALPHA)
         self.login_status = 200
+        self.logout_status = 200
+        self.session = None
         self.location = None
         self.reads = 0
         self.on_read = lambda server: server.state
@@ -70,9 +73,15 @@ class FakePM(HTTPServer):
         if (method, path) == ("POST", LOGIN):
             if self.login_status == 200 and body != {"username": USER, "password": PASSWORD}:
                 return 401, {}
+            if self.login_status == 200:
+                self.session = SESSION
             return self.login_status, {}
-        if cookie != f"{COOKIE}={SESSION}":
+        if self.session is None or cookie != f"{COOKIE}={self.session}":
             return 401, {"error": "no session"}
+        if (method, path) == ("POST", LOGOUT):
+            if self.logout_status == 200:
+                self.session = None
+            return self.logout_status, {}
         if (method, path) == ("GET", BOOTSTRAP):
             self.reads += 1
             return 200, self.on_read(self)
@@ -89,11 +98,15 @@ class PMHandler(BaseHTTPRequestHandler):
     def handle_request(self):
         size = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(size)) if size else None
+        previous_session = self.server.session
         code, result = self.server.dispatch(self.command, self.path, body, self.headers.get("Cookie"))
         data = json.dumps(result).encode("utf-8")
         self.send_response(code)
         if self.path == LOGIN and code == 200:
-            self.send_header("Set-Cookie", f"{COOKIE}={SESSION}; Path=/; HttpOnly")
+            self.send_header("Set-Cookie", f"{COOKIE}={self.server.session}; Path=/; HttpOnly")
+        elif self.server.session != previous_session:
+            cookie = self.server.session or "; Max-Age=0"
+            self.send_header("Set-Cookie", f"{COOKIE}={cookie}; Path=/; HttpOnly")
         if 300 <= code < 400:
             self.send_header("Location", self.server.location)
         self.send_header("Content-Type", "application/json")
