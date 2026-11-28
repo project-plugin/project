@@ -1,4 +1,7 @@
-"""F-PL-18 워크 패키지 받아 쓰기 판정의 합성 사례."""
+"""F-PL-18 워크 패키지 받아 쓰기 판정과 절차 문서 검사."""
+
+from pathlib import Path
+from unittest import TestCase
 
 from tools.plan.tests.f16 import (
     DUE, GROUP, MILESTONES, OLD, OLD_PERIOD, PERIOD, PROJECT, REVIEW, TODAY,
@@ -10,6 +13,25 @@ SLUG = "demo-alpha"
 SPLIT = {"split_review": REVIEW, "split_version": 2}
 RECORD = f"# 합성 분리 검토\n판 2\n워크 패키지: demo-other, {SLUG}\n"
 YES = "받아 쓰기: 예 (L1 + 착수안 컨펌)"
+
+
+class TakeoverDocsTest(TestCase):
+    def test_f_pl_18_ac3_intake_links_to_full_takeover_procedure(self):
+        milestone_docs = Path(__file__).resolve().parents[3] / "milestone"
+        heading = "\n## 워크 패키지 받아 쓰기"
+
+        plan = (milestone_docs / "plan.md").read_text(encoding="utf-8")
+        _, _, procedure = plan.partition(f"{heading} (0단계)\n")
+        procedure = procedure.split("\n## ", 1)[0]
+        for phrase in ("이어서", "닫힘", "gitlab apply --approved", "같은 제목", "계획 갱신"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, procedure)
+
+        intake = (milestone_docs / "stages" / "0-intake.md").read_text(encoding="utf-8")
+        _, _, section = intake.partition(f"{heading}\n")
+        self.assertIn(
+            "](../plan.md#워크-패키지-받아-쓰기-0단계)", section.split("\n## ", 1)[0],
+        )
 
 
 class TakeoverTest(Sandbox):
