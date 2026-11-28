@@ -1,0 +1,50 @@
+format = 1
+plan_format = 1
+version = 1
+updated = "2034-01-01"
+
+[project]
+start = "2034-01-01"
+end = "2034-12-31"
+
+[[phases]]
+id = "HILL"
+kind = "milestone"
+name = "언덕 확인"
+planned = "2034-04-10"
+status = "assumed"
+
+[[phases]]
+id = "RIVER"
+kind = "milestone"
+name = "강가 확인"
+planned = "2034-07-10"
+status = "confirmed"
+
+[[work_packages]]
+slug = "hill-sketch"
+name = "언덕 스케치"
+start = "2034-01-15"
+due = "2034-02-15"
+milestone = "HILL"
+
+[[work_packages]]
+slug = "hill-paint"
+name = "언덕 채색"
+start = "2034-02-16"
+due = "2034-03-10"
+milestone = "HILL"
+
+[[work_packages]]
+slug = "river-sketch"
+name = "강가 스케치"
+start = "2034-04-10"
+due = "2034-06-01"
+milestone = "RIVER"
+
+[[history]]
+version = 1
+date = "2034-01-01"
+summary = "첫 계획"
+changed = ["HILL", "RIVER", "hill-sketch", "hill-paint", "river-sketch"]
+confirm = "첫 계획 확인"

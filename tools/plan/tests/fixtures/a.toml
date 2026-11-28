@@ -1,0 +1,103 @@
+format = 1
+plan_format = 1
+version = 2
+updated = "2032-01-18"
+
+[project]
+name = "합성 북쪽 과제"
+start = "2032-01-01"
+end = "2032-12-31"
+kickoff = "2032-01-05"
+
+[[phases]]
+id = "NORTH"
+kind = "milestone"
+name = "북쪽 검토"
+planned = "2032-04-20"
+adjusted = "2032-04-25"
+status = "confirmed"
+pm_milestone_id = "12345678-0000-4000-8000-000000000001"
+
+[[phases]]
+id = "EAST"
+kind = "milestone"
+name = "동쪽 검토"
+planned = "2032-06-20"
+status = "assumed"
+
+[[phases]]
+id = "SOUTH"
+kind = "milestone"
+name = "남쪽 검토"
+planned = "2032-08-20"
+status = "assumed"
+
+[[phases]]
+id = "FAIR"
+kind = "external"
+name = "가상 박람회"
+planned = "2032-07-10"
+
+[[phases]]
+id = "HOLIDAY"
+kind = "external"
+name = "가상 휴식일"
+planned = "2032-12-01"
+
+[[work_packages]]
+slug = "north-scan"
+name = "북쪽 살피기"
+start = "2032-02-01"
+due = "2032-04-22"
+milestone = "NORTH"
+deliverables = ["MAP-A"]
+split_review = "meetings/2032-01-18-split-north/summary.md"
+split_version = 2
+
+[[work_packages]]
+slug = "east-notes"
+name = "동쪽 기록"
+start = "2032-04-01"
+due = "2032-06-06"
+milestone = "EAST"
+
+[[work_packages]]
+slug = "south-model"
+name = "남쪽 모형"
+start = "2032-06-01"
+due = "2032-08-01"
+milestone = "SOUTH"
+
+[[work_packages]]
+slug = "north-report"
+name = "북쪽 보고"
+start = "2032-02-14"
+due = "2032-04-01"
+milestone = "NORTH"
+
+[[segments]]
+id = "N-SEG"
+milestone = "NORTH"
+before = 5
+after = 1
+
+[[open]]
+id = "Q-1"
+kind = "결정"
+rows = ["north-scan"]
+question = "모형 색을 고를까"
+asked = "2032-01-18"
+
+[[history]]
+version = 1
+date = "2032-01-06"
+summary = "첫 계획"
+changed = ["NORTH", "EAST", "SOUTH", "FAIR", "HOLIDAY", "north-report", "N-SEG"]
+confirm = "첫 계획 확인"
+
+[[history]]
+version = 2
+date = "2032-01-18"
+summary = "분리 반영"
+changed = ["north-scan", "east-notes", "south-model"]
+confirm = "분리 확인"
