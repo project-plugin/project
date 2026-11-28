@@ -11,10 +11,10 @@ issue 생성 → default branch 확인 → 작업 branch → [#n] 커밋 → pus
 ## 1. issue 먼저
 
 - 변경 전에 **대상 저장소마다** issue를 만든다. 여러 저장소를 함께 바꾸면 저장소마다 issue를 따로 두고 서로 링크한다.
-- issue에는 목적, 범위, 완료 조건을 적는다. 마일스톤 issue는 완료 조건 문장 대신 AC ID와 기능 명세 링크를 적는다.
-- [마일스톤](../milestone/README.md)에 속한 일이면 GitLab 그룹 마일스톤(`<slug>`)을 걸고, 마일스톤 원장 issue 링크를 적는다.
+- issue에는 목적, 범위, 완료 조건을 적는다. 워크 패키지 issue는 완료 조건 문장 대신 AC ID와 기능 명세 링크를 적는다.
+- [워크 패키지](../milestone/README.md)에 속한 일이면 GitLab 그룹 마일스톤(`<slug>`)을 걸고, 워크 패키지 원장 issue 링크를 적는다.
 - **담당자(Assignee)를 사람으로 지정한다.** 담당자는 개인 설정 `~/.config/project/user.toml`의 `assignee`(GitLab username, 견본 [templates/user.toml](../templates/user.toml))다. 값이 없거나 견본의 `<...>` 그대로면: 사람이 자기 계정으로 만들 때는 그 계정을 담당자로 하고, 에이전트가 만들 때는 멈추고 사용자에게 묻는다(에이전트 계정을 담당자로 두지 않는다). 사람마다 다른 값이라 공용 과제 설정(`project.toml`)에 두지 않는다(두면 받은 사람 모두 같은 담당자가 된다). 예전 과제 설정에 `[git] assignee`가 남아 있으면 읽지 않고, 지우는 문서 issue를 만든다. MR 담당자는 그 MR이 닫을 issue의 담당자를 따른다. 실제 작업한 에이전트(역할·모델)는 담당자가 아니라 원장·보고에 적는다.
-- **라벨을 단다.** 유형 라벨 하나(`feature`, `bugfix`, `hotfix`, `docs`, `chore`. 3절 branch 작업 유형과 같은 값)와, 마일스톤 일감이면 기능 ID 라벨(예: `F-AB-01`)을 단다. 원장(`ledger`)과 영역 산출물 issue(`deliverables`) 라벨은 그대로 더한다. 진행 단계(`qa`, `blocked` 등)는 라벨로 두지 않는다(GitLab 상태와 원장에 있다). 라벨은 과제 설정 `[git] group`의 **그룹 라벨**이다. 없는 이름을 issue·MR에 넘기면 GitLab이 프로젝트 라벨을 새로 만들어 버리므로, 달기 전에 `glab api --hostname <[git] host> "groups/<그룹 경로, /는 %2F>/labels?search=<라벨>"`로 있는지 보고, 없으면 `glab api --hostname <[git] host> -X POST groups/<그룹 경로>/labels -f name=<라벨> -f color=<색>`으로 먼저 만든다. 유형 라벨 5개는 과제를 붙일 때 한 번([README](../README.md#새-과제에-붙이기)), 기능 ID 라벨은 v0 기능 목록에 ID를 넣을 때 마스터가 만든다(마일스톤 2단계에서도 없으면 만든다).
+- **라벨을 단다.** 유형 라벨 하나(`feature`, `bugfix`, `hotfix`, `docs`, `chore`. 3절 branch 작업 유형과 같은 값)와, 워크 패키지 일감이면 기능 ID 라벨(예: `F-AB-01`)을 단다. 원장(`ledger`)과 영역 산출물 issue(`deliverables`) 라벨은 그대로 더한다. 진행 단계(`qa`, `blocked` 등)는 라벨로 두지 않는다(GitLab 상태와 원장에 있다). 라벨은 과제 설정 `[git] group`의 **그룹 라벨**이다. 없는 이름을 issue·MR에 넘기면 GitLab이 프로젝트 라벨을 새로 만들어 버리므로, 달기 전에 `glab api --hostname <[git] host> "groups/<그룹 경로, /는 %2F>/labels?search=<라벨>"`로 있는지 보고, 없으면 `glab api --hostname <[git] host> -X POST groups/<그룹 경로>/labels -f name=<라벨> -f color=<색>`으로 먼저 만든다. 유형 라벨 5개는 과제를 붙일 때 한 번([README](../README.md#새-과제에-붙이기)), 기능 ID 라벨은 v0 기능 목록에 ID를 넣을 때 마스터가 만든다(워크 패키지 2단계에서도 없으면 만든다).
 - glab 인증이나 issue 생성이 안 되면 branch 생성과 커밋을 하지 않고 막힌 이유를 보고한다.
 
 ## 2. 기준 branch
@@ -60,14 +60,14 @@ GitLab 계정명은 `glab api user`의 `username`이다.
 
 - 대상은 2절의 `default_branch`. 설명에 `Closes #<issue 번호>`를 넣어 merge 시 issue가 닫히게 한다.
 - 만들 때 merge 후 source branch 삭제(`remove_source_branch`)를 켜고, 담당자와 라벨을 1절대로 단다(issue와 같은 값).
-- 마일스톤에 속한 MR은 같은 그룹 마일스톤을 걸고 설명에 마일스톤 원장 링크를 넣는다. QA를 통과할 때까지 Draft로 둔다. Draft는 마스터가 [Draft 게이트](../milestone/draft-gate.md)를 확인하고 푼다. 푼 뒤 head가 바뀌면 다시 Draft로 돌린다.
+- 워크 패키지에 속한 MR은 같은 그룹 마일스톤을 걸고 설명에 워크 패키지 원장 링크를 넣는다. QA를 통과할 때까지 Draft로 둔다. Draft는 마스터가 [Draft 게이트](../milestone/draft-gate.md)를 확인하고 푼다. 푼 뒤 head가 바뀌면 다시 Draft로 돌린다.
 - 아직 검토할 상태가 아니면 Draft로 올린다.
 - 설명에는 변경 내용, 확인한 것, 확인하지 않은 것을 나눠 적는다.
-- 구현 저장소 MR은 설명에 "영역 산출물: 갱신 필요 / 필요 없음 + 이유"를 적는다(기준은 [영역 산출물](../milestone/deliverables.md) "언제 고치나"). "갱신 필요"면 문서 저장소 issue(라벨 `deliverables`)를 만들어 MR에 링크한다. 만드는 주체는 마일스톤 안은 마스터(두 번째 문서 issue로 대신), 밖은 MR을 만든 사람이나 에이전트다. 산출물은 마일스톤 안이면 7단계 판정 뒤 Draft 해제 전에, 밖이면 merge된 뒤 그 issue로 고친다. "필요 없음"은 다음 마일스톤 0단계에서 마스터가 diff와 대조한다. 줄 형식은 `영역 산출물: 갱신 필요 — <문서 저장소>#<번호>` 또는 `영역 산출물: 필요 없음 — <이유>`이고, 설명 첫머리 가까이 한 줄로 둔다(CI 변수는 설명 앞 2700자만 담는다). [harness/checks/mr_body.py](../harness/checks/mr_body.py)가 검사한다. 구현 저장소는 `.gitlab-ci.yml`에 [ci/mr-body.yml](../ci/mr-body.yml)을 불러 MR 파이프라인에서 검사하고(툴과 무관하게 막는다), MR을 올리는 쪽은 올리기 전에 같은 스크립트를 본문 파일에 돌린다. 설명을 고친 뒤에는 MR 파이프라인을 새로 돌린다(이전 잡 Retry는 옛 설명을 본다).
+- 구현 저장소 MR은 설명에 "영역 산출물: 갱신 필요 / 필요 없음 + 이유"를 적는다(기준은 [영역 산출물](../milestone/deliverables.md) "언제 고치나"). "갱신 필요"면 문서 저장소 issue(라벨 `deliverables`)를 만들어 MR에 링크한다. 만드는 주체는 워크 패키지 안은 마스터(두 번째 문서 issue로 대신), 밖은 MR을 만든 사람이나 에이전트다. 산출물은 워크 패키지 안이면 7단계 판정 뒤 Draft 해제 전에, 밖이면 merge된 뒤 그 issue로 고친다. "필요 없음"은 다음 워크 패키지 0단계에서 마스터가 diff와 대조한다. 줄 형식은 `영역 산출물: 갱신 필요 — <문서 저장소>#<번호>` 또는 `영역 산출물: 필요 없음 — <이유>`이고, 설명 첫머리 가까이 한 줄로 둔다(CI 변수는 설명 앞 2700자만 담는다). [harness/checks/mr_body.py](../harness/checks/mr_body.py)가 검사한다. 구현 저장소는 `.gitlab-ci.yml`에 [ci/mr-body.yml](../ci/mr-body.yml)을 불러 MR 파이프라인에서 검사하고(툴과 무관하게 막는다), MR을 올리는 쪽은 올리기 전에 같은 스크립트를 본문 파일에 돌린다. 설명을 고친 뒤에는 MR 파이프라인을 새로 돌린다(이전 잡 Retry는 옛 설명을 본다).
 
 ## 6. 누가 무엇을
 
-- 마일스톤에서 push, MR 생성, issue·댓글·라벨 쓰기, Draft 해제는 **마스터만** 한다. 구현자는 로컬 커밋까지, 실행자는 실행과 보고 파일까지만 한다([마일스톤 주체와 권한](../milestone/README.md#주체와-권한)). 이 구분은 지시문이고, 서버가 막는 것은 아래 표의 첫 행뿐이다(`서버`). 첫 행의 조건은 표에 있다.
+- 워크 패키지에서 push, MR 생성, issue·댓글·라벨 쓰기, Draft 해제는 **마스터만** 한다. 구현자는 로컬 커밋까지, 실행자는 실행과 보고 파일까지만 한다([워크 패키지 주체와 권한](../milestone/README.md#주체와-권한)). 이 구분은 지시문이고, 서버가 막는 것은 아래 표의 첫 행뿐이다(`서버`). 첫 행의 조건은 표에 있다.
 
 | 구분 | 내용 |
 | --- | --- |
@@ -78,11 +78,11 @@ GitLab 계정명은 `glab api user`의 `username`이다.
 | 지시문 | 토큰 읽기: 키체인 항목은 같은 사용자의 다른 셸에서 프롬프트 없이 읽힐 수 있다(미확인). 꺼내는 것은 마스터만 한다 |
 | 지시문 | 비보호 branch force-push·삭제, MR approve: Developer도 할 수 있어 서버가 막지 않는다(미확인) |
 
-위 첫 행은 `user.toml`에 `agent_token_item`이 있고 [0단계 확인](#마스터의-gitlab-쓰기-자격-증명)을 통과한 마일스톤에서만 적용된다.
+위 첫 행은 `user.toml`에 `agent_token_item`이 있고 [0단계 확인](#마스터의-gitlab-쓰기-자격-증명)을 통과한 워크 패키지에서만 적용된다.
 
 ### 마스터의 GitLab 쓰기 자격 증명
 
-- **GitLab 주체 확인:** 0단계 컨펌 뒤 문서 issue를 만들기 전에 마스터가 한다(읽기 GET은 사람 로그인으로 해도 된다). `user.toml`에 `agent_token_item`이 없거나 견본 `<…>` 그대로면 봇 토큰을 쓰지 않는다: 기록 0절 `GitLab 주체: glab <사람 계정> / push <사람 계정> (봇 토큰 설정 없음)`, 서버 강제는 적용되지 않는다. 항목 이름이 있으면 꺼내 그 토큰으로 `glab api user`의 username·id, 저장소마다 `members/all/<id>`의 `access_level`과 `protected_branches`를 읽는다. 봇 `access_level`이 모든 저장소에서 30 이하이고 username이 사람 계정과 다르고 `[git] protected_branches`마다 merge·push가 40 이상이면 이 마일스톤의 GitLab 쓰기·push는 모두 봇 토큰으로 하고(명령은 [Git 절차](#마스터의-gitlab-쓰기-자격-증명)) `GitLab 주체: glab <봇> / push <봇>`을 적는다. 보호 branch가 40 미만이면 기록에 적고 그 branch에는 서버 강제가 없다고 사용자에게 알린다.
+- **GitLab 주체 확인:** 0단계 컨펌 뒤 문서 issue를 만들기 전에 마스터가 한다(읽기 GET은 사람 로그인으로 해도 된다). `user.toml`에 `agent_token_item`이 없거나 견본 `<…>` 그대로면 봇 토큰을 쓰지 않는다: 기록 0절 `GitLab 주체: glab <사람 계정> / push <사람 계정> (봇 토큰 설정 없음)`, 서버 강제는 적용되지 않는다. 항목 이름이 있으면 꺼내 그 토큰으로 `glab api user`의 username·id, 저장소마다 `members/all/<id>`의 `access_level`과 `protected_branches`를 읽는다. 봇 `access_level`이 모든 저장소에서 30 이하이고 username이 사람 계정과 다르고 `[git] protected_branches`마다 merge·push가 40 이상이면 이 워크 패키지의 GitLab 쓰기·push는 모두 봇 토큰으로 하고(명령은 [Git 절차](#마스터의-gitlab-쓰기-자격-증명)) `GitLab 주체: glab <봇> / push <봇>`을 적는다. 보호 branch가 40 미만이면 기록에 적고 그 branch에는 서버 강제가 없다고 사용자에게 알린다.
 
 토큰 값은 키체인에만 두고 파일·본문·로그·보고에 쓰지 않는다. 항목 이름은 `user.toml`의 `agent_token_item`이고 넣는 법은 [README](../README.md#새-과제에-붙이기) 8번이다. 마스터는 쓰기 명령마다 그 명령에만 토큰을 준다. 셸 환경에 올리지 않으므로 같은 셸의 하위 에이전트에게 넘어가지 않는다. 키체인에서 못 꺼내면 [멈춤](../milestone/README.md#주체와-권한)이다.
 
@@ -107,7 +107,7 @@ GITLAB_TOKEN="$t" GIT_TERMINAL_PROMPT=0 git -c credential.helper= \
 
 - 에이전트는 `glab mr merge`, merge API, auto-merge, 기본 branch 직접 push로 병합하지 않는다. 보호 branch는 봇 토큰 요청이면 서버가 거부한다(`서버`, 6절 표 첫 행 조건). 그 밖의 branch는 지시문이다.
 - merge 권한자가 diff와 설명을 보고 GitLab에서 직접 merge한다.
-- 마일스톤 MR(문서·구현, 쌓인 아래 MR 포함)은 모두 merge commit으로 merge한다(squash·rebase 금지, [병렬](../milestone/parallel.md)).
+- 워크 패키지 MR(문서·구현, 쌓인 아래 MR 포함)은 모두 merge commit으로 merge한다(squash·rebase 금지, [병렬](../milestone/parallel.md)).
 - merge 후 issue 종료와 원격 source branch 삭제를 확인한다.
 
 ## 7. issue·MR 본문 입력

@@ -1,6 +1,6 @@
 # project — 들고 다니는 작업 방식
 
-과제가 바뀌어도 그대로 쓰는 작업 방식(규칙·회의체·마일스톤·스킬·하네스)이다. 새 과제에서는 이 폴더를 가져오고 **무엇을 만드는가**(과제 설정 + 문서)만 새로 쓴다.
+과제가 바뀌어도 그대로 쓰는 작업 방식(규칙·회의체·워크 패키지·스킬·하네스)이다. 새 과제에서는 이 폴더를 가져오고 **무엇을 만드는가**(과제 설정 + 문서)만 새로 쓴다.
 
 ```
 <workspace>/
@@ -10,13 +10,13 @@
 └── <구현 저장소들>/
 ```
 
-에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 마일스톤(안건 검토부터 merge·회고까지)은 [milestone/README.md](milestone/README.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다. 설계·구현·리뷰·검증·QA가 함께 쓰는 구조 기준(추상화 조건, 변경 예상 지점, 공통 질문 8개, ADR)은 [rules/engineering-principles.md](rules/engineering-principles.md)에, 데이터 분석·모델링·평가가 함께 쓰는 신뢰 기준(누수·분할·베이스라인, 정답 없는 평가, 같은 조건 비교, 모델 결정 기록)은 [rules/data-ai-principles.md](rules/data-ai-principles.md)에 있다.
+에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 워크 패키지(안건 검토부터 merge·회고까지)는 [milestone/README.md](milestone/README.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다. 설계·구현·리뷰·검증·QA가 함께 쓰는 구조 기준(추상화 조건, 변경 예상 지점, 공통 질문 8개, ADR)은 [rules/engineering-principles.md](rules/engineering-principles.md)에, 데이터 분석·모델링·평가가 함께 쓰는 신뢰 기준(누수·분할·베이스라인, 정답 없는 평가, 같은 조건 비교, 모델 결정 기록)은 [rules/data-ai-principles.md](rules/data-ai-principles.md)에 있다.
 
 ## council과 milestone
 
 한 줄로: **council은 정하고, milestone은 만든다.** milestone이 진행 중에 council을 불러 쓴다.
 
-| | council (회의체) | milestone (마일스톤) |
+| | council (회의체) | milestone (워크 패키지) |
 | --- | --- | --- |
 | 목적 | 안건 하나를 **결정·검토**한다 | 기능·모델 하나를 **merge까지 완성**한다 |
 | 결과물 | 지적 표(L2) 또는 요약 회의록·리포트(L3) | 설계(AC 표·QA 시나리오), 원장·저장소 issue, 코드, MR, QA 판정, 기록, 회고 |
@@ -68,15 +68,15 @@
 
 | 스킬 | 언제 |
 | --- | --- |
-| `intake` | 마일스톤 0단계: 안건 검토와 착수안 컨펌(요청서가 아니면 먼저 `brief`) |
-| `design` | 마일스톤 1단계: 기능 명세·AC 표·QA 시나리오, 1단계 끝 승인 |
-| `run` | 마일스톤 2~7단계: 원장 → 구현 → 검수 → MR → 구동·검증 → QA, 멈춤 조건에서만 멈춤 |
-| `close` | 마일스톤 8~9단계: merge(결과 데모 포함)·인수인계서 → 회고 |
-| `milestone` | 멈춘 마일스톤을 `이어서 <slug>`로 복원해 입구 스킬로 넘김. 새 안건은 `intake`로 넘김 |
+| `intake` | 워크 패키지 0단계: 안건 검토와 착수안 컨펌(요청서가 아니면 먼저 `brief`) |
+| `design` | 워크 패키지 1단계: 기능 명세·AC 표·QA 시나리오, 1단계 끝 승인 |
+| `run` | 워크 패키지 2~7단계: 원장 → 구현 → 검수 → MR → 구동·검증 → QA, 멈춤 조건에서만 멈춤 |
+| `close` | 워크 패키지 8~9단계: merge(결과 데모 포함)·인수인계서 → 회고 |
+| `milestone` | 멈춘 워크 패키지를 `이어서 <slug>`로 복원해 입구 스킬로 넘김. 새 안건은 `intake`로 넘김 |
 | `council` | 검토 단계 판단과 L2 검증·L3 회의 |
 | `ui-mockup` | 화면 시안 HTML → PNG → 검토용 PPT |
 | `brief` | 대충 말한 요청을 현재 문서·코드에 근거한 설계 요청서로 바꿔 `[docs] briefs`에 저장. 요청서가 아닌 안건이면 `intake`가 부른다. 요청서는 `/project:intake <요청서 경로>`로 넘긴다 |
-| `integration-test` | 개발을 다 마친 뒤 사용자가 직접 불러 여러 영역을 함께 띄워 시험하고 결과를 `integration-tests.md`에 남긴다(마일스톤은 부르지 않음) |
+| `integration-test` | 개발을 다 마친 뒤 사용자가 직접 불러 여러 영역을 함께 띄워 시험하고 결과를 `integration-tests.md`에 남긴다(워크 패키지는 부르지 않음) |
 
 툴별 plugin 형식은 자주 바뀐다. 설치할 때 각 툴 문서로 매니페스트 형식을 다시 확인한다(마지막 확인 2026-11-14, Codex 매니페스트는 미검증).
 
