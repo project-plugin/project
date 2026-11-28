@@ -17,6 +17,7 @@ COMMANDS = {
     "check": planfile.check,
     "diff": planfile.diff,
     "gitlab": __import__(f"{__package__}.gitlab_cmd" if __package__ else "gitlab_cmd", fromlist=["run"]).run,
+    "pm-link": __import__(f"{__package__}.pmlink" if __package__ else "pmlink", fromlist=["run"]).run,
     "takeover": __import__(f"{__package__}.takeover" if __package__ else "takeover", fromlist=["run"]).run,
 }
 
