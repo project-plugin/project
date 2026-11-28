@@ -11,7 +11,7 @@ from unittest.mock import patch
 from tools.plan import plan, pmlink
 from tools.plan.tests.f16 import CONFIRM, GROUP, HOST, MILESTONES, PROJECT, Sandbox, milestone, package, write_plan
 from tools.plan.tests.f17 import (
-    ABSENT, ALPHA, BETA, BOOTSTRAP, COOKIE, DELTA, GAMMA, ITEM, LINKS, LOGIN, LOGOUT, OTHER,
+    ABSENT, ALPHA, BETA, BOOTSTRAP, COOKIE, DELTA, GAMMA, ITEM, LINKS, LOGIN, OTHER,
     PASSWORD, PROJECT_QUERY, SESSION, TARGET, USER, FakePM, link, snapshot, task,
 )
 
@@ -162,8 +162,7 @@ class PMLinkTest(Sandbox):
                 self.assertEqual([body["task_id"] for _, body in self.patches(server)],
                                  [task(ALPHA)["id"], "synthetic-task-refreshed"])
                 self.assertEqual([method for method, _, _ in server.calls],
-                                 ["POST", "GET", "GET", "PATCH", "GET", "PATCH", "POST"])
-                self.assertEqual(server.calls[-1], ("POST", LOGOUT, None))
+                                 ["POST", "GET", "GET", "PATCH", "GET", "PATCH"])
 
     def test_f_pl_17_ac5_missing_or_failed_keychain(self):
         self.one_pair()
@@ -267,19 +266,10 @@ class PMLinkTest(Sandbox):
         self.run_link(1)
         self.assertEqual([(method, path) for method, path, _ in server.calls], [
             ("POST", LOGIN), ("GET", BOOTSTRAP), ("GET", BOOTSTRAP),
-            ("PATCH", f"{LINKS}{ALPHA}{PROJECT_QUERY}"), ("POST", LOGOUT),
-            ("POST", LOGIN), ("GET", BOOTSTRAP), ("POST", LOGOUT),
+            ("PATCH", f"{LINKS}{ALPHA}{PROJECT_QUERY}"),
+            ("POST", LOGIN), ("GET", BOOTSTRAP),
         ])
         self.assertTrue(all(body["milestone_id"] is not None for _, body in self.patches(server)))
-        self.assertIsNone(server.session)
-
-    def test_f_pl_17_ac6_logout_failure_preserves_link_result(self):
-        self.one_pair()
-        server = self.start_pm()
-        server.logout_status = 302
-        server.location = "/api/auth/logout"
-        self.assertIn("연결 demo-alpha → P2", self.run_link())
-        self.assertEqual([call for call in server.calls if call[1] == LOGOUT], [("POST", LOGOUT, None)])
 
     def test_f_pl_17_ac8_remote_rejected_before_external_calls(self):
         for host in ("192.0.2.10", "pm.example.test", "0.0.0.0", "localhost.example.test"):
@@ -335,7 +325,7 @@ class PMLinkTest(Sandbox):
                     patch.object(socket, "getaddrinfo", side_effect=resolve):
                 self.run_link()
             self.assertEqual(len(self.patches(server)), 1)
-            self.assertEqual(connections, [peer] * 5)
+            self.assertEqual(connections, [peer] * 4)
 
     def test_f_pl_17_ac8_localhost_rejects_non_loopback_resolution(self):
         self.set_url("http://localhost:4173")
@@ -401,7 +391,17 @@ class PMLinkTest(Sandbox):
                 else:
                     self.assertEqual(self.patches(server), [])
                     self.assertEqual(server.state["work_package_links"], [hand_link])
-                    self.assertEqual([call[:2] for call in server.calls[-2:]], [("GET", BOOTSTRAP), ("POST", LOGOUT)])
+                    self.assertEqual(server.calls[-1], ("GET", BOOTSTRAP, None))
+
+    def test_f_pl_17_ac9_nonlocal_bootstrap_redirect_stops_requests(self):
+        self.one_pair()
+        server = self.start_pm()
+        server.bootstrap_status = 302
+        server.location = "http://192.0.2.10:4173" + BOOTSTRAP
+        self.assertEqual(self.run_link(2), [
+            f"그룹 {GROUP}", "멈춤: PM 주소가 로컬 호스트가 아님 192.0.2.10",
+        ])
+        self.assertEqual([call[:2] for call in server.calls], [("POST", LOGIN), ("GET", BOOTSTRAP)])
 
     def test_f_pl_17_ac9_manual_link_appears_after_conflict(self):
         self.one_pair()
@@ -444,7 +444,7 @@ class PMLinkTest(Sandbox):
         server.on_read = lambda fake: fake.state if fake.reads == 1 else invalid
         self.assertIn("PM 읽기 실패 형식 work_package_links", self.run_link(1))
         self.assertEqual(self.patches(server), [])
-        self.assertEqual(server.calls[-1], ("POST", LOGOUT, None))
+        self.assertEqual(server.calls[-1], ("GET", BOOTSTRAP, None))
         server.on_read = lambda fake: fake.state
         self.run_link()
         self.assertEqual(len(self.patches(server)), 1)
@@ -514,7 +514,7 @@ class PMLinkTest(Sandbox):
             "합계 연결 0 같음 0 손 연결 유지 0 연결 안 함 0 대상 마일스톤 없음 0 사본 없음 0 실패 1",
         ])
         self.assertEqual([path for path, _ in self.patches(server)], [f"{LINKS}{ALPHA}{PROJECT_QUERY}"])
-        self.assertEqual(server.calls[-1], ("POST", LOGOUT, None))
+        self.assertEqual(server.calls[-1][:2], ("PATCH", f"{LINKS}{ALPHA}{PROJECT_QUERY}"))
 
     def test_f_pl_17_ac11_gitlab_error_precedes_keychain_and_pm(self):
         self.one_pair()

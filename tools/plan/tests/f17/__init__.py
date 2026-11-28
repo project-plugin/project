@@ -6,7 +6,6 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
 LOGIN = "/api/auth/login"
-LOGOUT = "/api/auth/logout"
 BOOTSTRAP = "/api/bootstrap?project_id=synthetic-project"
 LINKS = "/api/work-package-links/"
 PROJECT_QUERY = "?project_id=synthetic-project"
@@ -54,7 +53,7 @@ class FakePM(HTTPServer):
         self.calls = []
         self.state = snapshot(ALPHA)
         self.login_status = 200
-        self.logout_status = 200
+        self.bootstrap_status = 200
         self.session = None
         self.location = None
         self.reads = 0
@@ -78,13 +77,9 @@ class FakePM(HTTPServer):
             return self.login_status, {}
         if self.session is None or cookie != f"{COOKIE}={self.session}":
             return 401, {"error": "no session"}
-        if (method, path) == ("POST", LOGOUT):
-            if self.logout_status == 200:
-                self.session = None
-            return self.logout_status, {}
         if (method, path) == ("GET", BOOTSTRAP):
             self.reads += 1
-            return 200, self.on_read(self)
+            return self.bootstrap_status, self.on_read(self)
         if method == "PATCH" and path.startswith(LINKS) and path.endswith(PROJECT_QUERY):
             status, response = self.on_patch(self)
             if status == 200:

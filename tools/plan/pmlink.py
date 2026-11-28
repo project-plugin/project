@@ -32,7 +32,6 @@ else:
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 SESSION_COOKIE = "project_manager_session"
 LOGIN = "/api/auth/login"
-LOGOUT = "/api/auth/logout"
 NO_GITLAB = "GitLab 연동이 없는 프로젝트입니다."
 SUMMARY = ("연결", "같음", "손 연결 유지", "연결 안 함", "대상 마일스톤 없음", "사본 없음", "실패")
 
@@ -168,8 +167,6 @@ class PMClient:
                 # 이후 응답이 쿠키를 교체하거나 지워도 앞서 받은 값을 가린다.
                 self.session_values.update(cookie.value for cookie in self.cookies if cookie.name == SESSION_COOKIE)
                 code = response.code
-                if path == LOGOUT:
-                    return code, b""
                 if 300 <= code < 400:
                     host = _redirect_host(url, response.headers.get("Location"))
                     if host and host not in LOCAL_HOSTS:
@@ -189,12 +186,6 @@ class PMClient:
             raise PMError(f"멈춤: PM 로그인 실패 {code}", 2)
         if not any(cookie.name == SESSION_COOKIE and cookie.value for cookie in self.cookies):
             raise PMError("멈춤: PM 로그인 실패 200", 2)
-
-    def logout(self) -> None:
-        try:
-            self._request("POST", LOGOUT)
-        except PMError:
-            pass
 
     def bootstrap(self) -> Snapshot:
         code, data = self._request("GET", f"/api/bootstrap?{self.query}")
@@ -403,10 +394,7 @@ def run(argv: list[str], *, config_path: str | None = None) -> int:
         ids = gitlab_cmd.read_milestone_ids(settings)
         client = PMClient(origin, project, addresses)
         client.login(username, _password(item))
-        try:
-            return _apply_pairs(client, _pairs(plan.data, ids), args.wait_seconds)
-        finally:
-            client.logout()
+        return _apply_pairs(client, _pairs(plan.data, ids), args.wait_seconds)
     except config.ConfigError as error:
         print(" ".join(str(error).splitlines()))
         return 2
