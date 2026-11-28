@@ -387,7 +387,7 @@ def _work_package_change(row: dict, old: dict, slug: str, version: object, error
     key = f"work_packages[{slug}]"
     # CP-23: 다시 분리한 판은 새 검토 기록과 함께 받아 쓰기의 근거가 된다.
     if row.get("split_version") != old.get("split_version"):
-        if "split_version" in old and row.get("split_review") == old["split_review"]:
+        if "split_version" in old and row.get("split_review") == old.get("split_review"):
             errors.append(Diagnostic(f"{key}.split_review", "새 기록 없음"))
         if _integer(version) and row.get("split_version") != version:
             errors.append(Diagnostic(f"{key}.split_version", "판 아님"))
@@ -633,7 +633,10 @@ def diff(argv: list[str], *, config_path: str | None = None) -> int:
         config.load(args.config)
     current, errors = _inspect(args.files[-1], draft=True)
     base, prior_errors = _inspect(args.files[0]) if len(args.files) == 2 else ({}, [])
-    format_errors = [error for error in prior_errors + errors if error.code == 2]
+    format_errors = [
+        Diagnostic(str(args.files[0]), str(error), error.code) for error in prior_errors if error.code == 2
+    ]
+    format_errors.extend(error for error in errors if error.code == 2)
     if format_errors:
         print(*format_errors, sep="\n")
         return 2

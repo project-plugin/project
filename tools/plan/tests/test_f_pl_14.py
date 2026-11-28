@@ -235,6 +235,13 @@ class PlanTest(unittest.TestCase):
                 self.assertEqual(self.check(next_plan, "--base", base, code=1),
                                  [f"work_packages[north-report].dropped: {reason}"])
 
+    def test_f_pl_14_ac3_base_missing_split_review(self):
+        base = self.write(A.replace('split_review = "meetings/2032-01-18-split-north/summary.md"\n', ""),
+                          "base.toml")
+        source = A.replace("split_version = 2", "split_version = 3")
+        self.assertEqual(self.check(next_version(source, ["north-scan"]), "--base", base, code=1),
+                         [f"{base}: work_packages[north-scan].split_review: 없음"])
+
     def test_f_pl_14_ac4_complete_ordered_list(self):
         south = block(A, "phases", 'id = "SOUTH"')
         added_phase = south.replace('"SOUTH"', '"WEST"').replace("남쪽", "서쪽")
@@ -301,6 +308,10 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(self.run_plan("diff", B_FILE, self.write(source), code=2), b"plan_format: 2\n")
         source = A.replace('status = "confirmed"\n', "")
         self.assertIn("칸 NORTH.status confirmed → -", self.run_plan("diff", A_FILE, self.write(source)).decode())
+
+    def test_f_pl_14_ac4_missing_base_path(self):
+        self.assertEqual(self.run_plan("diff", "missing.toml", A_FILE, code=2).decode(),
+                         "missing.toml: 파일 없음\n")
 
     def test_f_pl_14_ac8_draft_diff_and_confirm(self):
         source = A.replace('adjusted = "2032-04-25"', 'adjusted = "2032-04-29"')
