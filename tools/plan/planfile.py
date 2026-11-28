@@ -36,11 +36,13 @@ ROOT_KEYS = TABLE_KEYS.keys() | {"format", "plan_format", "version", "updated"}
 
 @dataclass(frozen=True)
 class Diagnostic:
-    key: str
+    key: str | None
     reason: str
     code: int = 1
 
     def __str__(self) -> str:
+        if self.key is None:
+            return self.reason
         key = self.key.replace("\r", r"\r").replace("\n", r"\n")
         return f"{key}: {self.reason}"
 
@@ -103,15 +105,15 @@ def _read(path: str | Path) -> dict:
         with Path(path).open("rb") as stream:
             raw = stream.read(MAX_BYTES + 1)
     except FileNotFoundError:
-        raise PlanError([Diagnostic("파일", "없음", 2)]) from None
+        raise PlanError([Diagnostic(None, "파일 없음", 2)]) from None
     except OSError:
         raise PlanError([Diagnostic("파일", "읽기 실패", 2)]) from None
     if len(raw) > MAX_BYTES:
-        raise PlanError([Diagnostic("파일", "크기", 2)])
+        raise PlanError([Diagnostic(None, "파일 크기", 2)])
     try:
         return tomllib.loads(raw.decode("utf-8"))
     except (UnicodeError, tomllib.TOMLDecodeError):
-        raise PlanError([Diagnostic("TOML", "문법", 2)]) from None
+        raise PlanError([Diagnostic(None, "TOML 문법", 2)]) from None
 
 
 def read_plan(path: str | Path, *, draft: bool = False) -> dict:
@@ -119,6 +121,7 @@ def read_plan(path: str | Path, *, draft: bool = False) -> dict:
     data, errors = _inspect(path, draft=draft)
     if errors:
         raise PlanError(errors)
+    assert data is not None
     return data
 
 
@@ -366,22 +369,27 @@ def validate_plan(data: dict, *, draft: bool = False) -> list[Diagnostic]:
     return errors
 
 
-def _changed_keys(base: dict, current: dict) -> set[str]:
+def _changed_keys(base: dict, current: dict) -> set[str] | None:
     changed = set()
     for table in ROW_KEYS:
+        old_rows, new_rows = base.get(table, []), current.get(table, [])
+        if not (_array(old_rows) and _array(new_rows)):
+            return None
         before = indexed_rows(base, table)
         after = indexed_rows(current, table)
+        if len(before) != len(old_rows) or len(after) != len(new_rows):
+            return None
         changed.update(key for key in before.keys() | after.keys() if before.get(key) != after.get(key))
     return changed
 
 
-def _work_package_change(row: dict, old: dict, slug: str, version: int, errors: list) -> None:
+def _work_package_change(row: dict, old: dict, slug: str, version: object, errors: list) -> None:
     key = f"work_packages[{slug}]"
     # CP-23: 다시 분리한 판은 새 검토 기록과 함께 받아 쓰기의 근거가 된다.
     if row.get("split_version") != old.get("split_version"):
         if "split_version" in old and row.get("split_review") == old["split_review"]:
             errors.append(Diagnostic(f"{key}.split_review", "새 기록 없음"))
-        if row.get("split_version") != version:
+        if _integer(version) and row.get("split_version") != version:
             errors.append(Diagnostic(f"{key}.split_version", "판 아님"))
     if "dropped" in old and row.get("dropped") != old["dropped"]:
         reason = "바꿀 수 없음" if "dropped" in row else "지울 수 없음"
@@ -389,32 +397,50 @@ def _work_package_change(row: dict, old: dict, slug: str, version: int, errors: 
 
 
 def validate_base(base: dict, current: dict) -> list[Diagnostic]:
-    """각 파일이 자체 검사를 통과한 뒤 판 사이 규칙을 검사한다."""
+    """읽은 두 판에서 비교에 필요한 값이 있는 규칙을 검사한다."""
     errors = []
-    version = current["version"]
-    if version != base["version"] + 1:
+    version, prior_version = current.get("version"), base.get("version")
+    if _integer(version) and _integer(prior_version) and version != prior_version + 1:
         errors.append(Diagnostic("version", "직전 판 다음이 아님"))
 
     previous = indexed_rows(base, "work_packages")
     packages = indexed_rows(current, "work_packages")
     for slug, row in packages.items():
         _work_package_change(row, previous.get(slug, {}), slug, version, errors)
-    for slug in previous:
-        if slug not in packages:
-            errors.append(Diagnostic(f"work_packages[{slug}]", "행 삭제 금지"))
+    current_packages = current.get("work_packages", [])
+    if _array(current_packages) and len(packages) == len(current_packages):
+        for slug in previous:
+            if slug not in packages:
+                errors.append(Diagnostic(f"work_packages[{slug}]", "행 삭제 금지"))
 
-    for number, row in enumerate(base["history"]):
-        if row not in current["history"][number:number + 1]:
-            errors.append(Diagnostic(f"history[{row['version']}]", "지난 판 이력 바뀜"))
-    expected = _changed_keys(base, current)
-    recorded = set(current["history"][-1]["changed"])
-    if expected != recorded:
-        key = f"history[{version}].changed"
-        for difference, reason in ((expected - recorded, "빠짐"), (recorded - expected, "더 적음")):
-            if difference:
-                keys = ", ".join(map(_display, sorted(difference)))
-                errors.append(Diagnostic(key, f"{reason} {keys}"))
+    _compare_history(base, current, errors)
     return errors
+
+
+def _compare_history(base: dict, current: dict, errors: list) -> None:
+    previous, history = base.get("history"), current.get("history")
+    if not isinstance(history, list):
+        return
+    if isinstance(previous, list):
+        for number, row in enumerate(previous, 1):
+            if isinstance(row, dict) and row not in history[number - 1:number]:
+                version = row.get("version")
+                key = f"history[{version if _integer(version) else number}]"
+                errors.append(Diagnostic(key, "지난 판 이력 바뀜"))
+    if not history or not isinstance(history[-1], dict):
+        return
+    last = history[-1]
+    changed = last.get("changed")
+    expected = _changed_keys(base, current)
+    if expected is None or not _strings(changed):
+        return
+    recorded = set(changed)
+    version = last.get("version")
+    key = f"history[{version if _integer(version) else len(history)}].changed"
+    for difference, reason in ((expected - recorded, "빠짐"), (recorded - expected, "더 적음")):
+        if difference:
+            keys = ", ".join(map(_display, sorted(difference)))
+            errors.append(Diagnostic(key, f"{reason} {keys}"))
 
 
 def _phase_label(row: dict) -> str:
@@ -567,11 +593,11 @@ def _command_parser(command: str, config_path: str | None) -> argparse.ArgumentP
     return parser
 
 
-def _inspect(path: str | Path, *, draft: bool = False) -> tuple[dict, list[Diagnostic]]:
+def _inspect(path: str | Path, *, draft: bool = False) -> tuple[dict | None, list[Diagnostic]]:
     try:
         data = _read(path)
     except PlanError as error:
-        return {}, error.diagnostics
+        return None, error.diagnostics
     return data, validate_plan(data, draft=draft)
 
 
@@ -586,12 +612,13 @@ def check(argv: list[str], *, config_path: str | None = None) -> int:
     data, errors = _inspect(args.file, draft=args.draft)
     if args.base is not None:
         base, prior_errors = _inspect(args.base)
-        errors.extend(prior_errors)
-        if not errors:
-            errors = validate_base(base, data)
+        errors.extend(Diagnostic(str(args.base), str(error), error.code) for error in prior_errors)
+        if base is not None and data is not None:
+            errors.extend(validate_base(base, data))
     if errors:
         print(*errors, sep="\n")
         return max(error.code for error in errors)
+    assert data is not None
     print(f"계획 파일 판 {data['version']}: 이상 없음")
     return 0
 
@@ -610,5 +637,5 @@ def diff(argv: list[str], *, config_path: str | None = None) -> int:
     if format_errors:
         print(*format_errors, sep="\n")
         return 2
-    print(*diff_lines(base, current), sep="\n")
+    print(*diff_lines(base or {}, current or {}), sep="\n")
     return 0

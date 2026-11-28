@@ -71,8 +71,8 @@ def schedule_failure_cases():
         (A.replace('end = "2032-12-31"', "end = 2032-12-31"), ["project.end: 날짜 형식"]),
         (A.replace('kickoff = "2032-01-05"', 'kickoff = "2031-12-31"'), ["project.kickoff: 범위"]),
         (A.replace('planned = "2032-06-20"\n', ""), ["phases[2].planned: 없음"]),
-        (A + "\n[\n", ["TOML: 문법"]),
-        (A + "# " + ("x" * (70 * 1024)), ["파일: 크기"]),
+        (A + "\n[\n", ["TOML 문법"]),
+        (A + "# " + ("x" * (70 * 1024)), ["파일 크기"]),
         (A.replace('end = "2032-12-31"', 'end = "2031-12-31"'), ["project.end: 범위"]),
         (A.replace('start = "2032-01-01"', 'start = "2032-02-30"'), ["project.start: 날짜 형식"]),
         (A.replace('name = "북쪽 검토"', 'name = ""'), ["phases[1].name: 값"]),
@@ -152,11 +152,12 @@ class PlanTest(unittest.TestCase):
             ('surprise = "sample"\n' + A, "surprise: 모르는 키"),
             (A.replace('status = "confirmed"', 'status = "confirmed"\nsurprise = true'),
              "phases[NORTH].surprise: 모르는 키"),
-            (A + "# " + ("x" * 65536), "파일: 크기"),
+            (A + "# " + ("x" * 65536), "파일 크기"),
         )
         for source, expected in cases:
             with self.subTest(expected=expected):
                 self.assertEqual(self.check(source, code=2), [expected])
+        self.assertEqual(self.run_plan("check", "missing.toml", code=2).decode(), "파일 없음\n")
         source = A.replace('status = "confirmed"\n', "")
         source = source.replace('due = "2032-06-06"', 'due = "2032-06-21"')
         source = source.replace('rows = ["north-scan"]', 'rows = ["nowhere"]')
@@ -178,6 +179,22 @@ class PlanTest(unittest.TestCase):
                 self.assertEqual(self.check(next_version(source, keys), "--base", A_FILE, code=code), [message])
         self.assertIn("history[4].version: 직전 판 다음이 아님",
                       self.check(next_version(A, increment=2), "--base", A_FILE, code=1))
+        self.assertEqual(
+            self.check(next_version(A), "--base", "missing.toml", code=2),
+            ["missing.toml: 파일 없음"],
+        )
+        base = self.write(re.sub(r'^updated = .+\n', "", A, flags=re.MULTILINE), "base.toml")
+        self.assertEqual(self.check(next_version(source, ["NORTH"]), "--base", base.name, code=1), [
+            "base.toml: updated: 없음",
+            "history[3].changed: 빠짐 north-scan",
+        ])
+
+    def test_f_pl_14_ac3_reports_plan_and_base_comparison_errors(self):
+        source = A.replace('due = "2032-06-06"', 'due = "2032-06-21"')
+        self.assertEqual(self.check(next_version(source), "--base", A_FILE, code=1), [
+            "work_packages[east-notes].due: 마일스톤 뒤",
+            "history[3].changed: 빠짐 east-notes",
+        ])
 
     def test_f_pl_14_ac3_deletion_reordering_and_history(self):
         package = block(A, "work_packages", "east-notes")
