@@ -131,9 +131,6 @@ class WbsTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        subprocess.run(["git", "init", "-q", str(self.root)], check=True, capture_output=True)
-        self.config = self.root / "project.toml"
-        self.config.write_text('[plan]\nfile = "docs/created-for-test.toml"\n', encoding="utf-8")
 
     def inputs(self, side):
         return toml(FIXTURES / f"{side}-layout.toml"), toml(FIXTURES / f"{side}-rows.toml")
@@ -141,7 +138,7 @@ class WbsTest(unittest.TestCase):
     def command(self, side, out, *, rows=None, plan=None, layout=None, previous=None,
                 drop=(), base=None):
         cmd = [
-            sys.executable, str(CLI), "build", "--config", str(self.config),
+            sys.executable, str(CLI), "build",
             "--plan", str(plan or PLAN_FIXTURES / f"{side}.toml"),
             "--layout", str(layout or FIXTURES / f"{side}-layout.toml"),
             "--rows", str(rows or FIXTURES / f"{side}-rows.toml"), "--out", str(out),
@@ -154,7 +151,7 @@ class WbsTest(unittest.TestCase):
         return cmd
 
     def run_build(self, side, out, **options):
-        return subprocess.run(self.command(side, out, **options), cwd=ROOT, capture_output=True,
+        return subprocess.run(self.command(side, out, **options), cwd=self.root, capture_output=True,
                               text=True, encoding="utf-8", timeout=30)
 
     def make(self, side, out, **kwargs):
@@ -694,12 +691,30 @@ class WbsTest(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines(), ["plan_format: 없음"])
         self.assertEqual(list(out.iterdir()), [])
 
-    def test_f_pl_15_ac9_missing_out_and_shared_config(self):
+    def test_f_pl_15_ac9_missing_out(self):
         result = self.run_build("b", self.root / "missing")
         self.assertEqual((result.returncode, result.stdout.strip()), (2, "출력 폴더 없음"))
-        out = self.root / "out"
+
+    def test_f_pl_15_ac9_casefolded_group_and_stage_names_are_rejected(self):
+        out = self.root / "blocked"
         out.mkdir()
-        self.config.write_text("[plan]\n", encoding="utf-8")
-        result = self.run_build("b", out)
-        self.assertEqual((result.returncode, result.stdout.strip()), (2, "계획 파일 설정 없음"))
-        self.assertEqual(list(out.iterdir()), [])
+        _, data = self.inputs("a")
+        data["groups"][0]["name"] = "Ab"
+        data["groups"][1]["name"] = "aB"
+        rows = dump_rows(data, self.root / "duplicate-groups.toml")
+        layout = self.root / "duplicate-stages.toml"
+        text = (FIXTURES / "a-layout.toml").read_text(encoding="utf-8")
+        layout.write_text(
+            re.sub(r"^stages = .*", 'stages = ["Ab", "aB"]', text, flags=re.MULTILINE),
+            encoding="utf-8",
+        )
+        cases = (
+            ({"rows": rows}, "groups[2].name: 비어 있거나 겹침"),
+            ({"layout": layout}, "stages: 단계 이름 겹침"),
+        )
+        for options, message in cases:
+            with self.subTest(message=message):
+                result = self.run_build("a", out, **options)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(result.stdout.splitlines(), [message])
+                self.assertEqual(list(out.iterdir()), [])

@@ -107,8 +107,8 @@ def validate_layout_names(layout: dict) -> None:
         raise InputError("stages: 단계 이름 배열 필요")
     if any(not valid_text(stage) or not stage.strip() for stage in stages):
         raise InputError("stages: 단계 이름 필요")
-    if len(set(stages)) != len(stages):
-        raise InputError("stages: 단계 이름 겹침")
+    if len({stage.casefold() for stage in stages}) != len(stages):
+        raise InputError("stages: 단계 이름 겹침", 1)
     if not layout["labels"]["key"].strip():
         raise InputError("labels.key: 행 키 머리 글자 필요")
 
@@ -233,8 +233,9 @@ def read_rows(path: Path, layout: dict, plan: dict) -> list[tuple[dict, list[dic
     for index, group in enumerate(data["groups"], 1):
         strings(group, ("name", "summary"), f"groups[{index}]")
         name = group["name"]
-        if not name.strip() or name in seen:
+        folded_name = name.casefold()
+        if not name.strip() or folded_name in seen:
             raise InputError(f"groups[{index}].name: 비어 있거나 겹침", 1)
-        seen.add(name)
+        seen.add(folded_name)
     grouped = resolve_rows(data, layout, plan)
     return [(group, grouped[group["name"]]) for group in data["groups"]]

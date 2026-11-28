@@ -22,7 +22,7 @@ from openpyxl.writer.excel import ExcelWriter
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tools.plan import config, planfile
+from tools.plan import planfile
 from tools.wbs.inputs import InputError, calendar_date, read_layout, read_rows
 from tools.wbs.workbook import COLUMN, KEY_HEADER, Group, build_workbook, place_groups
 
@@ -107,7 +107,6 @@ def save_new(book, out: Path, version: int) -> Path:
 
 
 def build(args: argparse.Namespace) -> int:
-    config.load(args.config)
     plan = planfile.read_plan(args.plan)
     layout = read_layout(args.layout)
     groups = place_groups(read_rows(args.rows, layout, plan))
@@ -129,10 +128,8 @@ def build(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="WBS 엑셀 도구")
-    parser.add_argument("--config", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("build")
-    command.add_argument("--config", type=Path, default=argparse.SUPPRESS)
     for option in ("plan", "layout", "rows", "out"):
         command.add_argument(f"--{option}", type=Path, required=True)
     command.add_argument("--previous", type=Path)
@@ -143,9 +140,6 @@ def main(argv: list[str] | None = None) -> int:
     except (InputError, planfile.PlanError) as error:
         print(error)
         return error.code
-    except config.ConfigError as error:
-        print(error)
-        return 2
 
 
 if __name__ == "__main__":
