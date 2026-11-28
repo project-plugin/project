@@ -1,9 +1,9 @@
 ---
 name: milestone
-description: 멈춘 마일스톤을 `이어서 <slug>`로 복원해 지금 단계의 입구 스킬로 넘긴다. 새 안건은 intake로 넘긴다.
+description: 멈춘 워크 패키지를 `이어서 <slug>`로 복원해 지금 단계의 입구 스킬로 넘긴다. 새 안건은 intake로 넘긴다.
 ---
 
-# 마일스톤 복원·안내
+# 워크 패키지 복원·안내
 
 입구는 네 스킬(`intake`·`design`·`run`·`close`)이고 규칙의 원본은 `milestone/`이다. 이 스킬은 복원과 안내만 둔다.
 

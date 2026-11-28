@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: 마일스톤 3단계 구현 에이전트 한 명. 마스터가 저장소 issue(작업 지시서) 하나, 기능 명세·계약 경로, 작업 branch, 실행 폴더를 넣어 부른다. 저장소 issue 하나만 구현하고, 4단계 리뷰 지적은 같은 branch에서 고친다. 모델은 마스터가 등급(보통 mid 상단)에 맞게 지정한다.
+description: 워크 패키지 3단계 구현 에이전트 한 명. 마스터가 저장소 issue(작업 지시서) 하나, 기능 명세·계약 경로, 작업 branch, 실행 폴더를 넣어 부른다. 저장소 issue 하나만 구현하고, 4단계 리뷰 지적은 같은 branch에서 고친다. 모델은 마스터가 등급(보통 mid 상단)에 맞게 지정한다.
 tools: Read, Grep, Glob, Edit, Write, Bash, PowerShell
 ---
 

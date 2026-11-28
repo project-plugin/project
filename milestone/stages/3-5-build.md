@@ -2,11 +2,11 @@
 
 # 3~5. 구현, 검수, MR
 
-공통 규칙은 [마일스톤](../README.md)에 있다.
+공통 규칙은 [워크 패키지](../README.md)에 있다.
 
 ## 3. 구현
 
-배정된 구현자가 저장소 issue마다 구현한다. 첫 마일스톤은 기능 1개·저장소 issue 직렬로 돌린다.
+배정된 구현자가 저장소 issue마다 구현한다. 첫 워크 패키지는 기능 1개·저장소 issue 직렬로 돌린다.
 
 - 시작 전에 마스터가 저장소마다 `git config core.hooksPath`가 하네스를 가리키는지 확인한다(없으면 [설치 스크립트](../../README.md#새-과제에-붙이기)를 다시 돌린다).
 - 저장소 issue 하나에 branch 하나: `feature/<issue 번호>-<계정>`([Git 절차](../../rules/git-workflow.md)). 마스터가 branch를 만들어 넘긴다. 같은 저장소에서 동시에 작업하면 worktree를 나눈다.
@@ -47,7 +47,7 @@ MR을 올리기 전에 저장소별로 한다. 시작할 때 마스터가 두 �
 
 ## 5. MR
 
-- 마스터가 branch를 push하고 저장소별로 **Draft MR**을 올린다. 대상은 GitLab `default_branch`, 마일스톤 `<slug>`, 설명에 `Closes #<저장소 issue>`와 마일스톤 원장 링크. 담당자와 라벨(유형 + `<기능 ID>`)은 [Git 절차](../../rules/git-workflow.md) 1·5절.
+- 마스터가 branch를 push하고 저장소별로 **Draft MR**을 올린다. 대상은 GitLab `default_branch`, GitLab 그룹 마일스톤 `<slug>`, 설명에 `Closes #<저장소 issue>`와 워크 패키지 원장 링크. 담당자와 라벨(유형 + `<기능 ID>`)은 [Git 절차](../../rules/git-workflow.md) 1·5절.
 - 설명 첫머리에 `영역 산출물:` 줄을 둔다. `CI`
 - "갱신 필요"면 두 번째 문서 issue(라벨 `deliverables`, [영역 산출물](../deliverables.md))를 `영역 산출물: 갱신 필요 — <문서 저장소>#<번호>`로 링크한다. 올리기 전에 본문 파일에 `harness/checks/mr_body.py --file`을 돌린다(MR 파이프라인도 같은 검사를 한다).
 - 설명에 변경 내용, 확인한 것 / 확인하지 않은 것, 설계에 추가한 결정, 리뷰 결과 요약, `verify` 결과를 적는다.

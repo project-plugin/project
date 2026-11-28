@@ -12,4 +12,4 @@
 | 막을 수 있는 범위 | 학습한 모델에 해당하는 것: 누수·잘못된 분할은 blocker, 베이스라인 없는 성능 주장·재현 불가·결정 기록 없음은 major([데이터·AI 원칙](../../rules/data-ai-principles.md) 11절) |
 | 출력 | [공통 출력](common.md#출력) |
 
-판단 기준은 [데이터·AI 원칙](../../rules/data-ai-principles.md), 데이터 처리·학습·추론 코드의 구조는 [엔지니어링 원칙](../../rules/engineering-principles.md) 1~3절(업무 규칙과 입출력 분리, 변경 예상 지점)을 따른다. 마일스톤 4단계(검수)에서 학습·평가 코드를 건드리면 [리뷰어](reviewer.md)와 함께 붙을 수 있다(원칙 12절).
+판단 기준은 [데이터·AI 원칙](../../rules/data-ai-principles.md), 데이터 처리·학습·추론 코드의 구조는 [엔지니어링 원칙](../../rules/engineering-principles.md) 1~3절(업무 규칙과 입출력 분리, 변경 예상 지점)을 따른다. 워크 패키지 4단계(검수)에서 학습·평가 코드를 건드리면 [리뷰어](reviewer.md)와 함께 붙을 수 있다(원칙 12절).
