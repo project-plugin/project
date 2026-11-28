@@ -1,0 +1,52 @@
+# 합성 견본. 과제 문서의 계획 파일 계약에 맞춰 값을 바꾼다.
+format = 1
+plan_format = 1
+version = 1
+updated = "2036-01-03"
+
+[project]
+name = "합성 정원 계획"
+start = "2036-01-01"
+end = "2036-06-30"
+kickoff = "2036-01-07"
+
+[[phases]]
+id = "GARDEN"
+kind = "milestone"
+name = "정원 배치 확인"
+planned = "2036-03-20"
+status = "assumed"
+
+[[phases]]
+id = "SHOW"
+kind = "external"
+name = "봄 전시"
+planned = "2036-05-15"
+
+[[work_packages]]
+slug = "garden-layout"
+name = "정원 배치 그리기"
+start = "2036-01-10"
+due = "2036-03-10"
+milestone = "GARDEN"
+deliverables = ["SKETCH-A"]
+
+[[segments]]
+id = "REVIEW"
+milestone = "GARDEN"
+before = 5
+after = 0
+
+[[open]]
+id = "Q-1"
+kind = "결정"
+rows = ["garden-layout"]
+question = "화단 모양을 어떻게 정할까"
+asked = "2036-01-03"
+
+[[history]]
+version = 1
+date = "2036-01-03"
+summary = "첫 계획"
+changed = ["GARDEN", "SHOW", "garden-layout", "REVIEW"]
+confirm = "합성 첫 판 확인"

@@ -66,3 +66,10 @@ max_file_mb = 5
 # 저장소 폴더 이름 = "명령". 아직 없으면 비워 두고, 첫 저장소 issue에서 만든다.
 # ax-model = "python -m pytest -q"
 # 구조 검사(금지 의존·순환): 규칙 파일은 구현 저장소에 두고 위 명령에 넣는다(복잡도 상한과 같은 틀, rules/engineering-principles.md 5절). 규칙이 없으면 미측정
+
+[plan]
+file = "<계획 파일 workspace 기준 경로>"
+pm_url = "<로컬 PM URL>"
+pm_project_id = "<PM 과제 ID>"
+# 도구는 읽지 않는다. 시험 설정을 만들 때 사람이 확인한다.
+test_group = "<시험 GitLab 그룹 경로>"

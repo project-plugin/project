@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""계획 도구 명령 입구."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+if __package__:
+    from . import config, planfile
+else:
+    import config
+    import planfile
+
+
+COMMANDS = {
+    "check": planfile.check,
+    "diff": planfile.diff,
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="계획 파일 도구")
+    parser.add_argument("--config", help="과제 설정 파일")
+    parser.add_argument("command", choices=COMMANDS)
+    parser.add_argument("args", nargs=argparse.REMAINDER, metavar="…")
+    args = parser.parse_args(argv)
+    try:
+        return COMMANDS[args.command](args.args, config_path=args.config)
+    except config.ConfigError as error:
+        print(error)
+        return 2
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
+    sys.exit(main())
