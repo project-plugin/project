@@ -171,7 +171,8 @@ class Sandbox(TestCase):
     def calls(self):
         if not self.calls_file.exists():
             return []
-        return [json.loads(line) for line in self.calls_file.read_text(encoding="utf-8").splitlines()]
+        with self.calls_file.open(encoding="utf-8") as stream:
+            return [json.loads(line) for line in stream]
 
     def writes(self):
         return [call for call in self.calls() if call.get("method") in {"POST", "PUT"}]

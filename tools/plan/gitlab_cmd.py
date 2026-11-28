@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import tomllib
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -176,18 +177,16 @@ def merged_file(settings: config.ProjectConfig, sha: str, path: str) -> bytes | 
 
 
 def _parse_plan(raw: bytes | None) -> dict:
-    if raw is None:
-        raise config.ConfigError("파일: 없음")
-    if len(raw) > planfile.MAX_BYTES:
-        raise config.ConfigError("파일: 크기")
     try:
-        data = tomllib.loads(raw.decode("utf-8"))
-    except (UnicodeError, tomllib.TOMLDecodeError):
-        raise config.ConfigError("TOML: 문법") from None
-    errors = planfile.validate_plan(data)
-    if errors:
-        raise config.ConfigError("\n".join(map(str, errors)))
-    return data
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "plan.toml"
+            if raw is not None:
+                path.write_bytes(raw)
+            return planfile.read_plan(path)
+    except planfile.PlanError as error:
+        raise config.ConfigError(str(error)) from None
+    except OSError:
+        raise config.ConfigError("파일: 읽기 실패") from None
 
 
 def read_merged_plan(settings: config.ProjectConfig) -> MergedPlan:
@@ -255,12 +254,19 @@ class ChangeTable:
     end: int
 
 
+def _mask_comment(match: re.Match[str]) -> str:
+    comment = match[0]
+    return "".join(
+        " " * len(content) + line[len(content):]
+        for content, line in zip(comment.splitlines(), comment.splitlines(keepends=True))
+    )
+
+
 class LedgerBody:
     # CP-12: 원장 형식 2의 계획 변경 첫 표와 갱신 줄만 읽고 쓴다.
     def __init__(self, description: str):
         self.lines = description.splitlines(keepends=True)
-        visible = _COMMENT.sub(lambda m: re.sub(r"[^\r\n]", " ", m[0]), description)
-        self.visible = visible.splitlines()
+        self.visible = _COMMENT.sub(_mask_comment, description).splitlines()
         self.first = next((i for i, line in enumerate(self.visible) if line.strip()), None)
         self.section = next(
             (i for i, line in enumerate(self.visible) if line.rstrip() == "### 계획 변경"),
@@ -437,10 +443,12 @@ def _token_item(explicit: str | None) -> str:
         return item
     path = Path.home() / ".config" / "project" / "user.toml"
     try:
+        try:
+            path.lstat()  # 끊어진 링크도 설정 경로가 있는 경우다.
+        except FileNotFoundError:
+            return ""
         with path.open("rb") as stream:
             configured = tomllib.load(stream).get("agent_token_item", "")
-    except FileNotFoundError:
-        return ""
     except (OSError, tomllib.TOMLDecodeError, UnicodeError):
         raise config.ConfigError("쓰기 토큰 설정 읽기 실패") from None
     if not isinstance(configured, str):
@@ -457,13 +465,12 @@ def _write_environment(explicit: str | None) -> dict[str, str]:
         print("GitLab 주체: glab 로그인 (봇 토큰 설정 없음)")
         return env
     try:
-        result = subprocess.run(
+        token = subprocess.run(
             [env.get("PLAN_SECURITY") or "security", "find-generic-password", "-s", item, "-w"],
             env=env, capture_output=True, text=True, encoding="utf-8", check=True,
-        )
-    except (OSError, UnicodeError, subprocess.SubprocessError):
-        raise ApplyError("멈춤: GitLab 토큰 없음", 2) from None
-    token = result.stdout.strip()
+        ).stdout.strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        token = ""
     if not token or "\0" in token:
         raise ApplyError("멈춤: GitLab 토큰 없음", 2)
     env["GITLAB_TOKEN"] = token
@@ -478,9 +485,11 @@ def _write(
         config.glab_api(settings, path, method=method, fields=fields, env=env)
     except config.ConfigError as error:
         reason = _glab_failure(error)
-        if reason in {"401", "403"}:
-            raise ApplyError(f"멈춤: GitLab 쓰기 거부 {reason}", 2) from None
-        raise ApplyError(f"실패 {slug} {reason}") from None
+    else:
+        return
+    if reason in {"401", "403"}:
+        raise ApplyError(f"멈춤: GitLab 쓰기 거부 {reason}", 2)
+    raise ApplyError(f"실패 {slug} {reason}")
 
 
 def _ledger_body(record: dict, path: str) -> LedgerBody:

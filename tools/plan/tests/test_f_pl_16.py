@@ -3,7 +3,7 @@
 from collections import Counter
 from unittest.mock import patch
 
-from tools.plan import config, gitlab_cmd
+from tools.plan import config, gitlab_cmd, planfile
 from tools.plan.tests.f16 import (
     CONFIRM, DUE, GROUP, ISSUES, LEDGER, MILESTONES, NEW, OLD, OLD_PERIOD,
     PERIOD, PLAN_PATH, PROJECT, START, TODAY, TOKEN, Sandbox,
@@ -246,6 +246,18 @@ class GitLabPlanTest(Sandbox):
         self.assertIn(header + "\r\n" + row, result)
         self.assertIn("같음 demo-alpha 원장에 있음", self.gitlab("plan"))
 
+    def test_f_pl_16_ac5_ledger_comment_line_boundaries(self):
+        original = LEDGER.replace("<!--", "<!--\u2028합성 주석", 1)
+        sha = self.commit(write_plan([package()]))
+        self.seed([milestone(due=OLD)], [ledger(description=original)])
+        self.gitlab("apply")
+        writes = self.writes()
+        self.assertEqual([write["resource"] for write in writes], [ISSUES + "/501"])
+        self.assertLedgerUpdate(
+            writes[0]["fields"]["description"], original,
+            f"워크 패키지 기간 {OLD_PERIOD} → {PERIOD} (계획 판 1)", sha,
+        )
+
     def test_f_pl_16_ac6_reads_only_validated_default_branch_ref(self):
         src = write_plan([package()])
         sha = self.commit(src)
@@ -258,6 +270,24 @@ class GitLabPlanTest(Sandbox):
         self.clear_calls()
         self.assertEqual(self.gitlab("apply", code=2), [f"그룹 {GROUP}", "history[1].confirm: 없음"])
         self.assertEqual([call["resource"] for call in self.calls()], [PROJECT])
+
+    def test_f_pl_16_ac6_gitlab_plan_matches_check_errors(self):
+        valid = write_plan([package()])
+        cases = {
+            "plan_format": valid.replace("plan_format = 1", "plan_format = 2", 1),
+            "unknown key": "unknown_key = 1\n" + valid,
+            "format": valid.replace("format = 1", "format = 2", 1),
+            "TOML": valid + "broken = [\n",
+            "size": valid + "#" * planfile.MAX_BYTES,
+        }
+        for case, source in cases.items():
+            with self.subTest(case=case):
+                self.commit(source)
+                self.clear_calls()
+                diagnostics = self.command("check", str(self.plan_file), code=2)
+                self.assertEqual(self.gitlab("plan", code=2), [f"그룹 {GROUP}", *diagnostics])
+                self.assertEqual([call["resource"] for call in self.calls()], [PROJECT])
+                self.assertEqual(self.writes(), [])
 
     def test_f_pl_16_ac7_conflicts_dont_block_other_rows(self):
         self.commit(write_plan([
@@ -321,6 +351,44 @@ class GitLabPlanTest(Sandbox):
         self.assertEqual(self.writes(), [])
         self.assertEqual([call for call in self.calls() if "security_item" in call], [])
         self.assert_token_is_scoped(writes_use_token=False)
+
+    def test_f_pl_16_ac9_dangling_user_config_stops_writes(self):
+        self.commit(write_plan([package()]))
+        self.user_file.symlink_to(self.root / "missing-user.toml")
+        self.assertIn("쓰기 토큰 설정 읽기 실패", self.gitlab("apply", code=2))
+        self.assertEqual(self.writes(), [])
+        self.assertEqual([call for call in self.calls() if "security_item" in call], [])
+
+    def test_f_pl_16_ac9_token_failures_have_no_exception_chain(self):
+        settings = config.load(self.settings)
+        self.seed(security="failed", fail=[{"method": "POST", "path": MILESTONES, "status": 403}])
+        with patch.dict("os.environ", self.env, clear=True):
+            with self.assertRaises(gitlab_cmd.ApplyError) as lookup:
+                gitlab_cmd._write_environment("synthetic-token")
+            with self.assertRaises(gitlab_cmd.ApplyError) as write:
+                gitlab_cmd._write(settings, "demo-alpha", {**self.env, "GITLAB_TOKEN": TOKEN},
+                                  MILESTONES, (), method="POST")
+        for failure, message in ((lookup, "멈춤: GitLab 토큰 없음"), (write, "멈춤: GitLab 쓰기 거부 403")):
+            with self.subTest(message=message):
+                error = failure.exception
+                self.assertEqual(str(error), message)
+                self.assertEqual(error.code, 2)
+                self.assertIsNone(error.__context__)
+                self.assertIsNone(error.__cause__)
+
+    def test_f_pl_16_ac9_invalid_token_lookup_invocation_stops_writes(self):
+        self.commit(write_plan([package()]))
+        for item, executable in (
+            (r"synthetic\u0000item", self.env["PLAN_SECURITY"]),
+            ("synthetic-token", str(self.root / "missing-security")),
+        ):
+            with self.subTest(item=item):
+                self.clear_calls()
+                self.user_file.write_text(f'agent_token_item = "{item}"\n', encoding="utf-8")
+                self.env["PLAN_SECURITY"] = executable
+                self.assertIn("멈춤: GitLab 토큰 없음", self.gitlab("apply", code=2))
+                self.assertEqual(self.writes(), [])
+                self.assertEqual([call for call in self.calls() if "security_item" in call], [])
 
     def test_f_pl_16_ac9_denied_write_never_falls_back(self):
         self.commit(write_plan(self.three_packages()))
