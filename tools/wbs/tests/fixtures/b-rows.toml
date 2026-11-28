@@ -1,0 +1,192 @@
+rows_format = 1
+
+[[groups]]
+"name" = "자갈 수조"
+"summary" = "자갈 수조 합성 요약"
+
+[[groups]]
+"name" = "해초 수조"
+"summary" = "해초 수조 합성 요약"
+
+[[groups]]
+"name" = "모래 수조"
+"summary" = "모래 수조 합성 요약"
+
+[[rows]]
+"key" = "b-01"
+"group" = "자갈 수조"
+"stage" = "수심 탐색"
+"activity" = "항목 1"
+"owner" = "담당 1"
+"start" = "2034-01-17"
+"end" = "2034-01-18"
+
+[[rows]]
+"key" = "b-02"
+"group" = "자갈 수조"
+"stage" = "물결 측정"
+"activity" = "항목 2"
+"owner" = "담당 2"
+"start" = "2034-01-22"
+"end" = "2034-01-24"
+
+[[rows]]
+"key" = "b-03"
+"group" = "자갈 수조"
+"stage" = "모형 촬영"
+"activity" = "항목 3"
+"owner" = "담당 3"
+"start" = "2034-01-27"
+"end" = "2034-01-30"
+
+[[rows]]
+"key" = "b-04"
+"group" = "자갈 수조"
+"stage" = "유량 점검"
+"activity" = "항목 4"
+"owner" = "담당 1"
+"start" = "2034-02-01"
+"end" = "2034-02-05"
+
+[[rows]]
+"key" = "b-05"
+"group" = "자갈 수조"
+"stage" = "수심 탐색"
+"activity" = "항목 5"
+"owner" = "담당 2"
+"start" = "2034-02-06"
+"end" = "2034-02-11"
+
+[[rows]]
+"key" = "b-06"
+"group" = "자갈 수조"
+"stage" = "물결 측정"
+"activity" = "항목 6"
+"owner" = "담당 3"
+"start" = "2034-02-11"
+"end" = "2034-02-17"
+
+[[rows]]
+"key" = "b-07"
+"group" = "자갈 수조"
+"stage" = "모형 촬영"
+"activity" = "항목 7"
+"owner" = "담당 1"
+"repeat" = "주 단위"
+
+[[rows]]
+"key" = "b-08"
+"group" = "해초 수조"
+"stage" = "수심 탐색"
+"activity" = "항목 8"
+"owner" = "담당 1"
+"start" = "2034-01-20"
+"end" = "2034-01-20"
+
+[[rows]]
+"key" = "b-09"
+"group" = "해초 수조"
+"stage" = "물결 측정"
+"activity" = "항목 9"
+"owner" = "담당 2"
+"start" = "2034-01-25"
+"end" = "2034-01-26"
+
+[[rows]]
+"key" = "b-10"
+"group" = "해초 수조"
+"stage" = "모형 촬영"
+"activity" = "항목 10"
+"owner" = "담당 3"
+"start" = "2034-01-30"
+"end" = "2034-02-01"
+
+[[rows]]
+"key" = "b-11"
+"group" = "해초 수조"
+"stage" = "유량 점검"
+"activity" = "항목 11"
+"owner" = "담당 1"
+"start" = "2034-02-04"
+"end" = "2034-02-07"
+
+[[rows]]
+"key" = "b-12"
+"group" = "해초 수조"
+"stage" = "수심 탐색"
+"activity" = "항목 12"
+"owner" = "담당 2"
+"start" = "2034-02-09"
+"end" = "2034-02-13"
+
+[[rows]]
+"key" = "b-13"
+"group" = "해초 수조"
+"stage" = "물결 측정"
+"activity" = "항목 13"
+"owner" = "담당 3"
+"start" = "2034-01-13"
+"end" = "2034-01-18"
+
+[[rows]]
+"key" = "b-14"
+"group" = "해초 수조"
+"stage" = "모형 촬영"
+"activity" = "항목 14"
+"owner" = "담당 1"
+"start" = "2034-01-18"
+"end" = "2034-01-24"
+
+[[rows]]
+"key" = "b-15"
+"group" = "모래 수조"
+"stage" = "수심 탐색"
+"activity" = "항목 15"
+"owner" = "담당 1"
+"start" = "2034-01-23"
+"end" = "2034-01-30"
+
+[[rows]]
+"key" = "b-16"
+"group" = "모래 수조"
+"stage" = "물결 측정"
+"activity" = "항목 16"
+"owner" = "담당 2"
+"start" = "2034-01-28"
+"end" = "2034-01-28"
+
+[[rows]]
+"key" = "b-17"
+"group" = "모래 수조"
+"stage" = "모형 촬영"
+"activity" = "항목 17"
+"owner" = "담당 3"
+"start" = "2034-02-02"
+"end" = "2034-02-03"
+
+[[rows]]
+"key" = "b-18"
+"group" = "모래 수조"
+"stage" = "유량 점검"
+"activity" = "항목 18"
+"owner" = "담당 1"
+"start" = "2034-02-07"
+"end" = "2034-02-09"
+
+[[rows]]
+"key" = "b-19"
+"group" = "모래 수조"
+"stage" = "수심 탐색"
+"activity" = "항목 19"
+"owner" = "담당 2"
+"start" = "2034-02-12"
+"end" = "2034-02-15"
+
+[[rows]]
+"key" = "b-20"
+"group" = "모래 수조"
+"stage" = "물결 측정"
+"activity" = "항목 20"
+"owner" = "담당 3"
+"start" = "2034-01-16"
+"end" = "2034-01-20"

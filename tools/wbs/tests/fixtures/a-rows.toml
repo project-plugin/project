@@ -1,0 +1,392 @@
+rows_format = 1
+
+[[groups]]
+"name" = "탐사 * 1"
+"summary" = "탐사 * 1 합성 요약"
+
+[[groups]]
+"name" = "탐사 ? 2"
+"summary" = "탐사 ? 2 합성 요약"
+
+[[groups]]
+"name" = "탐사 \" 3"
+"summary" = "탐사 \" 3 합성 요약"
+
+[[groups]]
+"name" = "탐사 ~ 4"
+"summary" = "탐사 ~ 4 합성 요약"
+
+[[rows]]
+"key" = "a-01"
+"group" = "탐사 * 1"
+"stage" = "광원 점검"
+"activity" = "항목 1"
+"owner" = "담당 1"
+"wp" = "north-scan"
+"deliverables" = "ART-X"
+"start" = "2032-01-17"
+"end" = "2032-01-17"
+
+[[rows]]
+"key" = "a-02"
+"group" = "탐사 * 1"
+"stage" = "별무리 기록"
+"activity" = "항목 2"
+"owner" = "담당 2"
+"start" = "2032-01-18"
+"end" = "2032-01-20"
+
+[[rows]]
+"key" = "a-03"
+"group" = "탐사 * 1"
+"stage" = "좌표 보정"
+"activity" = "항목 3"
+"owner" = "담당 3"
+"start" = "2032-01-23"
+"end" = "2032-01-26"
+
+[[rows]]
+"key" = "a-04"
+"group" = "탐사 * 1"
+"stage" = "천구 검사"
+"activity" = "항목 4"
+"owner" = "담당 1"
+"segment" = "N-SEG"
+
+[[rows]]
+"key" = "a-05"
+"group" = "탐사 * 1"
+"stage" = "관측 대조"
+"activity" = "항목 5"
+"owner" = "담당 2"
+"wp" = "north-scan"
+"deliverables" = "ART-X"
+"start" = "2032-02-02"
+"end" = "2032-02-07"
+
+[[rows]]
+"key" = "a-06"
+"group" = "탐사 * 1"
+"stage" = "광원 점검"
+"activity" = "항목 6"
+"owner" = "담당 3"
+"start" = "2032-02-07"
+"end" = "2032-02-13"
+
+[[rows]]
+"key" = "a-07"
+"group" = "탐사 * 1"
+"stage" = "별무리 기록"
+"activity" = "항목 7"
+"owner" = "담당 1"
+"start" = "2032-01-11"
+"end" = "2032-01-18"
+
+[[rows]]
+"key" = "a-08"
+"group" = "탐사 * 1"
+"stage" = "좌표 보정"
+"activity" = "항목 8"
+"owner" = "담당 2"
+"start" = "2032-01-16"
+"end" = "2032-01-16"
+
+[[rows]]
+"key" = "a-09"
+"group" = "탐사 * 1"
+"stage" = "천구 검사"
+"activity" = "항목 9"
+"owner" = "담당 3"
+"wp" = "north-scan"
+"deliverables" = "ART-X"
+"start" = "2032-01-21"
+"end" = "2032-01-22"
+
+[[rows]]
+"key" = "a-10"
+"group" = "탐사 * 1"
+"stage" = "성도 배포"
+"activity" = "항목 10"
+"owner" = "담당 1"
+"repeat" = "주 단위"
+"start" = "2031-12-30"
+"end" = "2032-02-14"
+
+[[rows]]
+"key" = "a-11"
+"group" = "탐사 ? 2"
+"stage" = "광원 점검"
+"activity" = "항목 11"
+"owner" = "담당 1"
+"start" = "2032-01-31"
+"end" = "2032-02-03"
+
+[[rows]]
+"key" = "a-12"
+"group" = "탐사 ? 2"
+"stage" = "별무리 기록"
+"activity" = "항목 12"
+"owner" = "담당 2"
+"start" = "2032-02-05"
+"end" = "2032-02-09"
+
+[[rows]]
+"key" = "a-13"
+"group" = "탐사 ? 2"
+"stage" = "좌표 보정"
+"activity" = "항목 13"
+"owner" = "담당 3"
+"wp" = "north-scan"
+"deliverables" = "ART-X"
+"start" = "2032-01-09"
+"end" = "2032-01-14"
+
+[[rows]]
+"key" = "a-14"
+"group" = "탐사 ? 2"
+"stage" = "천구 검사"
+"activity" = "항목 14"
+"owner" = "담당 1"
+"segment" = "N-SEG"
+
+[[rows]]
+"key" = "a-15"
+"group" = "탐사 ? 2"
+"stage" = "관측 대조"
+"activity" = "항목 15"
+"owner" = "담당 2"
+"start" = "2032-01-19"
+"end" = "2032-01-26"
+
+[[rows]]
+"key" = "a-16"
+"group" = "탐사 ? 2"
+"stage" = "광원 점검"
+"activity" = "항목 16"
+"owner" = "담당 3"
+"start" = "2032-01-24"
+"end" = "2032-01-24"
+
+[[rows]]
+"key" = "a-17"
+"group" = "탐사 ? 2"
+"stage" = "별무리 기록"
+"activity" = "항목 17"
+"owner" = "담당 1"
+"wp" = "north-scan"
+"deliverables" = "ART-X"
+"repeat" = "주 단위"
+
+[[rows]]
+"key" = "a-18"
+"group" = "탐사 ? 2"
+"stage" = "좌표 보정"
+"activity" = "항목 18"
+"owner" = "담당 2"
+"start" = "2032-02-03"
+"end" = "2032-02-05"
+
+[[rows]]
+"key" = "a-19"
+"group" = "탐사 ? 2"
+"stage" = "천구 검사"
+"activity" = "항목 19"
+"owner" = "담당 3"
+"start" = "2032-02-08"
+"end" = "2032-02-11"
+
+[[rows]]
+"key" = "a-20"
+"group" = "탐사 ? 2"
+"stage" = "관측 대조"
+"activity" = "항목 20"
+"owner" = "담당 1"
+"start" = "2032-01-12"
+"end" = "2032-01-16"
+
+[[rows]]
+"key" = "a-21"
+"group" = "탐사 \" 3"
+"stage" = "광원 점검"
+"activity" = "항목 21"
+"owner" = "담당 1"
+"wp" = "north-scan"
+"deliverables" = "ART-X"
+"start" = "2032-01-17"
+"end" = "2032-01-22"
+
+[[rows]]
+"key" = "a-22"
+"group" = "탐사 \" 3"
+"stage" = "별무리 기록"
+"activity" = "항목 22"
+"owner" = "담당 2"
+"start" = "2032-01-22"
+"end" = "2032-01-28"
+
+[[rows]]
+"key" = "a-23"
+"group" = "탐사 \" 3"
+"stage" = "좌표 보정"
+"activity" = "항목 23"
+"owner" = "담당 3"
+"start" = "2032-01-27"
+"end" = "2032-02-03"
+
+[[rows]]
+"key" = "a-24"
+"group" = "탐사 \" 3"
+"stage" = "천구 검사"
+"activity" = "항목 24"
+"owner" = "담당 1"
+"segment" = "N-SEG"
+
+[[rows]]
+"key" = "a-25"
+"group" = "탐사 \" 3"
+"stage" = "관측 대조"
+"activity" = "항목 25"
+"owner" = "담당 2"
+"wp" = "north-scan"
+"deliverables" = "ART-X"
+"start" = "2032-02-06"
+"end" = "2032-02-07"
+
+[[rows]]
+"key" = "a-26"
+"group" = "탐사 \" 3"
+"stage" = "광원 점검"
+"activity" = "항목 26"
+"owner" = "담당 3"
+"start" = "2032-01-10"
+"end" = "2032-01-12"
+
+[[rows]]
+"key" = "a-27"
+"group" = "탐사 \" 3"
+"stage" = "별무리 기록"
+"activity" = "항목 27"
+"owner" = "담당 1"
+"start" = "2032-01-15"
+"end" = "2032-01-18"
+
+[[rows]]
+"key" = "a-28"
+"group" = "탐사 \" 3"
+"stage" = "좌표 보정"
+"activity" = "항목 28"
+"owner" = "담당 2"
+"start" = "2032-01-20"
+"end" = "2032-01-24"
+
+[[rows]]
+"key" = "a-29"
+"group" = "탐사 \" 3"
+"stage" = "천구 검사"
+"activity" = "항목 29"
+"owner" = "담당 3"
+"wp" = "north-scan"
+"deliverables" = "ART-X"
+"repeat" = "주 단위"
+
+[[rows]]
+"key" = "a-30"
+"group" = "탐사 \" 3"
+"stage" = "관측 대조"
+"activity" = "항목 30"
+"owner" = "담당 1"
+"start" = "2032-01-30"
+"end" = "2032-02-05"
+
+[[rows]]
+"key" = "a-31"
+"group" = "탐사 ~ 4"
+"stage" = "광원 점검"
+"activity" = "항목 31"
+"owner" = "담당 1"
+"start" = "2032-02-04"
+"end" = "2032-02-11"
+
+[[rows]]
+"key" = "a-32"
+"group" = "탐사 ~ 4"
+"stage" = "별무리 기록"
+"activity" = "항목 32"
+"owner" = "담당 2"
+"start" = "2032-01-08"
+"end" = "2032-01-08"
+
+[[rows]]
+"key" = "a-33"
+"group" = "탐사 ~ 4"
+"stage" = "좌표 보정"
+"activity" = "항목 33"
+"owner" = "담당 3"
+"wp" = "north-scan"
+"deliverables" = "ART-X"
+"start" = "2032-01-13"
+"end" = "2032-01-14"
+
+[[rows]]
+"key" = "a-34"
+"group" = "탐사 ~ 4"
+"stage" = "천구 검사"
+"activity" = "항목 34"
+"owner" = "담당 1"
+"segment" = "N-SEG"
+
+[[rows]]
+"key" = "a-35"
+"group" = "탐사 ~ 4"
+"stage" = "관측 대조"
+"activity" = "항목 35"
+"owner" = "담당 2"
+"start" = "2032-01-23"
+"end" = "2032-01-26"
+
+[[rows]]
+"key" = "a-36"
+"group" = "탐사 ~ 4"
+"stage" = "광원 점검"
+"activity" = "항목 36"
+"owner" = "담당 3"
+"start" = "2032-01-28"
+"end" = "2032-02-01"
+
+[[rows]]
+"key" = "a-37"
+"group" = "탐사 ~ 4"
+"stage" = "별무리 기록"
+"activity" = "항목 37"
+"owner" = "담당 1"
+"wp" = "north-scan"
+"deliverables" = "ART-X"
+"start" = "2032-02-02"
+"end" = "2032-02-07"
+
+[[rows]]
+"key" = "a-38"
+"group" = "탐사 ~ 4"
+"stage" = "좌표 보정"
+"activity" = "항목 38"
+"owner" = "담당 2"
+"start" = "2032-02-07"
+"end" = "2032-02-13"
+
+[[rows]]
+"key" = "a-39"
+"group" = "탐사 ~ 4"
+"stage" = "천구 검사"
+"activity" = "항목 39"
+"owner" = "담당 3"
+"start" = "2032-01-11"
+"end" = "2032-01-18"
+
+[[rows]]
+"key" = "a-40"
+"group" = "탐사 ~ 4"
+"stage" = "관측 대조"
+"activity" = "항목 40"
+"owner" = "담당 1"
+"start" = "2032-01-16"
+"end" = "2032-01-16"
