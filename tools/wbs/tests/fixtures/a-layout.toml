@@ -1,0 +1,61 @@
+layout_format = 1
+title = "별자리 원형"
+period_note = "합성 기간 a"
+stages = ["광원 점검", "별무리 기록", "좌표 보정", "천구 검사", "관측 대조", "성도 배포"]
+
+[sheets]
+"master" = "별자리 원형"
+"wbs" = "별자리 활동"
+"progress" = "별자리 실적"
+"holidays" = "별자리 쉼표"
+
+[labels]
+"wbs번호" = "번호"
+"stage" = "단계"
+"group" = "과제"
+"activity" = "활동"
+"deliverables" = "산출물"
+"owner" = "담당"
+"repeat" = "주기"
+"plan_start" = "계획 시작"
+"plan_end" = "계획 끝"
+"plan_days" = "계획 일수"
+"weight" = "가중치"
+"actual_start" = "실적 시작"
+"actual_end" = "실적 끝"
+"done" = "완료율"
+"status" = "상태"
+"plan_progress" = "계획 진척"
+"note" = "비고"
+"key" = "행 키"
+"work_package" = "워크 패키지"
+"assumed" = "(가정)"
+
+[labels.state]
+"repeat" = "되풀이"
+"done" = "완료"
+"late" = "지연"
+"draft" = "초안"
+"doing" = "진행 중"
+"start_late" = "착수 지연"
+"waiting" = "대기"
+
+[labels.light]
+"green" = "녹색"
+"yellow" = "황색"
+"red" = "적색"
+
+[sections]
+"milestones" = "별자리 표지점"
+"groups" = "별자리 탐사단"
+"externals" = "별자리 참관"
+
+[[holidays]]
+"date" = "2032-01-20"
+"name" = "합성 쉼 1"
+"kind" = "공통"
+
+[[holidays]]
+"date" = "2032-04-30"
+"name" = "합성 쉼 2"
+"kind" = "공통"

@@ -1,0 +1,56 @@
+layout_format = 1
+title = "수조 달력"
+period_note = "합성 기간 b"
+stages = ["수심 탐색", "물결 측정", "모형 촬영", "유량 점검"]
+
+[sheets]
+"master" = "수조 달력"
+"wbs" = "수조 '활동"
+"progress" = "수조 측정"
+"holidays" = "수조 휴일"
+
+[labels]
+"wbs번호" = "번호"
+"stage" = "단계"
+"group" = "과제"
+"activity" = "활동"
+"deliverables" = "산출물"
+"owner" = "담당"
+"repeat" = "주기"
+"plan_start" = "계획 시작"
+"plan_end" = "계획 끝"
+"plan_days" = "계획 일수"
+"weight" = "가중치"
+"actual_start" = "실적 시작"
+"actual_end" = "실적 끝"
+"done" = "완료율"
+"status" = "상태"
+"plan_progress" = "계획 진척"
+"note" = "비고"
+"key" = "행 키"
+"work_package" = "워크 패키지"
+"assumed" = "[임시]"
+
+[labels.state]
+"repeat" = "순환"
+"done" = "마감됨"
+"late" = "기한 초과"
+"draft" = "중간본"
+"doing" = "작업 중"
+"start_late" = "미착수"
+"waiting" = "예정"
+
+[labels.light]
+"green" = "맑음"
+"yellow" = "구름"
+"red" = "비"
+
+[sections]
+"milestones" = "수조 이정표"
+"groups" = "수조 정비단"
+"externals" = "수조 관람"
+
+[[holidays]]
+"date" = "2034-01-24"
+"name" = "가상 쉼"
+"kind" = "합동"
