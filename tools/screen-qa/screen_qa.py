@@ -20,8 +20,12 @@ NETWORK_TIMEOUT_SECONDS = 30
 CLICK_TIMEOUT_MS = 2000
 VISIBLE = """elements => elements.some(element => {
     const box = element.getBoundingClientRect();
-    if (!box.width || !box.height || getComputedStyle(element).visibility !== 'visible') return false;
-    return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    const left = Math.max(box.left, 0);
+    const top = Math.max(box.top, 0);
+    const right = Math.min(box.right, window.innerWidth);
+    const bottom = Math.min(box.bottom, window.innerHeight);
+    if (right <= left || bottom <= top) return false;
+    return element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
 })"""
 BAR_WIDTH = """(element, axis) => {
     const css = getComputedStyle(element);

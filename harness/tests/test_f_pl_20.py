@@ -7,6 +7,7 @@ from hashlib import sha256
 from io import StringIO
 from itertools import combinations, product
 from pathlib import Path
+from shutil import which
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase, mock
@@ -324,6 +325,62 @@ class ScreenQATest(TestCase):
         self.assertEqual((code, stderr), (1, ""))
         self.assertEqual(stdout.count(" 미확인 — 기준 없음 "), 5)
         self.assertTrue(stdout.endswith("완료 2조합 5줄\n"))
+
+    def test_f_pl_20_ac6_observe_uses_viewport_overlap_for_visibility(self):
+        node = which("node")
+        if node is None:
+            self.skipTest("보임 판정 JavaScript 실행에 Node.js 필요")
+
+        scenario = (
+            section("합성", (1,), basis="#tall")
+            + "| 긴요소 | 보임:#tall | 보임 |\n"
+            + "| 창밖 | 안보임:#scrolled-out | 안 보임 |\n"
+            + "| 가운데가림 | 안보임:#covered | 안 보임 |\n"
+        )
+        self.assertEqual(self.combos(scenario)[0], 0)
+        page = FakePage()
+
+        def evaluate(expression, *, top, covered=False):
+            script = f"""
+const window = {{ innerWidth: 800, innerHeight: 600 }};
+const box = {{ x: -40, y: {top}, width: 240, height: 3000,
+              left: -40, top: {top}, right: 200, bottom: {top + 3000} }};
+const child = {{}};
+const element = {{
+    getBoundingClientRect: () => box,
+    contains: hit => hit === element || hit === child,
+}};
+const getComputedStyle = () => ({{ visibility: 'visible' }});
+const document = {{
+    elementFromPoint(x, y) {{
+        if (x < 0 || x >= window.innerWidth || y < 0 || y >= window.innerHeight) return null;
+        if (x < box.left || x >= box.right || y < box.top || y >= box.bottom) return null;
+        if (x === 100 && y === 310) return {str(covered).lower()} ? {{}} : child;
+        return element;
+    }},
+}};
+process.stdout.write(JSON.stringify(({expression})([element])));
+"""
+            result = subprocess.run([node], input=script, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout == "true"
+
+        page.locator("#tall").evaluate_all.side_effect = lambda expression: evaluate(expression, top=20)
+        page.locator("#scrolled-out").evaluate_all.side_effect = lambda expression: evaluate(expression, top=-3100)
+        page.locator("#covered").evaluate_all.side_effect = lambda expression: evaluate(expression, top=20, covered=True)
+        with self.browser(page):
+            code, stdout, stderr = self.invoke(
+                "observe", "--url", URL, "--scenario", self.scenario, "--screen", "합성",
+                "--combos", self.out / "combos.txt",
+            )
+        self.assertEqual((code, stderr), (0, ""), stdout)
+        self.assertEqual(stdout.splitlines(), [
+            "1 오류 통과 오류=0 combo-1.png",
+            "1 긴요소 통과 보임=true combo-1.png",
+            "1 창밖 통과 보임=false combo-1.png",
+            "1 가운데가림 통과 보임=false combo-1.png",
+            "완료 1조합 4줄",
+        ])
 
     def test_f_pl_20_ac6_observe_reopens_target_and_continues_after_missing_click(self):
         scenario = LOGIN + "\n" + section("합성", (2,)).replace("값0 | 없음", "값0 | click:#missing")
