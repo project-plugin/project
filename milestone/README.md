@@ -34,7 +34,7 @@
 | 마스터 | 분해·배정·결과 회수, 리뷰용 diff, Draft 해제(게이트), 기록, 요약 회의록, 인수인계서 | 전부 | **issue·댓글·라벨·MR·Draft 해제·push를 혼자 한다** |
 | 판단 역할 (격리 호출 대상은 [격리 호출](../council/isolation.md#어느-역할에-쓰나) 표, 그 밖은 직접 읽기. 툴별 에이전트는 [툴 표](../README.md#새-과제에-붙이기)) | 검토, 코드 리뷰(마스터가 준 diff 파일), QA 판정 | 읽기 전용 | 없음 |
 | 구현자 ([implementer](../agents/implementer.md)) | 저장소 issue 하나 구현, 로컬 커밋, 보고 파일 | 편집 + 셸 | **없음** (push·glab 쓰지 않음) |
-| 실행자 ([runner](../agents/runner.md)) | `verify`, 6단계 worktree·구동, 7단계 시나리오 실행, 증거 수집 | 읽기 + 셸, 편집 없음 | **없음** |
+| 실행자 ([runner](../agents/runner.md)) | `verify`, 6단계 구동·측정, 7단계 시나리오 실행, 증거 수집 | 읽기 + 셸, 편집 없음 | **없음** |
 | 디자이너 ([designer](../agents/designer.md)) | 시안 버전 폴더 쓰기, 시안 도구 실행 | 편집 + 셸 | **없음** |
 
 - GitLab에 닿는 주체를 마스터 하나로 두는 것은 **지시문**이다. 서버가 막는 것은 봇 토큰 요청의 보호 branch merge·push뿐이다([Git 절차](../rules/git-workflow.md#6-누가-무엇을)). 같은 PC에 사람 로그인이 남아 있어 구현자·실행자와 `GITLAB_TOKEN` 없이 부른 마스터 명령은 사람 계정으로 쓸 수 있다. 실행자의 "편집 없음"도 지시문이고, 실행 전후 `git status` 확인은 보조 수단이다.

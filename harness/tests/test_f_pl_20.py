@@ -49,11 +49,22 @@ class FakePage:
         self.on_submit = on_submit
         self.locators = {}
         self.fills = {}
+        self.now = 0.0
+        self.timers = []
+        self.visits = []
 
     def on(self, event, handler):
         self.events[event] = handler
 
+    def remove_listener(self, event, handler):
+        assert self.events.pop(event) is handler
+
+    def emit(self, event, value):
+        if event in self.events:
+            self.events[event](value)
+
     def goto(self, url, *, wait_until):
+        self.visits.append(url)
         self.url = url
         self.wait_for_load_state(wait_until)
         if self.on_open:
@@ -61,6 +72,12 @@ class FakePage:
 
     def wait_for_load_state(self, state):
         assert state == "networkidle", state
+
+    def wait_for_timeout(self, milliseconds):
+        self.now += milliseconds / 1000
+        while self.timers and self.timers[0][0] <= self.now:
+            _, callback = self.timers.pop(0)
+            callback()
 
     def locator(self, selector):
         if selector not in self.locators:
@@ -132,7 +149,7 @@ class ScreenQATest(TestCase):
 
     def test_f_pl_20_ac4_pairwise_and_screen_limits(self):
         cases = (
-            (section("합성", (9, 9, 2)), "쌍 전부 81개"),
+            (section("합성", (9, 9, 2)), "이 도구가 고른 쌍 전부 81개"),
             (section("처음", (8, 6)) + section("합성", (8, 6)), "화면 합계 96개"),
         )
         for scenario, message in cases:
@@ -148,8 +165,10 @@ class ScreenQATest(TestCase):
         scenario = section("처음", (4, 3, 2, 2)) + section("합성", (4, 3, 2, 2, 1))
         self.assertEqual(self.combos(scenario, "처음"), (0, "전수 48개\n", ""))
         self.assertEqual(len(self.rows()[0]), 48)
-        self.assertEqual(self.combos(scenario)[0], 0)
-        rows, _ = self.rows()
+        summary = "쌍 전부 12개 (전수 96개 > 상한 64)"
+        self.assertEqual(self.combos(scenario), (0, summary + "\n", ""))
+        rows, last = self.rows()
+        self.assertEqual(last, summary)
         self.assertEqual(len(rows), 12)
         for first, second in combinations(range(5), 2):
             sizes = (4, 3, 2, 2, 1)
@@ -172,6 +191,21 @@ class ScreenQATest(TestCase):
                 self.assertIn("미확인", stderr)
                 self.assertFalse((self.out / "combos.txt").exists())
 
+    def test_f_pl_20_ac4_failed_combos_removes_previous_output(self):
+        for exit_code, scenario in [(1, section("합성", (9, 9, 2))), (2, section("다른화면", (2,)))]:
+            with self.subTest(exit_code=exit_code):
+                self.assertEqual(self.combos(section("합성", (2,)))[0], 0)
+                combos = self.out / "combos.txt"
+                self.assertTrue(combos.is_file())
+                self.assertEqual(self.combos(scenario)[0], exit_code)
+                self.assertFalse(combos.exists())
+
+        self.assertEqual(self.combos(section("합성", (2,)))[0], 0)
+        with self.assertRaises(SystemExit) as error:
+            self.invoke("combos", "--scenario", self.scenario, "--screen", "합성", "--limit", 65)
+        self.assertEqual(error.exception.code, 2)
+        self.assertFalse((self.out / "combos.txt").exists())
+
     @contextmanager
     def browser(self, *pages):
         engine = mock.MagicMock()
@@ -183,7 +217,8 @@ class ScreenQATest(TestCase):
 
         remaining = iter(pages)
         with mock.patch.object(screen_qa, "browser_engine", return_value=nullcontext((engine, RuntimeError, TimeoutError))), \
-             mock.patch.object(screen_qa, "browser_page", side_effect=browser_page):
+             mock.patch.object(screen_qa, "browser_page", side_effect=browser_page), \
+             mock.patch.object(screen_qa, "monotonic", side_effect=lambda: sum(page.now for page in pages)):
             yield engine
 
     def test_f_pl_20_ac3_first_screen_reports_status_and_redacts_raw_details(self):
@@ -225,6 +260,33 @@ class ScreenQATest(TestCase):
             self.assertNotIn(value, stdout)
             self.assertNotIn(value, (self.out / "errors.raw.txt").read_text(encoding="utf-8"))
 
+    def test_f_pl_20_ac3_login_without_navigation_counts_delayed_fetch_error(self):
+        self.scenario.write_text(LOGIN, encoding="utf-8")
+        request = object()
+
+        def on_submit(page):
+            page.locator("#welcome").count.return_value = 1
+
+            def finish_fetch():
+                page.emit("requestfinished", request)
+                page.events["console"](SimpleNamespace(type="error", text="synthetic fetch error", location={}))
+
+            page.timers.extend([
+                (0.3, lambda: page.emit("request", request)),
+                (0.65, finish_fetch),
+            ])
+
+        page = FakePage(on_submit=on_submit)
+        welcome = page.locator("#welcome")
+        welcome.wait_for.side_effect = lambda **_: self.assertEqual(welcome.count(), 1)
+        with self.browser(page), mock.patch.dict("os.environ", SCREEN_QA_USER="synthetic-admin",
+                                                 SCREEN_QA_PASSWORD="synthetic-password"):
+            code, stdout, stderr = self.invoke("first-screen", "--url", URL, "--overlay", "#overlay",
+                                               "--login", self.scenario)
+        self.assertEqual((code, stderr), (1, ""))
+        self.assertEqual(page.visits, [URL])
+        self.assertRegex(stdout.splitlines()[1], r"^after-login .* console_errors=[1-9]\d* ")
+
     def test_f_pl_20_ac6_observe_filters_headless_and_distinguishes_absence(self):
         scenario = (
             f"### 조합: 합성\n\n기준: #screen\n\n{AXES}\n{ENVIRONMENT}\n\n{ITEMS}\n"
@@ -262,6 +324,30 @@ class ScreenQATest(TestCase):
         self.assertEqual((code, stderr), (1, ""))
         self.assertEqual(stdout.count(" 미확인 — 기준 없음 "), 5)
         self.assertTrue(stdout.endswith("완료 2조합 5줄\n"))
+
+    def test_f_pl_20_ac6_observe_reopens_target_and_continues_after_missing_click(self):
+        scenario = LOGIN + "\n" + section("합성", (2,)).replace("값0 | 없음", "값0 | click:#missing")
+        self.assertEqual(self.combos(scenario)[0], 0)
+        target = URL + "screen"
+        missing, present = [FakePage(on_submit=lambda page: setattr(page, "url", URL + "home"))
+                            for _ in range(2)]
+        missing.locator("#missing").click.side_effect = TimeoutError
+        present.locator("#screen").evaluate_all.return_value = True
+        with self.browser(missing, present), mock.patch.dict("os.environ", SCREEN_QA_USER="synthetic-admin",
+                                                             SCREEN_QA_PASSWORD="synthetic-password"):
+            code, stdout, stderr = self.invoke("observe", "--url", target, "--scenario", self.scenario,
+                                               "--screen", "합성", "--combos", self.out / "combos.txt",
+                                               "--login", self.scenario)
+        self.assertEqual((code, stderr), (1, ""))
+        self.assertEqual(missing.visits, [target, target])
+        self.assertEqual(present.visits, [target, target])
+        self.assertEqual(stdout.splitlines(), [
+            "login result=통과",
+            "1 오류 미확인 — 조작 대상 없음 -",
+            "login result=통과",
+            "2 오류 통과 오류=0 combo-2.png",
+            "완료 2조합 2줄",
+        ])
 
     def test_f_pl_20_ac10_bundle_preserves_non_utf8_file(self):
         material = self.root / "binary.txt"
