@@ -191,7 +191,8 @@ def data_rules(problems: Problems) -> list[str] | None:
     """
     path = _config.config_path()
     if path is None:
-        problems.add(2, "과제 설정(project.toml)을 찾지 못해 보호 데이터 여부를 알 수 없습니다. --asset은 복사하지 않습니다")
+        # 찾아본 경로는 check_out()에서 stderr로 한 번 출력한다.
+        problems.add(2, "보호 데이터 여부를 알 수 없어 --asset을 복사하지 않습니다")
         return None
     try:
         with path.open("rb") as f:

@@ -104,6 +104,14 @@ class LedgerFileTest(unittest.TestCase):
             body = body.replace("## 계획", "대체됨: doc#80\n\n## 계획")
             self.assertEqual(offline(root, body).returncode, 0)
 
+            replaced = "대체됨: doc#80\n" + ledger()
+            result = offline(root, replaced)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("대체된 원장, 검사 제외", result.stdout)
+            code, stdout = gate(v2([replaced, ledger()]))
+            self.assertEqual(code, 0, stdout)
+            self.assertIn("대체됨, 제외", stdout)
+
     def test_f_pl_22_ac3_issue_and_ac_coverage(self):
         acs = [f"F-AB-01-AC{i}" for i in range(1, 6)]
         rows = [row(ac) for ac in acs]
@@ -212,6 +220,13 @@ class DocMrsTest(unittest.TestCase):
             result = world.fetch(data=responses() | {doc_mrs_path(): {"__exit__": 1}})
             self.assertEqual(result.returncode, 2, result.stdout)
             self.assertEqual(world.snapshots(), [])
+            full_page = DOC_MRS + [FIRST | {"iid": 100 + offset} for offset in range(100 - len(DOC_MRS))]
+            result = world.fetch(data=responses() | {doc_mrs_path(): full_page})
+            self.assertEqual(result.returncode, 2, result.stdout)
+            self.assertEqual(result.stdout.count("문서 MR 목록이 100개여서 다음 페이지가 있을 수 있습니다"), 1)
+            self.assertNotIn("(G14)", result.stdout)
+            self.assertNotIn("(G15)", result.stdout)
+            self.assertEqual(world.snapshots(), [])
 
 
 class DiagnosticsTest(unittest.TestCase):
@@ -245,11 +260,17 @@ class DiagnosticsTest(unittest.TestCase):
             docs.mkdir(parents=True)
             (docs / "project.toml").write_text("[git]\n", encoding="utf-8")
             env = os.environ | {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-            result = run_check("bundle.py", workspace, "--out", str(root / "out"), "--file", "x", env=env)
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-            self.assertEqual(result.stderr.count("찾아본 경로:"), 1, result.stderr)
-            self.assertIn(str(root / "docs" / "project.toml"), result.stderr)
-            self.assertNotIn("찾아본 경로:", result.stdout)
+            out = root / "out"
+            asset = root / "x.png"
+            asset.write_bytes(b"\x89PNG\r\n\x1a\n")
+            for option, source in (("--file", "x"), ("--asset", str(asset))):
+                with self.subTest(option=option):
+                    result = run_check("bundle.py", workspace, "--out", str(out), option, source, env=env)
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    self.assertEqual(result.stderr.count("과제 설정을 찾지 못함 (찾아본 경로:"), 1, result.stderr)
+                    self.assertIn(str(root / "docs" / "project.toml"), result.stderr)
+                    self.assertNotIn("찾아본 경로:", result.stdout)
+                    self.assertFalse(out.exists())
 
     def test_f_pl_22_ac6_absorbed_issue_with_no_ac_table(self):
         for body in ("## 할 일\n\n합성", "## 완료 조건\n\n표 없음", ""):

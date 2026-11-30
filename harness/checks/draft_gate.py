@@ -230,14 +230,14 @@ def ledger_format(lines: list[str]) -> int | None:
     return 1
 
 
-def read_ledger(entry: dict, schemas: dict | str | None = None, *, check_replaced: bool = False) -> Ledger:
+def read_ledger(entry: dict, schemas: dict | str | None = None) -> Ledger:
     """`schemas`가 없으면 원장 템플릿(TEMPLATE)에서 읽는다(trace.py가 그렇게 부른다)."""
     lib = _lib()
     lines = lib.visible_lines(lib.normalize(entry["description"] or ""))
     ledger = Ledger(f"{entry['project']}#{entry['iid']}", lines)
     ledger.replaced = any(line.startswith(REPLACED_LINE) for line in lines)
     ledger.fmt = ledger_format(lines)
-    if (ledger.replaced and not check_replaced) or ledger.fmt is None:
+    if ledger.replaced or ledger.fmt is None:
         return ledger
     heading, columns = OLD_WORK_HEADING, OLD_WORK_COLUMNS
     if ledger.fmt >= 2:
@@ -868,6 +868,7 @@ def load_snapshot(path: Path) -> tuple[dict, str]:
     return snap, hashlib.sha256(data).hexdigest()
 
 
+# CP-9: 스냅숏 판별 필수 키를 고른다.
 def snapshot_keys(snap: object) -> tuple[str, ...]:
     if isinstance(snap, dict):
         if "snapshot_version" not in snap and snap.get("version") == 1:
@@ -1026,14 +1027,18 @@ def fetch_ledgers(glab: Glab, ledger_project: str, mr: dict) -> list[dict]:
     return [pick_ledger(raw, ledger_project) for raw in glab.get(path, paginate=True)]
 
 
+# CP-9: 문서 저장소의 마일스톤 MR 목록을 받는다.
 def fetch_doc_mrs(glab: Glab, ledger_project: str, mr: dict) -> list[dict]:
     if not mr["milestone"]:
         return []
     slug = quote(mr["milestone"]["title"] or "", safe="")
-    path = f"projects/{quote(ledger_project, safe='')}/merge_requests?milestone={slug}&state=all&per_page=100"
+    page_size = 100
+    path = f"projects/{quote(ledger_project, safe='')}/merge_requests?milestone={slug}&state=all&per_page={page_size}"
     raw_mrs = glab.get(path)
     if not isinstance(raw_mrs, list):
         raise _lib().InputError(f"문서 MR 목록이 배열이 아닙니다: {path}")
+    if len(raw_mrs) == page_size:
+        raise _lib().InputError(f"문서 MR 목록이 {page_size}개여서 다음 페이지가 있을 수 있습니다")
     return [pick_doc_mr(raw) for raw in raw_mrs]
 
 
@@ -1157,14 +1162,17 @@ def check_issue_file(path: str, board: Board, verdict: Verdict) -> None:
         verdict.add(1, f"일감 행 없음 {ref} ({path})")
 
 
+# CP-8: 원장 본문 파일에 게이트와 같은 입력 규칙을 적용한다.
 def check_ledger_file(path: str, issues: list[str]) -> int:
     try:
         body = read_body(path)
     except _lib().InputError as exc:
         return fail_input(str(exc))
-    ledger = read_ledger({"description": body, "project": "", "iid": ""}, check_replaced=True)
+    ledger = read_ledger({"description": body, "project": "", "iid": ""})
     verdict = Verdict()
-    if ledger_input_ok(ledger, verdict, False):
+    if ledger.replaced:
+        print(f"{PREFIX} 대체된 원장, 검사 제외")
+    elif ledger_input_ok(ledger, verdict, False):
         for board in select_one(ledger, verdict):
             for issue in issues:
                 check_issue_file(issue, board, verdict)
