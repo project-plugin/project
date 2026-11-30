@@ -1,12 +1,13 @@
 """F-PL-21 짧은 경로. GitLab 모양의 합성 응답만 쓴다."""
 
+import hashlib
 import json
 import re
 import tempfile
 import unittest
 
 from test_draft_gate import (
-    DOC, HEAD, OTHER, PROJECT, REPO, FakeWorld, enc, gate, ledger, raw_mr, responses, snapshot, work,
+    DOC, HEAD, OTHER, PROJECT, REPO, FakeWorld, enc, ledger, md_table, raw_mr, responses, work,
 )
 
 EARLY = "2030-01-02T09:00:00.000+09:00"
@@ -80,6 +81,16 @@ class ShortPathTest(unittest.TestCase):
         self.fetch(live_data(), 0, mr_ref=f"{REPO}!6")
         self.fetch(live_data(head_pipeline=None), 0)
 
+    def test_f_pl_21_ac2_unrelated_legacy_and_unreadable_ledgers(self):
+        old_work = md_table(["저장소", "MR"], [["repo-b", "!6"]])
+        ledgers = [
+            {"iid": 7, "description": f"## 저장소별 일감\n\n{old_work}\n"},
+            {"iid": 8, "description": ""},
+            {"iid": 9, "description": "원장 형식: 2\n\n## 일감\n\n표 없음\n"},
+            {"iid": 10, "description": {"body": "문자열 형식 아님"}},
+        ]
+        self.fetch(live_data() | {LEDGERS: ledgers}, 0)
+
     def test_f_pl_21_ac2_block_fields_and_verdict(self):
         changes = [
             ("", "S1"),
@@ -130,12 +141,22 @@ class ShortPathTest(unittest.TestCase):
                 self.assertIn("push 이벤트가 없습니다", result.stdout)
 
     def test_f_pl_21_ac2_head_pipeline_and_review_note(self):
-        self.fetch(live_data(sha=OTHER), 1, ["S4"])
-        self.fetch(live_data(head_pipeline={"sha": HEAD, "status": "failed"}), 1, ["S4"])
-        for replacement in ({"body": f"리뷰 head: {OTHER}"}, {"system": True}, {"body": "리뷰 head 없음"}):
+        _, head = self.fetch(live_data(sha=OTHER), 1, ["S4"])
+        self.assertIn("판정 head가 MR의 판정 기준 SHA와 일치하지 않습니다 (S4)", head.stdout)
+        _, pipeline = self.fetch(live_data(head_pipeline={"sha": HEAD, "status": "failed"}), 1, ["S4"])
+        self.assertIn("MR head 파이프라인 상태가 success가 아닙니다 (S4)", pipeline.stdout)
+        _, review_head = self.fetch(live_data(BLOCK.replace(f"끝남 — {HEAD}", f"끝남 — {OTHER}")), 1, ["S5"])
+        self.assertIn("코드 리뷰 줄의 리뷰 head가 판정 head와 일치하지 않습니다 (S5)", review_head.stdout)
+        cases = [
+            ({"body": f"리뷰 head: {OTHER}"}, "리뷰 MR 댓글의 리뷰 head가 코드 리뷰 줄의 head와 일치하지 않습니다"),
+            ({"system": True}, "리뷰 링크가 가리키는 MR 일반 댓글이 없습니다"),
+            ({"body": "리뷰 head 없음"}, "리뷰 MR 댓글에 유효한 리뷰 head 줄이 없습니다"),
+        ]
+        for replacement, reason in cases:
             with self.subTest(replacement=replacement):
                 review = note(6, "MergeRequest", 41, body=f"리뷰 head: {HEAD}") | replacement
-                self.fetch(live_data() | {MR_NOTES: [review]}, 1, ["S5"])
+                _, result = self.fetch(live_data() | {MR_NOTES: [review]}, 1, ["S5"])
+                self.assertIn(f"{reason} (S5)", result.stdout)
 
     def test_f_pl_21_ac3_ledger_or_missing_closes_and_api_error(self):
         linked = {"iid": 7, "description": ledger(works=[work(mr="-")], mrs=[])}
@@ -176,11 +197,26 @@ class ShortPathTest(unittest.TestCase):
                 self.assertEqual(wrong_mode.returncode, 2)
                 self.assertEqual(world.calls(), reads)
 
-    def test_f_pl_21_ac3_legacy_no_ledger_snapshot_retains_verdict(self):
-        code, output = gate(snapshot(ledgers=[]))
-        self.assertEqual(code, 1)
-        self.assertIn("이 MR이 걸린 원장이 없습니다", output)
-        self.assertEqual(FAILURE.findall(output), [])
+    def test_f_pl_21_ac3_no_ledger_without_flag_retains_verdict(self):
+        with tempfile.TemporaryDirectory() as folder:
+            world = FakeWorld(folder)
+            result = world.fetch(data=live_data(milestone=raw_mr()["milestone"]))
+            path, = world.snapshots()
+            stored = path.read_bytes()
+            snap = json.loads(stored)
+            expected = (
+                f"[draft-gate] MR {PROJECT}!6 head {HEAD} 대상 dev (기본 dev) 상태 opened draft true 파이프라인 success\n"
+                f"[draft-gate] 스냅숏 sha256 {hashlib.sha256(stored).hexdigest()} 받은 시각 {snap['fetched_at']} "
+                f"받을 때 harness {snap['harness']}\n"
+                f"[draft-gate] glab {world.glab.resolve()} (glab 0.0.0-fake (synthetic)) "
+                f"/ 원장 저장소 {DOC} (설정 [git] ledger_repo)\n"
+                f"[draft-gate] 닫는 issue {REPO}#5 유형 -, 판정 AC 1개\n"
+                "  - 이 MR이 걸린 원장이 없습니다\n"
+                "  - `F-AB-01-AC1`: 판정 행이 없습니다\n"
+                "[draft-gate] 결과: 실패 2건\n"
+                "[draft-gate] 이 검사는 형식과 head 일치만 본다. 증거 내용·링크, 사용자 문구의 진위는 보지 않는다.\n"
+            )
+            self.assertEqual((result.returncode, result.stdout), (1, expected))
 
     def test_f_pl_21_ac4_merged_hotfix_uses_merge_commit_and_skips_scenario_time(self):
         block = BLOCK.replace(HEADING, HOTFIX).replace(HEAD, OTHER)

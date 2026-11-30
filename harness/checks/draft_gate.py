@@ -939,15 +939,24 @@ def check_short_head(mr: dict, expected: str, head: str | None, verdict: Verdict
     pipeline = mr["head_pipeline"]
     if not isinstance(expected, str) or not SHA40.fullmatch(expected):
         raise _lib().InputError("MR의 판정 기준 SHA가 없습니다")
-    if (head is not None and head != expected) or (pipeline is not None and pipeline["status"] != "success"):
-        verdict.add(1, "판정 head 또는 파이프라인 상태가 MR의 판정 기준과 맞지 않습니다 (S4)")
+    if head is not None and head != expected:
+        verdict.add(1, "판정 head가 MR의 판정 기준 SHA와 일치하지 않습니다 (S4)")
+    elif pipeline is not None and pipeline["status"] != "success":
+        verdict.add(1, "MR head 파이프라인 상태가 success가 아닙니다 (S4)")
 
 
 def check_short_review(short: dict, review: tuple[str, str], head: str | None, verdict: Verdict) -> None:
     review_head, link_id = review
+    if head is not None and review_head != head:
+        verdict.add(1, "코드 리뷰 줄의 리뷰 head가 판정 head와 일치하지 않습니다 (S5)")
+        return
     note = user_note(short["mr_notes"], link_id)
-    if note is None or note["head_line"] != review_head or (head is not None and review_head != head):
-        verdict.add(1, "판정 head와 코드 리뷰 줄 및 리뷰 MR 댓글의 head가 일치해야 합니다 (S5)")
+    if note is None:
+        verdict.add(1, "리뷰 링크가 가리키는 MR 일반 댓글이 없습니다 (S5)")
+    elif note["head_line"] is None:
+        verdict.add(1, "리뷰 MR 댓글에 유효한 리뷰 head 줄이 없습니다 (S5)")
+    elif note["head_line"] != review_head:
+        verdict.add(1, "리뷰 MR 댓글의 리뷰 head가 코드 리뷰 줄의 head와 일치하지 않습니다 (S5)")
 
 
 def short_hotfix(mr: dict, details: dict) -> bool:
@@ -974,20 +983,21 @@ def render_short_path(snap: dict, file_sha: str) -> tuple[int, list[str]]:
     if block is None:
         verdict.add(1, f"`{heading}` 블록이 하나 있어야 합니다 (S1)")
     else:
-        check_short_block(mr, short, block, push, verdict)
+        check_short_block(mr, short, block, push, hotfix, verdict)
     return verdict.code, header(snap, file_sha) + [
         *(f"  - {finding.text}" for finding in verdict.findings), result_line(verdict), LIMIT,
     ]
 
 
-def check_short_block(mr: dict, short: dict, block: dict, push: datetime | None, verdict: Verdict) -> None:
+def check_short_block(mr: dict, short: dict, block: dict, push: datetime | None, hotfix: bool,
+                      verdict: Verdict) -> None:
     fields = read_short_fields(block, verdict)
     head, = fields.get("판정 head", (None,))
     if "QA 판정" in fields and fields["QA 판정"][0] != "통과":
         verdict.add(1, "QA 판정이 통과가 아닙니다 (S2)")
     if push is not None and "시나리오" in fields:
         check_short_scenario(short, fields["시나리오"][0], push, verdict)
-    expected = short["mr"]["merge_commit_sha"] if push is None else mr["sha"]
+    expected = short["mr"]["merge_commit_sha"] if hotfix else mr["sha"]
     check_short_head(mr, expected, head, verdict)
     if "코드 리뷰" in fields:
         check_short_review(short, fields["코드 리뷰"], head, verdict)
@@ -1070,6 +1080,11 @@ class Glab:
         if paginate:
             return [item for page in values for item in (page if isinstance(page, list) else [page])]
         return values[0]
+
+    def get_with_headers(self, path: str) -> tuple[str, str]:
+        response = self._run(["api", "--hostname", self.host, "-i", path], path)
+        headers, _, body = response.partition("\n\n")
+        return headers, body
 
 
 def json_values(text: str) -> list | None:
@@ -1223,6 +1238,9 @@ def reject_short_ledger(glab: Glab, ledger_project: str, mr: dict, closes: list[
     path = f"projects/{quote(ledger_project, safe='')}/issues?labels=ledger&state=all&per_page=100"
     schemas = read_schemas(TEMPLATE)
     for raw in glab.get(path, paginate=True):
+        body = raw.get("description")
+        if not isinstance(body, str) or not body.strip():
+            continue
         ledger = read_ledger(pick_ledger(raw, ledger_project), schemas)
         if ledger.work is None:
             continue
@@ -1262,9 +1280,7 @@ def fetch_push_events(glab: Glab, project_path: str) -> tuple[list[dict], int]:
         if not re.fullmatch(r"[1-9][0-9]*", page) or page in pages:
             raise _lib().InputError("push 이벤트 응답의 X-Next-Page가 잘못됐습니다")
         pages.add(page)
-        endpoint = f"{path}&page={page}"
-        response = glab._run(["api", "--hostname", glab.host, "-i", endpoint], endpoint)
-        headers, _, body = response.partition("\n\n")
+        headers, body = glab.get_with_headers(f"{path}&page={page}")
         next_page = re.search(r"^X-Next-Page:[ \t]*([^\n]*)$", headers, re.MULTILINE | re.IGNORECASE)
         values = json_values(body)
         if next_page is None or values is None or len(values) != 1 or not isinstance(values[0], list):
