@@ -306,11 +306,6 @@ class BundleTest(unittest.TestCase):
         code, stdout = self.run_bundle("--out", str(out), "--rule", f"{rule}#없는 제목")
         self.assertEqual(code, 2, stdout)
         self.assertIn("없는 제목", stdout)
-        broken = self.src / "broken.md"
-        broken.write_bytes(b"\x80\x81")
-        code, stdout = self.run_bundle("--out", str(out), "--file", str(broken))
-        self.assertEqual(code, 2, stdout)
-        self.assertIn("UTF-8", stdout)
         other = self.write(self.src / "a.md", "다른 a\n")  # 묶음 안 이름 겹침
         code, stdout = self.run_bundle("--out", str(out), "--rule", str(rule), "--file", str(other))
         self.assertEqual(code, 2, stdout)

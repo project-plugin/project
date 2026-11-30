@@ -8,6 +8,7 @@
 
 - `--rule`: 규칙 사본(`rules/`·`council/`·`milestone/`에서 복사한 것, `git archive`로 푼 판정 head 파일 포함). `#<제목 글자>`가 있으면
   그 글자로 끝나는 제목 줄부터 같은 수준 이상의 다음 제목 전까지만 복사한다. `--file`: 그 밖 자료.
+  비UTF-8 자료는 바이트 그대로 복사하고 크기를 바이트로 기록한다.
 - `--asset`: 이미지 자산(`.png`만). 바이트 그대로 복사하고 글자 수를 세지 않으며 규칙 사본 합에도 넣지 않는다.
   `copies.txt` 크기 칸은 바이트, 분류 칸은 `자산`. 상한 40장·합 20,971,520바이트(넘으면 1). 원본 경로가 과제 설정
   `[data] protected_globs`에 걸리면(맞추기 함수는 `pre_commit.py`의 것, `allow_globs` 예외는 쓰지 않음) 복사하지 않고 2. 과제 설정이나 그 키가 없으면 보호 여부를 모르므로 `--asset`이 있을 때만 2.
@@ -39,6 +40,7 @@ RULE_LIMIT = 12000
 INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", ".agents", ".claude")
 RULE_DIRS = ("rules", "council", "milestone")
 RULE, MATERIAL, ASSET = "규칙 사본", "자료", "자산"
+BINARY_MATERIAL = "파일(UTF-8 아님)"
 # 이미지 자산(F-PL-03 10.3): 확장자와 상한. 상한은 작성자가 데이터 없이 정한 값이다.
 ASSET_SUFFIX = ".png"
 ASSET_COUNT_LIMIT = 40
@@ -50,8 +52,8 @@ class Item:
     name: str  # 묶음 안 이름
     origin: str  # 원본 경로(절이면 `#<제목 글자>`가 붙음)
     data: bytes
-    chars: int  # 자산은 바이트 수
-    kind: str  # RULE / MATERIAL / ASSET
+    chars: int  # 자산과 비UTF-8 자료는 바이트 수
+    kind: str  # RULE / MATERIAL / BINARY_MATERIAL / ASSET
     empty: bool = False
 
 
@@ -104,17 +106,6 @@ def check_upward(out: Path, problems: Problems) -> None:
 
 # ---------------------------------------------------------------- 3 복사 자료 읽기, 4 분류
 
-def decode(path: Path, problems: Problems) -> tuple[bytes, str] | None:
-    try:
-        data = path.read_bytes()
-        return data, data.decode("utf-8")
-    except OSError:
-        problems.add(2, f"파일을 읽을 수 없습니다: {path.name}")
-    except UnicodeDecodeError:
-        problems.add(2, f"UTF-8이 아닙니다: {path.name} (UTF-8로 저장하세요)")
-    return None
-
-
 def heading_level(line: str) -> int:
     stripped = line.lstrip(" ")
     hashes = len(stripped) - len(stripped.lstrip("#"))
@@ -160,10 +151,18 @@ def load_item(spec: str, kind: str, problems: Problems) -> Item | None:
     if kind == MATERIAL and under_rule_dirs(path):
         problems.add(2, f"--file {path.name}은 규칙 사본입니다(rules/·council/·milestone/ 아래). --rule로 넘깁니다")
         return None
-    loaded = decode(path, problems)
-    if loaded is None:
+    try:
+        data = path.read_bytes()
+    except OSError:
+        problems.add(2, f"파일을 읽을 수 없습니다: {path.name}")
         return None
-    data, text = loaded
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        if kind == MATERIAL:
+            return Item(bundle_name(path), str(path), data, len(data), BINARY_MATERIAL)
+        problems.add(2, f"UTF-8이 아닙니다: {path.name} (UTF-8로 저장하세요)")
+        return None
     item = Item(bundle_name(path), str(path), data, len(text), kind, empty=(kind == RULE and not text.strip()))
     if wanted:
         cut = cut_section(text, wanted)

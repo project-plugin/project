@@ -1,0 +1,284 @@
+"""F-PL-20 조합, 증거 출력, 비UTF-8 자료 복사 시험."""
+
+import subprocess
+import sys
+from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
+from hashlib import sha256
+from io import StringIO
+from itertools import combinations, product
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import TestCase, mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "screen-qa"))
+
+import screen_qa  # noqa: E402
+
+AXES = "| 축 | 값 | 조작 | 출처 |\n| --- | --- | --- | --- |"
+ITEMS = "| 항목 | 측정 | 기준 |\n| --- | --- | --- |"
+ENVIRONMENT = (
+    "| 실행 환경 | 헤드리스 | 없음 | 합성 |\n"
+    "| 실행 환경 | 헤드풀 | headful | 합성 |"
+)
+LOGIN = """### 로그인
+
+| 항목 | 값 |
+| --- | --- |
+| 사용자칸 | #user |
+| 비밀번호칸 | #password |
+| 제출 | #submit |
+| 들어간뒤 | #welcome |
+"""
+URL = "http://127.0.0.1:18080/"
+MARK = "SECRETMARK-synthetic"
+
+
+def section(name, sizes, basis="#screen"):
+    axes = "\n".join(f"| 축{axis} | 값{value} | 없음 | 합성 |"
+                     for axis, size in enumerate(sizes) for value in range(size))
+    return f"### 조합: {name}\n\n기준: {basis}\n\n{AXES}\n{axes}\n\n{ITEMS}\n| 오류 | 오류0 | 0 |\n"
+
+
+class FakePage:
+    def __init__(self, on_open=None, on_submit=None):
+        self.url = URL
+        self.events = {}
+        self.on_open = on_open
+        self.on_submit = on_submit
+        self.locators = {}
+        self.fills = {}
+
+    def on(self, event, handler):
+        self.events[event] = handler
+
+    def goto(self, url, *, wait_until):
+        self.url = url
+        self.wait_for_load_state(wait_until)
+        if self.on_open:
+            self.on_open(self)
+
+    def wait_for_load_state(self, state):
+        assert state == "networkidle", state
+
+    def locator(self, selector):
+        if selector not in self.locators:
+            locator = mock.MagicMock()
+            locator.first = locator
+            locator.fill.side_effect = lambda value: self.fills.update({selector: value})
+            locator.count.return_value = 0
+            locator.evaluate_all.return_value = False
+            if selector == "#submit" and self.on_submit:
+                locator.click.side_effect = lambda: self.on_submit(self)
+            self.locators[selector] = locator
+        return self.locators[selector]
+
+    def screenshot(self, *, path, mask):
+        Path(path).touch()
+
+
+class ScreenQATest(TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.scenario = self.root / "scenario.md"
+        self.out = self.root / "out"
+
+    def invoke(self, command, *args, out=None):
+        stdout, stderr = StringIO(), StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            code = screen_qa.main([command, *map(str, args), "--out", str(out or self.out)])
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def combos(self, scenario, name="합성", out=None):
+        self.scenario.write_text(scenario, encoding="utf-8")
+        return self.invoke("combos", "--scenario", self.scenario, "--screen", name, "--limit", 64, out=out)
+
+    def rows(self, out=None):
+        lines = ((out or self.out) / "combos.txt").read_text(encoding="utf-8").splitlines()
+        rows = []
+        for number, line in enumerate(lines[:-1], 1):
+            label, *fields = line.split("\t")
+            self.assertEqual(label, str(number))
+            self.assertEqual([field.split("=")[0] for field in fields],
+                             [f"축{axis}" for axis in range(len(fields))])
+            rows.append(tuple(field.split("=")[1] for field in fields))
+        return rows, lines[-1]
+
+    def test_f_pl_20_ac4_full_product_including_limit(self):
+        for sizes, count in [((4, 2, 2), 16), ((4, 4, 4), 64)]:
+            with self.subTest(sizes=sizes):
+                result = self.combos(section("합성", sizes))
+                summary = f"전수 {count}개"
+                self.assertEqual(result, (0, summary + "\n", ""))
+                rows, last = self.rows()
+                self.assertEqual(last, summary)
+                self.assertEqual(rows, list(product(*(tuple(f"값{i}" for i in range(n)) for n in sizes))))
+
+    def test_f_pl_20_ac4_pairwise_is_complete_and_deterministic(self):
+        scenario = section("합성", (3,) * 5)
+        self.assertEqual(self.combos(scenario)[0], 0)
+        rows, last = self.rows()
+        values = ("값0", "값1", "값2")
+        self.assertLessEqual(len(rows), 64)
+        self.assertEqual(last, f"쌍 전부 {len(rows)}개 (전수 243개 > 상한 64)")
+        for first, second in combinations(range(5), 2):
+            self.assertEqual({(row[first], row[second]) for row in rows}, set(product(values, repeat=2)))
+        again = self.root / "again"
+        self.assertEqual(self.combos(scenario, out=again), (0, last + "\n", ""))
+        self.assertEqual((self.out / "combos.txt").read_bytes(), (again / "combos.txt").read_bytes())
+
+    def test_f_pl_20_ac4_pairwise_and_screen_limits(self):
+        cases = (
+            (section("합성", (9, 9, 2)), "쌍 전부 81개"),
+            (section("처음", (8, 6)) + section("합성", (8, 6)), "화면 합계 96개"),
+        )
+        for scenario, message in cases:
+            with self.subTest(message=message):
+                self.assertEqual(self.combos(scenario), (1, f"{message} > 상한 64 — 사용자 결정 필요\n", ""))
+                self.assertFalse((self.out / "combos.txt").exists())
+
+        scenario = section("처음", (8, 6)) + section("합성", (4, 2))
+        self.assertEqual(self.combos(scenario, "처음"), (0, "전수 48개\n", ""))
+        self.assertEqual(self.combos(scenario), (0, "전수 8개\n", ""))
+
+    def test_f_pl_20_ac4_screen_over_limit_keeps_first_full_and_reduces_second(self):
+        scenario = section("처음", (4, 3, 2, 2)) + section("합성", (4, 3, 2, 2, 1))
+        self.assertEqual(self.combos(scenario, "처음"), (0, "전수 48개\n", ""))
+        self.assertEqual(len(self.rows()[0]), 48)
+        self.assertEqual(self.combos(scenario)[0], 0)
+        rows, _ = self.rows()
+        self.assertEqual(len(rows), 12)
+        for first, second in combinations(range(5), 2):
+            sizes = (4, 3, 2, 2, 1)
+            expected = {(f"값{i}", f"값{j}") for i in range(sizes[first]) for j in range(sizes[second])}
+            self.assertEqual({(row[first], row[second]) for row in rows}, expected)
+
+    def test_f_pl_20_ac4_rejects_bad_scenario(self):
+        valid = section("합성", (2,))
+        cases = (
+            valid.replace("| 축0 | 값0 |", "| 축0 | |"),
+            valid.replace("### 조합: 합성", "### 조합: 다른화면"),
+            valid.replace("| 없음 |", "| drag:#screen |"),
+            valid.replace("| 오류0 |", "| 스크롤바:#screen |"),
+            valid.replace("기준: #screen\n", ""),
+        )
+        for scenario in cases:
+            with self.subTest(scenario=scenario):
+                code, stdout, stderr = self.combos(scenario)
+                self.assertEqual((code, stdout), (2, ""))
+                self.assertIn("미확인", stderr)
+                self.assertFalse((self.out / "combos.txt").exists())
+
+    @contextmanager
+    def browser(self, *pages):
+        engine = mock.MagicMock()
+
+        @contextmanager
+        def browser_page(browser, port):
+            self.assertEqual(port, 18080)
+            yield next(remaining)
+
+        remaining = iter(pages)
+        with mock.patch.object(screen_qa, "browser_engine", return_value=nullcontext((engine, RuntimeError, TimeoutError))), \
+             mock.patch.object(screen_qa, "browser_page", side_effect=browser_page):
+            yield engine
+
+    def test_f_pl_20_ac3_first_screen_reports_status_and_redacts_raw_details(self):
+        def on_open(page):
+            page.events["console"](SimpleNamespace(type="error", text=MARK, location={
+                "url": URL + "app.js?k=" + MARK, "lineNumber": 1,
+            }))
+            page.events["pageerror"](RuntimeError("synthetic exception"))
+            page.events["response"](SimpleNamespace(status=404, url=URL + "nope?k=" + MARK + "#fragment"))
+
+        page = FakePage(on_open)
+        with self.browser(page) as engine:
+            code, stdout, stderr = self.invoke("first-screen", "--url", URL, "--overlay", "#overlay",
+                                               "--ready", "#screen")
+        engine.launch.assert_called_once_with(channel="chrome", headless=True)
+        page.locator(":is(#screen):visible").wait_for.assert_called_once_with(state="visible")
+        self.assertEqual((code, stderr), (1, ""))
+        self.assertEqual(stdout.splitlines()[0],
+                         f"first-screen url={URL} overlay=false console_errors=1 page_errors=1 "
+                         "allowed=0 headless=true shot=first-screen.png")
+        self.assertRegex(stdout.splitlines()[-1], r"^오류 response [0-9]+ 404 http://127\.0\.0\.1:18080/nope$")
+        self.assertNotIn(MARK, stdout)
+        self.assertIn(MARK, (self.out / "errors.raw.txt").read_text(encoding="utf-8"))
+
+    def test_f_pl_20_ac3_login_outputs_both_screens_without_credentials(self):
+        self.scenario.write_text(LOGIN, encoding="utf-8")
+        user, password = "synthetic-admin", "synthetic-password"
+        page = FakePage(on_submit=lambda page: setattr(page, "url", URL + "home?marker=" + password))
+        with self.browser(page), mock.patch.dict("os.environ", SCREEN_QA_USER=user, SCREEN_QA_PASSWORD=password):
+            code, stdout, stderr = self.invoke("first-screen", "--url", URL, "--overlay", "#overlay",
+                                               "--login", self.scenario)
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(page.fills, {"#user": user, "#password": password})
+        first, after, result = stdout.splitlines()
+        self.assertTrue(first.startswith(f"first-screen url={URL} "))
+        self.assertTrue(after.startswith(f"after-login url={URL}home "))
+        self.assertEqual(result, "login result=통과")
+        for value in (user, password):
+            self.assertNotIn(value, stdout)
+            self.assertNotIn(value, (self.out / "errors.raw.txt").read_text(encoding="utf-8"))
+
+    def test_f_pl_20_ac6_observe_filters_headless_and_distinguishes_absence(self):
+        scenario = (
+            f"### 조합: 합성\n\n기준: #screen\n\n{AXES}\n{ENVIRONMENT}\n\n{ITEMS}\n"
+            '| 가로 | `스크롤바:#box:has(#child):x` | 폭 > 0 |\n'
+            "| 보임 | 보임:#missing | 보임 |\n"
+            "| 안보임 | 안보임:#missing | 안 보임 |\n"
+        )
+        self.assertEqual(self.combos(scenario)[0], 0)
+        headless, headful = FakePage(), FakePage()
+        for page in (headless, headful):
+            page.locator("#screen").evaluate_all.return_value = True
+        bar = headful.locator("#box:has(#child)")
+        bar.count.return_value = 1
+        bar.evaluate.return_value = 12
+        args = ("--url", URL, "--scenario", self.scenario, "--screen", "합성", "--combos",
+                self.out / "combos.txt")
+
+        with self.browser(headless, headful) as engine:
+            code, stdout, stderr = self.invoke("observe", *args)
+        self.assertEqual((code, stderr), (1, ""))
+        self.assertEqual(engine.launch.call_args_list, [mock.call(channel="chrome", headless=True),
+                                                        mock.call(channel="chrome", headless=False)])
+        bar.evaluate.assert_called_once_with(screen_qa.BAR_WIDTH, "x")
+        self.assertEqual(stdout.splitlines(), [
+            "1 보임 실패 보임=false combo-1.png",
+            "1 안보임 통과 보임=false combo-1.png",
+            "2 가로 통과 폭=12 combo-2.png",
+            "2 보임 실패 보임=false combo-2.png",
+            "2 안보임 통과 보임=false combo-2.png",
+            "완료 2조합 5줄",
+        ])
+
+        with self.browser(FakePage(), FakePage()):
+            code, stdout, stderr = self.invoke("observe", *args)
+        self.assertEqual((code, stderr), (1, ""))
+        self.assertEqual(stdout.count(" 미확인 — 기준 없음 "), 5)
+        self.assertTrue(stdout.endswith("완료 2조합 5줄\n"))
+
+    def test_f_pl_20_ac10_bundle_preserves_non_utf8_file(self):
+        material = self.root / "binary.txt"
+        payload = b"synthetic \x98\n"
+        material.write_bytes(payload)
+        command = [sys.executable, str(ROOT / "harness" / "checks" / "bundle.py")]
+        result = subprocess.run([*command, "--out", str(self.out), "--file", str(material)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(sha256((self.out / material.name).read_bytes()).digest(), sha256(payload).digest())
+        copies = (self.out / "copies.txt").read_text(encoding="utf-8")
+        self.assertEqual(copies.splitlines()[0].split("\t"),
+                         [material.name, str(material), str(len(payload)), "파일(UTF-8 아님)"])
+
+        rejected = self.root / "rule"
+        result = subprocess.run([*command, "--out", str(rejected), "--rule", str(material)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("UTF-8", result.stdout + result.stderr)
+        self.assertFalse(rejected.exists())
