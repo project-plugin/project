@@ -5,7 +5,7 @@ description: 워크 패키지 2~7단계 입구. 1단계 끝 승인 뒤 원장·�
 
 # 2~7. 실행 입구
 
-진입 절차와 단계 파일 링크만 둔다. 규칙은 단계 파일에 있다.
+진입 절차와 단계 파일 링크만 둔다. 규칙은 단계 파일에 있다(옮겨 적지 않음).
 
 1. 과제 설정(`git config project.config`, 없으면 `../docs/project.toml`)과 `~/.config/project/models.toml`을 읽는다.
 2. [README](../../milestone/README.md)를 읽는다. 멈춤은 그 "단계 한눈에" 아래 목록에서만이다. 진행 중이면 기록 0절 `project` SHA 판본으로 읽는다(README "전환").

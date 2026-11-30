@@ -5,7 +5,7 @@ description: 워크 패키지 0단계 입구. 안건이나 요청서를 받아 �
 
 # 0. 안건 검토 입구
 
-진입 절차와 단계 파일 링크만 둔다. 규칙은 단계 파일에 있다.
+진입 절차와 단계 파일 링크만 둔다. 규칙은 단계 파일에 있다(옮겨 적지 않음).
 
 1. 과제 설정(`git config project.config`, 없으면 `../docs/project.toml`)과 `~/.config/project/models.toml`을 읽는다.
 2. [README](../../milestone/README.md)와 [0-intake.md](../../milestone/stages/0-intake.md), 그 머리 `함께 읽음:` 줄의 파일만 읽는다. 진행 중이면 기록 0절 `project` SHA 판본으로 읽는다(README "전환").
