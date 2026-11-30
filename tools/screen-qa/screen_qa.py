@@ -38,7 +38,8 @@ SCROLLBAR = """(element, axis) => {
                       : [css.borderLeftWidth, css.borderRightWidth];
     const raw = x ? element.offsetHeight - element.clientHeight : element.offsetWidth - element.clientWidth;
     const width = Math.max(0, raw - borders.reduce((sum, side) => sum + parseFloat(side), 0));
-    const overflow = x ? element.scrollWidth > element.clientWidth : element.scrollHeight > element.clientHeight;
+    const overflow = x ? element.scrollWidth > element.clientWidth + 1
+                       : element.scrollHeight > element.clientHeight + 1;
     return [width, overflow];
 }"""
 SCROLL = """(element, end) => {
@@ -188,7 +189,7 @@ def browser_engine(login: Login | None):
         with sync_playwright() as playwright:
             yield playwright.chromium, Error, TimeoutError
     except Error as error:
-        detail = str(error)
+        detail = re.sub(r"""(https?://[^\s"'?]+)\?\S*""", r"\1", str(error))
         if login:
             detail = login.redact(detail)
         first_line = next(iter(detail.splitlines()), "")[:160]

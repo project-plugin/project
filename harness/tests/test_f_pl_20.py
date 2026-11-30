@@ -341,17 +341,24 @@ class ScreenQATest(TestCase):
             + "| 가운데가림 | 안보임:#covered | 안 보임 |\n"
             + "| 창밖보임 | 보임:#scrolled-out:only-child | 보임 |\n"
             + "| 창밖있음 | `있음:#scrolled-out:only-child` | 있음 |\n"
+            + "| 아래있음 | 있음:#far | 있음 |\n"
+            + "| 아래보임 | 보임:#far | 보임 |\n"
+            + "| 숨김있음 | 있음:#hidden | 있음 |\n"
             + "| 숨김없음 | 없음:#hidden | 없음 |\n"
+            + "| 고스트있음 | 있음:#ghost | 있음 |\n"
+            + "| 고스트없음 | 없음:#ghost | 없음 |\n"
+            + "| 빈선택자없음 | 없음:#nothing | 없음 |\n"
+            + "| 일반요소없음 | 없음:#plain | 없음 |\n"
             + "| 그려진요소없음 | 없음:#tall | 없음 |\n"
         )
         self.assertEqual(self.combos(scenario)[0], 0)
         page = FakePage()
 
-        def evaluate(expression, *, top, covered=False, visibility="visible"):
+        def evaluate(expression, *, top, covered=False, visibility="visible", width=240, height=3000):
             script = f"""
 const window = {{ innerWidth: 800, innerHeight: 600 }};
-const box = {{ x: -40, y: {top}, width: 240, height: 3000,
-              left: -40, top: {top}, right: 200, bottom: {top + 3000} }};
+const box = {{ x: -40, y: {top}, width: {width}, height: {height},
+              left: -40, top: {top}, right: {width - 40}, bottom: {top + height} }};
 const child = {{}};
 const element = {{
     getBoundingClientRect: () => box,
@@ -375,13 +382,17 @@ process.stdout.write(JSON.stringify(({expression})([element])));
         page.locator("#tall").evaluate_all.side_effect = lambda expression: evaluate(expression, top=20)
         page.locator("#scrolled-out:only-child").evaluate_all.side_effect = lambda expression: evaluate(expression, top=-3100)
         page.locator("#covered").evaluate_all.side_effect = lambda expression: evaluate(expression, top=20, covered=True)
-        page.locator("#hidden").evaluate_all.side_effect = lambda expression: evaluate(expression, top=20, visibility="hidden")
+        page.locator("#far").evaluate_all.side_effect = lambda expression: evaluate(expression, top=3000, height=40)
+        page.locator("#hidden").evaluate_all.side_effect = lambda expression: evaluate(expression, top=0, width=0, height=0)
+        page.locator("#ghost").evaluate_all.side_effect = lambda expression: evaluate(expression, top=20, visibility="hidden")
+        page.locator("#plain").evaluate_all.side_effect = lambda expression: evaluate(expression, top=20, height=40)
         with self.browser(page):
             code, stdout, stderr = self.invoke(
                 "observe", "--url", URL, "--scenario", self.scenario, "--screen", "합성",
                 "--combos", self.out / "combos.txt",
             )
         self.assertEqual((code, stderr), (1, ""), stdout)
+        page.locator("#nothing").evaluate_all.assert_called_once_with(screen_qa.PRESENT)
         self.assertEqual(stdout.splitlines(), [
             "1 오류 통과 오류=0 combo-1.png",
             "1 긴요소 통과 보임=true combo-1.png",
@@ -389,9 +400,16 @@ process.stdout.write(JSON.stringify(({expression})([element])));
             "1 가운데가림 통과 보임=false combo-1.png",
             "1 창밖보임 실패 보임=false combo-1.png",
             "1 창밖있음 통과 있음=true combo-1.png",
+            "1 아래있음 통과 있음=true combo-1.png",
+            "1 아래보임 실패 보임=false combo-1.png",
+            "1 숨김있음 실패 있음=false combo-1.png",
             "1 숨김없음 통과 있음=false combo-1.png",
+            "1 고스트있음 실패 있음=false combo-1.png",
+            "1 고스트없음 통과 있음=false combo-1.png",
+            "1 빈선택자없음 통과 있음=false combo-1.png",
+            "1 일반요소없음 실패 있음=true combo-1.png",
             "1 그려진요소없음 실패 있음=true combo-1.png",
-            "완료 1조합 8줄",
+            "완료 1조합 15줄",
         ])
 
     def test_f_pl_20_ac6_observe_checks_overflow_for_scrollbar_width(self):
@@ -403,16 +421,20 @@ process.stdout.write(JSON.stringify(({expression})([element])));
             "| 세로없음 | 스크롤바:#plain:y | 폭 > 0 |\n"
             "| 세로숨김 | 스크롤바:#hidden-bar:y | 폭 > 0 |\n"
             "| 가로없음 | 스크롤바:#hidden-bar:x | 폭 > 0 |\n"
+            "| 가로숨김 | 스크롤바:#noscroll:x | 폭 > 0 |\n"
+            "| 가로1px | 스크롤바:#rounding:x | 폭 > 0 |\n"
+            "| 세로1px | 스크롤바:#rounding:y | 폭 > 0 |\n"
         )
         self.assertEqual(self.combos(scenario)[0], 0)
         page = FakePage()
         page.locator("#screen").evaluate_all.return_value = True
 
-        def evaluate(expression, axis, *, scroll_height):
-            # Dimensions of synthetic boxes with 10px borders and scrollbar-width: none on #hidden-bar.
+        def evaluate(expression, axis, dimensions):
+            scroll_width, scroll_height = dimensions
+            # Synthetic boxes with 10px borders and scrollbar-width: none on #hidden-bar and #noscroll.
             script = f"""
 const element = {{ offsetWidth: 120, offsetHeight: 120, clientWidth: 100, clientHeight: 100,
-                   scrollWidth: 100, scrollHeight: {scroll_height} }};
+                   scrollWidth: {scroll_width}, scrollHeight: {scroll_height} }};
 const getComputedStyle = () => ({{ borderTopWidth: '10px', borderBottomWidth: '10px',
                                   borderRightWidth: '10px', borderLeftWidth: '10px' }});
 process.stdout.write(JSON.stringify(({expression})(element, {dumps(axis)})));
@@ -421,10 +443,11 @@ process.stdout.write(JSON.stringify(({expression})(element, {dumps(axis)})));
             self.assertEqual(result.returncode, 0, result.stderr)
             return loads(result.stdout)
 
-        for selector, height in (("#plain", 100), ("#hidden-bar", 200)):
+        boxes = {"#plain": (100, 100), "#hidden-bar": (100, 200), "#noscroll": (102, 100), "#rounding": (101, 101)}
+        for selector, dimensions in boxes.items():
             bar = page.locator(selector)
             bar.count.return_value = 1
-            bar.evaluate.side_effect = lambda expression, axis, height=height: evaluate(expression, axis, scroll_height=height)
+            bar.evaluate.side_effect = lambda expression, axis, dimensions=dimensions: evaluate(expression, axis, dimensions)
         with self.browser(page):
             code, stdout, stderr = self.invoke(
                 "observe", "--url", URL, "--scenario", self.scenario, "--screen", "합성",
@@ -435,7 +458,10 @@ process.stdout.write(JSON.stringify(({expression})(element, {dumps(axis)})));
             "1 세로없음 통과 폭=0,넘침=없음 combo-1.png",
             "1 세로숨김 실패 폭=0,넘침=있음 combo-1.png",
             "1 가로없음 통과 폭=0,넘침=없음 combo-1.png",
-            "완료 1조합 3줄",
+            "1 가로숨김 실패 폭=0,넘침=있음 combo-1.png",
+            "1 가로1px 통과 폭=0,넘침=없음 combo-1.png",
+            "1 세로1px 통과 폭=0,넘침=없음 combo-1.png",
+            "완료 1조합 6줄",
         ])
 
     def test_f_pl_20_ac6_observe_reports_redacted_playwright_measurement_error(self):
@@ -458,6 +484,26 @@ process.stdout.write(JSON.stringify(({expression})(element, {dumps(axis)})));
         detail = ("Locator.evaluate_all: <가림> " + "a" * 160)[:160]
         self.assertEqual(stderr, f"미확인 — 브라우저 구동 또는 화면 이동·측정 실패 (RuntimeError: {detail})\n")
         self.assertNotIn(password, stdout + stderr)
+
+    def test_f_pl_20_ac6_observe_sanitizes_navigation_error(self):
+        scenario = LOGIN + "\n" + section("합성", (1,))
+        self.assertEqual(self.combos(scenario)[0], 0)
+        user, password, query = "synthetic-admin", "synthetic-password", "trace=synthetic-query"
+        target = f"{URL}screen?{query}"
+
+        def connection_refused(page):
+            raise RuntimeError(f"Page.goto: net::ERR_CONNECTION_REFUSED at {page.url} ({user} {password})\nCall log")
+
+        with self.browser(FakePage(on_open=connection_refused)), mock.patch.dict(
+            "os.environ", SCREEN_QA_USER=user, SCREEN_QA_PASSWORD=password
+        ):
+            code, stdout, stderr = self.invoke(
+                "observe", "--url", target, "--scenario", self.scenario, "--screen", "합성",
+                "--combos", self.out / "combos.txt", "--login", self.scenario,
+            )
+        self.assertEqual((code, stdout), (2, ""))
+        detail = f"Page.goto: net::ERR_CONNECTION_REFUSED at {URL}screen (<가림> <가림>)"
+        self.assertEqual(stderr, f"미확인 — 브라우저 구동 또는 화면 이동·측정 실패 (RuntimeError: {detail})\n")
 
     def test_f_pl_20_ac6_observe_reopens_target_and_continues_after_missing_click(self):
         scenario = LOGIN + "\n" + section("합성", (2,)).replace("값0 | 없음", "값0 | click:#missing")
