@@ -85,6 +85,7 @@ def check_out(raw: str, problems: Problems) -> Path | None:
         ok = False
     workspace = workspace_root()
     if workspace is None:
+        print(f"{PREFIX} {_config.missing_message()}", file=sys.stderr)
         problems.add(2, "과제 설정(project.toml)을 찾지 못해 workspace 위치를 알 수 없습니다")
         ok = False
     for label, base in (("저장소", _config.repo_root().resolve()), ("workspace", workspace)):
@@ -195,12 +196,13 @@ def data_rules(problems: Problems) -> list[str] | None:
     try:
         with path.open("rb") as f:
             globs = _rules().data_rules(tomllib.load(f))[0]
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        print(f"{PREFIX} {_config.read_error(path, exc)}", file=sys.stderr)
         problems.add(2, "과제 설정(project.toml)을 읽을 수 없어 보호 데이터 여부를 알 수 없습니다. --asset은 복사하지 않습니다")
         return None
     if globs is None:
         problems.add(2, "과제 설정에 `[data] protected_globs` 목록이 없어 보호 데이터 여부를 알 수 없습니다. "
-                        "--asset은 복사하지 않습니다")
+                        f"--asset은 복사하지 않습니다 (설정 파일: {path.absolute()})")
         return None
     return globs
 

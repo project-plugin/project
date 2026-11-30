@@ -25,15 +25,30 @@ def repo_root(cwd: str | Path | None = None) -> Path:
     return Path(git("rev-parse", "--show-toplevel", cwd=cwd) or cwd or ".").resolve()
 
 
-def config_path(cwd: str | Path | None = None) -> Path | None:
-    configured = git("config", "--get", "project.config", cwd=cwd)
-    base = repo_root(cwd) if cwd is not None else Path()  # 상대 경로는 cwd가 있으면 그 저장소 루트에서 푼다
+def config_candidates(cwd: str | Path | None = None) -> list[Path]:
+    try:
+        configured = git("config", "--get", "project.config", cwd=cwd)
+        root = repo_root() if cwd is None else repo_root(cwd)
+    except FileNotFoundError:
+        configured = ""
+        root = Path(cwd or ".").resolve()
+    base = root if cwd is not None else Path()  # 상대 경로는 cwd가 있으면 그 저장소 루트에서 푼다
     candidates = [base / configured] if configured else []
-    candidates.append(repo_root(cwd).parent / "docs" / "project.toml")
-    for path in candidates:
-        if path.is_file():
-            return path
-    return None
+    return [*candidates, root.parent / "docs" / "project.toml"]
+
+
+def config_path(cwd: str | Path | None = None) -> Path | None:
+    return next((path for path in config_candidates(cwd) if path.is_file()), None)
+
+
+def missing_message() -> str:
+    paths = ", ".join(str(path.absolute()) for path in config_candidates())
+    return (f"과제 설정을 찾지 못함 (찾아본 경로: {paths}). "
+            "문서 저장소나 구현 저장소 안에서 돌리거나 git config project.config를 설정하세요")
+
+
+def read_error(path: Path, exc: Exception) -> str:
+    return f"과제 설정을 읽을 수 없음 ({path.absolute()}: {exc})"
 
 
 def max_file_bytes(data: dict) -> int:
@@ -44,12 +59,12 @@ def max_file_bytes(data: dict) -> int:
 def load() -> dict:
     path = config_path()
     if path is None:
-        fail(
-            "과제 설정(project.toml)을 찾지 못했습니다. "
-            "`python <project>/harness/install.py <project.toml>`로 연결하세요."
-        )
-    with path.open("rb") as f:
-        return tomllib.load(f)
+        fail(missing_message())
+    try:
+        with path.open("rb") as f:
+            return tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        fail(read_error(path, exc))
 
 
 def fail(message: str) -> None:

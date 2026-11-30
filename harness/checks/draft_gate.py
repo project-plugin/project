@@ -7,6 +7,8 @@
         [--clone <MR 저장소 로컬 clone>] [--ledgers-in <문서 저장소 GitLab 경로>] [--host <GitLab 호스트>]
     # 스냅숏으로 다시 판정 (glab·git을 부르지 않는다)
     python <project>/harness/checks/draft_gate.py --from-snapshot <스냅숏 파일>
+    # 원장 쓰기 전 오프라인 검사
+    python <project>/harness/checks/draft_gate.py --ledger-file <원장 본문 파일> [--issue <저장소 issue 파일>]...
 
 - 원장 저장소 경로는 과제 설정 `[git] group`/`[git] ledger_repo`, `--ledgers-in`을 주면 그 값.
 - 이 MR 행이 `갈음`이면 `--clone`이 있어야 한다(조상 관계를 두 MR의 현재 head로 잰다). 스크립트는 fetch하지 않는다.
@@ -39,9 +41,12 @@ import _config
 
 PREFIX = "[draft-gate]"
 LIMIT = f"{PREFIX} 이 검사는 형식과 head 일치만 본다. 증거 내용·링크, 사용자 문구의 진위는 보지 않는다."
-SNAPSHOT_VERSION = 1
+SNAPSHOT_VERSION = 2
 SNAPSHOT_KEYS = ("fetched_at", "host", "harness", "glab", "ledgers_source", "mr", "default_branch",
                  "ledgers", "related_mrs", "issues", "ancestry", "calls")
+SNAPSHOT_V2_KEYS = (*SNAPSHOT_KEYS, "mode", "doc_mrs", "short_path")
+DOC_LABEL = "deliverables"
+ABSORBED_HINT = "흡수한 issue면 Closes에서 빼고 merge 뒤 닫습니다 (2단계)"
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
 HEADS_CELL = re.compile(r"^[0-9a-f]{40}(, [0-9a-f]{40})*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -72,6 +77,7 @@ SUB_LINE = re.compile(
 SUB_LOOSE = re.compile(r"^갈음:\s*!(\d+)\b.*?⊂\s*!(\d+)")
 DEPENDS_ON = re.compile(r"^(?:[-*] )?depends_on:(.*)$")
 DEPENDS_ITEM = re.compile(r"^([^\s#]+)#(\d+)$")
+ISSUE_FILE_HEAD = re.compile(r"(?:#{1,6}\s+)?([^\s#]+#\d+)")
 # A5 사슬 깊이 상한(F-PL-03 10.1). 자손 MR이 닫는 issue = 깊이 0, 조상 issue는 깊이 20까지 닿을 수 있다.
 CHAIN_DEPTH = 20
 # G7 증거 칸(F-PL-12 3.3): `통과` 행의 재현 명령 칸에 코드 표기, 측정값 칸에 링크. 링크가 가리키는 곳은 보지 않는다.
@@ -224,14 +230,14 @@ def ledger_format(lines: list[str]) -> int | None:
     return 1
 
 
-def read_ledger(entry: dict, schemas: dict | str | None = None) -> Ledger:
+def read_ledger(entry: dict, schemas: dict | str | None = None, *, check_replaced: bool = False) -> Ledger:
     """`schemas`가 없으면 원장 템플릿(TEMPLATE)에서 읽는다(trace.py가 그렇게 부른다)."""
     lib = _lib()
     lines = lib.visible_lines(lib.normalize(entry["description"] or ""))
     ledger = Ledger(f"{entry['project']}#{entry['iid']}", lines)
     ledger.replaced = any(line.startswith(REPLACED_LINE) for line in lines)
     ledger.fmt = ledger_format(lines)
-    if ledger.replaced or ledger.fmt is None:
+    if (ledger.replaced and not check_replaced) or ledger.fmt is None:
         return ledger
     heading, columns = OLD_WORK_HEADING, OLD_WORK_COLUMNS
     if ledger.fmt >= 2:
@@ -286,19 +292,27 @@ class Board:
         return {r["판정한 head"] for r in self.mr_rows}
 
 
-def read_board(ledger: Ledger) -> Board:
+def read_board(ledger: Ledger, legacy: bool = False) -> Board:
     board = Board(ledger)
-    read_work_cells(board)
+    if not legacy:
+        lines = iter(ledger.lines)
+        next((line for line in lines if line.strip()), "")
+        if not next(lines, "").startswith("갱신: "):
+            board.problems.append(f"`{FORMAT_LINE}` 다음 줄은 `갱신: `로 시작합니다 ({SCHEMA_CHECK})")
+    read_work_cells(board, legacy)
     read_verdicts(board)
     read_mr_rows(board)
     read_waivers(board)
     return board
 
 
-def read_work_cells(board: Board) -> None:
-    """원장 스키마: `## 일감` 표 모든 행의 `상태`·`MR` 칸 값(형식 번호의 스키마 블록). 어긋나면 형식 오류(2)."""
+def read_work_cells(board: Board, legacy: bool) -> None:
+    """원장 스키마: `## 일감` 표 모든 행의 칸 값(형식 번호의 스키마 블록). 어긋나면 형식 오류(2)."""
     table, schema = board.ledger.work, board.ledger.schema
     for row, line in zip(table.rows, table.line_numbers):
+        if not legacy and row["유형"] not in schema.types:
+            board.problems.append(f"일감 표 {line}행: 유형 칸은 {' / '.join(schema.types)} 중 하나입니다 "
+                                  f"(`{row['유형']}`) ({SCHEMA_CHECK})")
         if row["상태"] not in schema.states:
             board.problems.append(f"일감 표 {line}행: 상태 칸은 {' / '.join(schema.states)} 중 하나입니다 "
                                   f"(`{row['상태']}`) ({SCHEMA_CHECK})")
@@ -434,6 +448,10 @@ class Context:
     def repo(self) -> str:
         return repo_name(self.snap["mr"]["project"])
 
+    @property
+    def legacy(self) -> bool:
+        return "snapshot_version" not in self.snap
+
 
 def closing_issues(description: str) -> list[int]:
     lib = _lib()
@@ -455,7 +473,7 @@ def judge_mr(ctx: Context, mr: dict, descendant: bool = False) -> Verdict:
     boards = select_ledgers(ctx, mr, verdict)
     heads = judgment_heads(ctx, mr, boards, verdict)
     check_relations(ctx, mr, boards, heads, verdict, descendant)
-    check_rows(wanted, boards, heads, verdict)
+    check_rows(wanted, boards, heads, verdict, ctx.legacy)
     if not wanted:
         check_types(ctx, closes, boards, verdict)
     verdict.issue_line = issue_line(ctx, closes, boards, len(wanted))
@@ -471,7 +489,13 @@ def collect_acs(ctx: Context, closes: list[int], verdict: Verdict) -> list[str]:
         if issue is None:
             verdict.add(2, f"스냅숏에 issue #{n}이 없습니다")
             continue
-        table = _lib().parse_issue_table(_lib().normalize(issue["description"] or ""))
+        lib = _lib()
+        body = lib.normalize(issue["description"] or "")
+        table = lib.parse_issue_table(body)
+        if not ctx.legacy and table.problems:
+            section = lib.section_range(lib.visible_lines(body), lib.ISSUE_HEADING)
+            if section is None or table.problems == [f"`{lib.ISSUE_HEADING}` 표가 없습니다"]:
+                table.problems[0] += f" — {ABSORBED_HINT}"
         for problem in table.problems:
             verdict.add(2, f"issue {ctx.repo}#{n} {problem}")
         wanted += [a for a in table.ac_ids if a not in wanted]
@@ -494,31 +518,42 @@ def select_ledgers(ctx: Context, mr: dict, verdict: Verdict) -> list[Board]:
     for ledger in ctx.ledgers:
         if ledger.replaced:
             verdict.ledger_lines[ledger.key] = f"{PREFIX} 원장 {ledger.key}: 대체됨, 제외"
-        elif ledger.fmt is None:
-            verdict.ledger_lines[ledger.key] = f"{PREFIX} 원장 {ledger.key}: 형식 줄 오류"
-            verdict.add(2, f"`{FORMAT_LINE}` 줄의 번호가 2 이상의 정수가 아닙니다", ledger.key)
-        elif ledger.schema_error:
-            verdict.ledger_lines[ledger.key] = f"{PREFIX} 원장 {ledger.key} (형식 {ledger.fmt}): {SCHEMA_CHECK} 오류"
-            verdict.add(2, ledger.schema_error, ledger.key)
-        elif ledger.error:
-            verdict.ledger_lines[ledger.key] = f"{PREFIX} 원장 {ledger.key} (형식 {ledger.fmt}): 일감 표 오류"
-            verdict.add(2, f"{ledger.error} (이 MR과의 관계를 정할 수 없음)", ledger.key)
-        elif is_related(ledger, ctx.repo, mr["iid"]):
-            boards += select_one(ledger, verdict)
+        elif ledger_input_ok(ledger, verdict, ctx.legacy) and is_related(ledger, ctx.repo, mr["iid"]):
+            boards += select_one(ledger, verdict, ctx.legacy)
     if not boards and not any(f.ledger for f in verdict.findings):
         verdict.add(1, "이 MR이 걸린 원장이 없습니다")
     return boards
 
 
-def select_one(ledger: Ledger, verdict: Verdict) -> list[Board]:
+def ledger_input_ok(ledger: Ledger, verdict: Verdict, legacy: bool) -> bool:
+    if ledger.fmt is None:
+        summary, error = ": 형식 줄 오류", f"`{FORMAT_LINE}` 줄의 번호가 2 이상의 정수가 아닙니다"
+    elif not legacy and ledger.fmt == 1 and ledger.error:
+        summary, error = ": 형식 줄 오류", f"`{FORMAT_LINE}` 줄이 없습니다 (옛 형식)"
+    elif ledger.schema_error:
+        summary, error = f" (형식 {ledger.fmt}): {SCHEMA_CHECK} 오류", ledger.schema_error
+    elif ledger.error:
+        summary, error = f" (형식 {ledger.fmt}): 일감 표 오류", f"{ledger.error} (이 MR과의 관계를 정할 수 없음)"
+    else:
+        return True
+    verdict.ledger_lines[ledger.key] = f"{PREFIX} 원장 {ledger.key}{summary}"
+    verdict.add(2, error, ledger.key)
+    return False
+
+
+def select_one(ledger: Ledger, verdict: Verdict, legacy: bool = False) -> list[Board]:
     if ledger.fmt == 1:
         verdict.ledger_lines[ledger.key] = f"{PREFIX} 원장 {ledger.key} (형식 1): 옛 형식"
         verdict.add(2, "형식 1 원장이 판정 대상입니다(진행 중 마일스톤은 전환 규칙대로 옛 게이트)", ledger.key)
         return []
-    board = read_board(ledger)
+    board = read_board(ledger, legacy)
     verdict.ledger_lines[ledger.key] = ""  # 자리만 잡고 출력 때 채운다(원장 순서 유지)
     for problem in board.problems:
         verdict.add(2, problem, ledger.key)
+    if not legacy:
+        for ac_id, row in board.verdicts.items():
+            if row["판정"] == "통과":
+                check_evidence(ac_id, row, ledger.key, verdict)
     return [board]
 
 
@@ -640,7 +675,7 @@ def follow_chain(repo: str, starts: list[int], targets: set[int], lookup) -> Cha
     return Chain(too_deep=too_deep)
 
 
-def check_rows(wanted: list[str], boards: list[Board], heads: dict, verdict: Verdict) -> None:
+def check_rows(wanted: list[str], boards: list[Board], heads: dict, verdict: Verdict, legacy: bool) -> None:
     """판정 행: S의 AC마다 고른 원장 전체에서 정확히 하나 (G5~G8)."""
     for ac_id in wanted:
         found = [b for b in boards if ac_id in b.verdicts]
@@ -649,10 +684,10 @@ def check_rows(wanted: list[str], boards: list[Board], heads: dict, verdict: Ver
         elif len(found) > 1:
             verdict.add(2, f"`{ac_id}`: 판정 행이 원장 {', '.join(b.ledger.key for b in found)}에 둘 이상입니다")
         elif heads.get(found[0].ledger.key):
-            check_row(ac_id, found[0], heads[found[0].ledger.key], verdict)
+            check_row(ac_id, found[0], heads[found[0].ledger.key], verdict, legacy)
 
 
-def check_row(ac_id: str, board: Board, head: str, verdict: Verdict) -> None:
+def check_row(ac_id: str, board: Board, head: str, verdict: Verdict, legacy: bool) -> None:
     row, key = board.verdicts[ac_id], board.ledger.key
     value = row["판정"]
     if value == "실패":
@@ -660,7 +695,7 @@ def check_row(ac_id: str, board: Board, head: str, verdict: Verdict) -> None:
     elif value in ("미확인", "") and not any(w.head == head for w in board.waivers.get(ac_id, [])):
         old = " (면제한 head가 판정 head와 다름)" if board.waivers.get(ac_id) else ""
         verdict.add(1, f"`{ac_id}`: {value or '빈 판정'}이고 판정 head {head}의 면제가 없습니다{old} (G6)", key)
-    elif value == "통과":
+    elif legacy and value == "통과":
         check_evidence(ac_id, row, key, verdict)
     cell = row["판정한 head SHA"]
     if not HEADS_CELL.match(cell):
@@ -743,11 +778,54 @@ def ledger_summary(ctx: Context, mr: dict, board: Board, wanted: set[str]) -> st
             f"관계 {row['관계'] if row else '없음'}")
 
 
+def check_doc_mrs(snap: dict, verdict: Verdict) -> None:
+    """CP-9: 그룹 마일스톤에서 받은 문서 MR 목록으로 G14·G15를 판정한다."""
+    milestone = snap["mr"]["milestone"] or {}
+    slug = milestone.get("title") or "없음"
+    docs = snap["doc_mrs"]
+    second = [mr for mr in docs if DOC_LABEL in mr["labels"]]
+    hint = f"문서 MR에 마일스톤 {slug}가 걸렸는지 보세요"
+    reason = second_doc_problem(second)
+    if reason:
+        verdict.add(1, "G14 판정 못 함 (G15 실패) (G14)")
+        verdict.add(1, f"두 번째 문서 MR {reason}. 두 번째 문서 MR에 라벨 deliverables가 있는지 보세요. {hint} (G15)")
+        return
+    deadline = doc_mr_created_at(second[0])
+    if not any(DOC_LABEL not in mr["labels"] and mr["state"] in ("opened", "merged")
+               and doc_mr_created_at(mr) <= deadline for mr in docs):
+        verdict.add(1, f"첫 문서 MR 없음 (마일스톤 {slug}, 문서 저장소, 두 번째 문서 MR보다 먼저 만든 것). {hint} (G14)")
+
+
+def doc_mr_created_at(mr: dict) -> datetime:
+    try:
+        created_at = datetime.fromisoformat(mr["created_at"].replace("Z", "+00:00"))
+        if created_at.utcoffset() is None:
+            raise ValueError("시간대 없음")
+        return created_at
+    except (ValueError, AttributeError) as exc:
+        raise _lib().InputError(f"문서 MR !{mr['iid']}의 created_at 형식이 틀렸습니다") from exc
+
+
+def second_doc_problem(second: list[dict]) -> str | None:
+    if not second:
+        return "없음"
+    if len(second) != 1:
+        return f"여럿 ({len(second)})"
+    mr = second[0]
+    if mr["state"] != "opened":
+        return f"!{mr['iid']} 상태 {mr['state']} (opened여야 함)"
+    if mr["draft"] is not True:
+        return f"!{mr['iid']} Draft 아님"
+    return None
+
+
 def render(snap: dict, file_sha: str) -> tuple[int, list[str]]:
     schemas = read_schemas(TEMPLATE)
     ctx = Context(snap, [read_ledger(entry, schemas) for entry in snap["ledgers"]])
     mr = snap["mr"]
     verdict = judge_mr(ctx, mr)
+    if not ctx.legacy:
+        check_doc_mrs(snap, verdict)
     for board in verdict.boards:
         verdict.ledger_lines[board.ledger.key] = ledger_summary(ctx, mr, board, set(verdict.wanted))
     out = header(snap, file_sha) + [verdict.issue_line]
@@ -755,6 +833,8 @@ def render(snap: dict, file_sha: str) -> tuple[int, list[str]]:
     for key, line in verdict.ledger_lines.items():
         out.append(line)
         out += [f"  - {f.text}" for f in verdict.findings if f.ledger == key]
+    if ctx.legacy:
+        out.append(f"{PREFIX} G14·G15 판정 안 함 (스냅숏 판 1)")
     return verdict.code, out + [result_line(verdict), LIMIT]
 
 
@@ -775,16 +855,26 @@ def load_snapshot(path: Path) -> tuple[dict, str]:
         snap = json.loads(data.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise lib.InputError(f"스냅숏을 읽을 수 없습니다 ({type(exc).__name__})") from exc
-    if not isinstance(snap, dict) or snap.get("version") != SNAPSHOT_VERSION:
-        raise lib.InputError(f"스냅숏 version이 {SNAPSHOT_VERSION}이 아닙니다")
-    missing = [k for k in SNAPSHOT_KEYS if k not in snap]
+    keys = snapshot_keys(snap)
+    missing = [k for k in keys if k not in snap]
     if missing:
         raise lib.InputError(f"스냅숏 키가 빠졌습니다: {', '.join(missing)}")
+    if keys == SNAPSHOT_V2_KEYS and (snap["mode"] != "ledger" or snap["short_path"] is not None):
+        raise lib.InputError("스냅숏의 모드가 원장 모드와 맞지 않습니다")
     changed = [f"원장 {e['project']}#{e['iid']}" for e in snap["ledgers"] if body_sha(e) != e["sha256"]]
     changed += [f"issue #{k}" for k, e in snap["issues"].items() if body_sha(e) != e["sha256"]]
     if changed:
         raise lib.InputError(f"스냅숏 본문이 받은 뒤 바뀜: {', '.join(changed)}")
     return snap, hashlib.sha256(data).hexdigest()
+
+
+def snapshot_keys(snap: object) -> tuple[str, ...]:
+    if isinstance(snap, dict):
+        if "snapshot_version" not in snap and snap.get("version") == 1:
+            return SNAPSHOT_KEYS
+        if snap.get("snapshot_version") == SNAPSHOT_VERSION:
+            return SNAPSHOT_V2_KEYS
+    raise _lib().InputError(f"스냅숏 판이 1 또는 {SNAPSHOT_VERSION}이 아닙니다")
 
 
 def body_sha(entry: dict) -> str:
@@ -869,17 +959,12 @@ class FetchArgs:
     host: str | None
 
 
-def config_values() -> dict:
-    try:
-        path = _config.config_path()
-    except OSError:  # git이 없으면 설정 위치를 찾을 수 없다
-        path = None
-    if path is None:
-        return {}
+def config_values(path: Path) -> dict:
     try:
         with path.open("rb") as f:
             return tomllib.load(f).get("git", {})
     except (OSError, tomllib.TOMLDecodeError) as exc:
+        print(f"{PREFIX} {_config.read_error(path, exc)}", file=sys.stderr)
         raise _lib().InputError("과제 설정(project.toml)을 읽을 수 없습니다") from exc
 
 
@@ -889,15 +974,20 @@ def filled(value: object) -> str | None:
 
 def resolve_sources(args: FetchArgs) -> tuple[str, dict]:
     """(호스트, 원장 저장소 출처). glab을 부르기 전에 정한다."""
-    git_cfg = config_values()
+    path = _config.config_path()
+    if path is None and not (args.host and args.ledgers_in):
+        print(f"{PREFIX} {_config.missing_message()}", file=sys.stderr)
+        raise _lib().InputError("과제 설정(project.toml)을 찾지 못했습니다")
+    git_cfg = config_values(path) if path else {}
+    source_hint = f" (설정 파일: {path.absolute()})" if path else ""
     host = args.host or filled(git_cfg.get("host"))
     if not host:
-        raise _lib().InputError("GitLab 호스트가 없습니다. --host를 주거나 project.toml `[git] host`를 채우세요")
+        raise _lib().InputError(f"GitLab 호스트가 없습니다. --host를 주거나 project.toml `[git] host`를 채우세요{source_hint}")
     if args.ledgers_in:
         return host, {"project": args.ledgers_in, "from": "--ledgers-in"}
     group, repo = filled(git_cfg.get("group")), filled(git_cfg.get("ledger_repo"))
     if not (group and repo):
-        raise _lib().InputError("project.toml `[git] ledger_repo`를 채우세요 (경로 = [git] group/ledger_repo)")
+        raise _lib().InputError("project.toml `[git] ledger_repo`를 채우세요 (경로 = [git] group/ledger_repo)" + source_hint)
     return host, {"project": f"{group}/{repo}", "from": "설정 [git] ledger_repo"}
 
 
@@ -917,8 +1007,10 @@ def fetch(args: FetchArgs) -> Path:
     issues = {str(n): pick_issue(glab.get(f"projects/{enc}/issues/{n}")) for n in closing_issues(mr["description"])}
     ledgers = fetch_ledgers(glab, source["project"], mr)
     related, ancestry = fetch_substitutes(glab, args, project, mr, ledgers, issues, calls)
+    doc_mrs = fetch_doc_mrs(glab, source["project"], mr)
     snap = {
-        "version": SNAPSHOT_VERSION, "fetched_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "snapshot_version": SNAPSHOT_VERSION, "mode": "ledger", "doc_mrs": doc_mrs, "short_path": None,
+        "fetched_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "host": host, "harness": lib.harness_version(), "glab": {"path": glab.path, "version": glab.version},
         "ledgers_source": source, "mr": mr, "default_branch": default_branch, "ledgers": ledgers,
         "related_mrs": related, "issues": issues, "ancestry": ancestry, "calls": calls,
@@ -932,6 +1024,23 @@ def fetch_ledgers(glab: Glab, ledger_project: str, mr: dict) -> list[dict]:
     path = (f"projects/{quote(ledger_project, safe='')}/issues?labels=ledger"
             f"&milestone={quote(mr['milestone']['title'] or '', safe='')}&state=all&per_page=100")
     return [pick_ledger(raw, ledger_project) for raw in glab.get(path, paginate=True)]
+
+
+def fetch_doc_mrs(glab: Glab, ledger_project: str, mr: dict) -> list[dict]:
+    if not mr["milestone"]:
+        return []
+    slug = quote(mr["milestone"]["title"] or "", safe="")
+    path = f"projects/{quote(ledger_project, safe='')}/merge_requests?milestone={slug}&state=all&per_page=100"
+    raw_mrs = glab.get(path)
+    if not isinstance(raw_mrs, list):
+        raise _lib().InputError(f"문서 MR 목록이 배열이 아닙니다: {path}")
+    return [pick_doc_mr(raw) for raw in raw_mrs]
+
+
+def pick_doc_mr(raw: dict) -> dict:
+    milestone = raw["milestone"]
+    return {**{key: raw[key] for key in ("iid", "state", "draft", "labels", "created_at")},
+            "milestone": {"title": milestone["title"]} if milestone else None}
 
 
 def substitute_children(ledgers: list[dict], repo: str, iid: int) -> tuple[bool, list[int]]:
@@ -1011,6 +1120,61 @@ def write_snapshot(out: Path, repo: str, iid: int, snap: dict) -> Path:
 
 # ---------------------------------------------------------------- 실행
 
+def first_visible_line(text: str) -> str:
+    return next((line.strip() for line in _lib().visible_lines(text) if line.strip()), "")
+
+
+def read_body(path: str) -> str:
+    lib = _lib()
+    try:
+        return lib.decode(Path(path).read_bytes())
+    except (OSError, lib.InputError) as exc:
+        raise lib.InputError(f"{path}: {exc}") from exc
+
+
+# CP-8: 저장소 issue 파일 머리의 저장소#번호와 기존 완료 조건 표로 원장 일감·AC 행을 대조한다.
+def check_issue_file(path: str, board: Board, verdict: Verdict) -> None:
+    lib = _lib()
+    try:
+        text = read_body(path)
+    except lib.InputError as exc:
+        verdict.add(2, str(exc))
+        return
+    problems: list[str] = []
+    issue = lib.check_issue(text, problems)
+    match = ISSUE_FILE_HEAD.fullmatch(first_visible_line(text))
+    if not match:
+        problems.append("첫 줄에 `<저장소>#<번호>`가 없습니다")
+    if problems:
+        for problem in problems:
+            verdict.add(2, f"{path}: {problem}")
+        return
+    for ac_id in issue.table.ac_ids:
+        if ac_id not in board.verdicts:
+            verdict.add(1, f"AC 행 없음 {ac_id} ({path})")
+    ref = match.group(1)
+    if not any(row["저장소 issue"] == ref for row in board.ledger.work.rows):
+        verdict.add(1, f"일감 행 없음 {ref} ({path})")
+
+
+def check_ledger_file(path: str, issues: list[str]) -> int:
+    try:
+        body = read_body(path)
+    except _lib().InputError as exc:
+        return fail_input(str(exc))
+    ledger = read_ledger({"description": body, "project": "", "iid": ""}, check_replaced=True)
+    verdict = Verdict()
+    if ledger_input_ok(ledger, verdict, False):
+        for board in select_one(ledger, verdict):
+            for issue in issues:
+                check_issue_file(issue, board, verdict)
+    for finding in verdict.findings:
+        print(f"  - {finding.text}")
+    print(result_line(verdict))
+    print(LIMIT)
+    return verdict.code
+
+
 def snapshot_header(path: str | None) -> str | None:
     """읽을 수 있는 스냅숏이면 stdout 머리의 파일 sha256 줄."""
     data = _lib().read_or_none(path)
@@ -1035,21 +1199,28 @@ class _Parser(argparse.ArgumentParser):
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = _Parser(description=__doc__.splitlines()[0])
-    parser.add_argument("--mr", help="<저장소 경로>!<iid>")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--mr", help="<저장소 경로>!<iid>")
     parser.add_argument("--out", help="스냅숏을 둘 실행 폴더")
     parser.add_argument("--clone", help="MR 저장소 로컬 clone (이 MR 행이 갈음일 때)")
     parser.add_argument("--ledgers-in", help="원장 저장소 GitLab 경로 (과제 설정 [git] ledger_repo를 덮음)")
     parser.add_argument("--host", help="GitLab 호스트 (없으면 과제 설정 [git] host)")
-    parser.add_argument("--from-snapshot", help="저장한 스냅숏 파일로 다시 판정")
+    mode.add_argument("--from-snapshot", help="저장한 스냅숏 파일로 다시 판정")
+    mode.add_argument("--ledger-file", help="쓸 원장 본문 파일을 검사")
+    parser.add_argument("--issue", action="append", default=[], help="원장과 대조할 저장소 issue 파일")
     parser.header = snapshot_header(_lib().argv_value(sys.argv[1:] if argv is None else argv, "--from-snapshot"))
     args = parser.parse_args(argv)
-    if bool(args.from_snapshot) == bool(args.mr) or (args.mr and not args.out):
-        parser.error("--mr과 --out, 또는 --from-snapshot 하나를 줍니다")
+    if args.mr and not args.out:
+        parser.error("--mr과 --out을 함께 줍니다")
+    if args.issue and not args.ledger_file:
+        parser.error("--issue는 --ledger-file과 함께 줍니다")
     return args
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.ledger_file is not None:
+        return check_ledger_file(args.ledger_file, args.issue)
     lib = _lib()
     try:
         path = Path(args.from_snapshot) if args.from_snapshot else fetch(

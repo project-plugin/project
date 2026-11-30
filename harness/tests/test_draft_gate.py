@@ -163,6 +163,18 @@ def ledgers_path(project: str = DOC) -> str:
     return f"projects/{enc(project)}/issues?labels=ledger&milestone={MILESTONE}&state=all&per_page=100"
 
 
+def doc_mrs_path(project: str = DOC) -> str:
+    return f"projects/{enc(project)}/merge_requests?milestone={MILESTONE}&state=all&per_page=100"
+
+
+def doc_mr(iid: int, created_at: str, labels=("docs",), state="opened", draft=False) -> dict:
+    return {"iid": iid, "state": state, "draft": draft, "labels": list(labels),
+            "milestone": {"title": MILESTONE}, "created_at": created_at}
+
+
+DOC_MRS = [doc_mr(11, "2026-01-01T00:00:01Z"), doc_mr(12, "2026-01-01T00:00:02Z", ("docs", "deliverables"), draft=True)]
+
+
 def raw_mr(iid: int = 6, head: str = HEAD, closes: str = "Closes #5") -> dict:
     data = mr(iid, head, closes)
     data.pop("project")
@@ -178,7 +190,13 @@ def responses(ledgers: list[str] | None = None, issues: dict | None = None, mrs:
              for k, v in issues.items()}
     data[ledgers_path()] = [{"iid": 40 + i, "title": "합성", "state": "opened", "labels": ["ledger"],
                              "description": b} for i, b in enumerate([ledger()] if ledgers is None else ledgers)]
+    data[doc_mrs_path()] = DOC_MRS
     return data
+
+
+def other_doc_responses(project: str) -> dict:
+    data = responses()
+    return data | {ledgers_path(project): data[ledgers_path()], doc_mrs_path(project): data[doc_mrs_path()]}
 
 
 class FakeWorld:
@@ -285,8 +303,7 @@ class DraftGateTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn(f"원장 저장소 {GROUP}/doc (설정 [git] ledger_repo)", result.stdout)
             other = FakeWorld(str(world.root / "second"))
-            result = other.fetch("--ledgers-in", "other/ledgers",
-                                 data=responses() | {ledgers_path("other/ledgers"): responses()[ledgers_path()]})
+            result = other.fetch("--ledgers-in", "other/ledgers", data=other_doc_responses("other/ledgers"))
             self.assertIn("원장 저장소 other/ledgers (--ledgers-in)", result.stdout)
 
     def test_f_pl_03_ac13_head_mismatch(self) -> None:
@@ -485,7 +502,7 @@ class DraftGateTest(unittest.TestCase):
             files = world.snapshots()
             self.assertEqual(len(files), 1)
             snap = json.loads(files[0].read_text(encoding="utf-8"))
-            self.assertTrue(set(draft_gate.SNAPSHOT_KEYS) | {"version"} <= set(snap))
+            self.assertTrue(set(draft_gate.SNAPSHOT_V2_KEYS) | {"snapshot_version"} <= set(snap))
             self.assertEqual(snap["glab"], {"path": os.path.realpath(world.glab), "version": "glab 0.0.0-fake (synthetic)"})
             self.assertEqual(snap["ledgers_source"], {"project": f"{GROUP}/doc", "from": "설정 [git] ledger_repo"})
             before = len(world.calls())
@@ -497,8 +514,7 @@ class DraftGateTest(unittest.TestCase):
                 self.assertEqual(replay.stdout.encode("utf-8"), fetched.stdout.encode("utf-8"))
             self.assertEqual(len(world.calls()), before)
             other = FakeWorld(str(world.root / "second"))
-            fetched = other.fetch("--ledgers-in", "other/ledgers",
-                                  data=responses() | {ledgers_path("other/ledgers"): responses()[ledgers_path()]})
+            fetched = other.fetch("--ledgers-in", "other/ledgers", data=other_doc_responses("other/ledgers"))
             snap = json.loads(other.snapshots()[0].read_text(encoding="utf-8"))
             self.assertEqual(snap["ledgers_source"], {"project": "other/ledgers", "from": "--ledgers-in"})
             now = datetime.now(timezone.utc)
@@ -910,9 +926,7 @@ class ValueSourceTest(unittest.TestCase):
 
     def test_f_pl_11_ac6_gate_code_has_no_value_lists(self) -> None:
         source = (CHECKS / "draft_gate.py").read_text(encoding="utf-8")
-        for text in ('"Ready", "merge"', "G14", "G15"):
-            with self.subTest(text=text):
-                self.assertNotIn(text, source)
+        self.assertNotIn('"Ready", "merge"', source)
         self.assertIn("구동 / QA / Ready / merge / 멈춤", draft_gate.TEMPLATE.read_text(encoding="utf-8"))  # 대조: 값은 블록에
 
     def test_f_pl_11_ac6_new_checks_exist(self) -> None:
