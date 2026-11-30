@@ -239,7 +239,7 @@ class BundleTest(unittest.TestCase):
         with mock.patch.object(_config, "config_path", lambda: None):
             code, stdout = self.run_bundle("--out", str(self.outside / "nocfg"), "--asset", str(first))
             self.assertEqual(code, 2, stdout)
-            self.assertIn("과제 설정(project.toml)을 찾지 못해 보호 데이터 여부를 알 수 없습니다", stdout)
+            self.assertIn("보호 데이터 여부를 알 수 없어 --asset을 복사하지 않습니다", stdout)
             code, file_only = self.run_bundle("--out", str(self.outside / "nocfg"), "--file", str(self.src / "m.md"))
             self.assertEqual(code, 2, file_only)  # 지금과 같음: workspace를 알 수 없어 2 (9.2 단계 1)
             self.assertIn("workspace 위치를 알 수 없습니다", file_only)
