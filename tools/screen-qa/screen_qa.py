@@ -8,12 +8,16 @@ import sys
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from time import monotonic
 from urllib.parse import quote, quote_plus, urlsplit
 
 from combinations import LIMIT, LimitExceeded, combo_text, plan
 from scenario import InputError, Item, Screen, Step, login_selectors, screen_group
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+NETWORK_QUIET_SECONDS = 0.5
+NETWORK_TIMEOUT_SECONDS = 30
+CLICK_TIMEOUT_MS = 2000
 VISIBLE = """elements => elements.some(element => {
     const box = element.getBoundingClientRect();
     if (!box.width || !box.height || getComputedStyle(element).visibility !== 'visible') return false;
@@ -166,7 +170,6 @@ def route_local_navigation(context, port: int) -> None:
 
 @contextmanager
 def browser_engine():
-    # CP-25: Plugin Python Playwright와 시스템 Chrome. 실행마다 임시 브라우저 프로필.
     try:
         from playwright.sync_api import Error, TimeoutError, sync_playwright
     except ImportError:
@@ -176,6 +179,11 @@ def browser_engine():
             yield playwright.chromium, Error, TimeoutError
     except Error:
         raise BrowserError("브라우저 구동 또는 화면 이동·측정 실패") from None
+
+
+def launch_browser(engine, *, headful: bool):
+    # CP-25: Plugin Python Playwright와 시스템 Chrome. 실행마다 임시 브라우저 프로필.
+    return engine.launch(channel="chrome", headless=not headful)
 
 
 @contextmanager
@@ -200,18 +208,53 @@ def check_page_port(page, url: str) -> None:
         raise BrowserError("허용된 시험 포트 밖으로 화면 이동")
 
 
+@contextmanager
+def track_network(page):
+    pending = set()
+    last_activity = monotonic()
+
+    def started(request):
+        nonlocal last_activity
+        pending.add(request)
+        last_activity = monotonic()
+
+    def finished(request):
+        nonlocal last_activity
+        pending.discard(request)
+        last_activity = monotonic()
+
+    def wait_for_idle() -> bool:
+        started_at = monotonic()
+        deadline = started_at + NETWORK_TIMEOUT_SECONDS
+        while (now := monotonic()) < deadline:
+            if not pending and now - max(started_at, last_activity) >= NETWORK_QUIET_SECONDS:
+                return True
+            # Give Playwright time to dispatch request and console events.
+            page.wait_for_timeout(min(50, (deadline - now) * 1000))
+        return False
+
+    listeners = {"request": started, "requestfinished": finished, "requestfailed": finished}
+    for event, handler in listeners.items():
+        page.on(event, handler)
+    try:
+        yield wait_for_idle
+    finally:
+        for event, handler in listeners.items():
+            page.remove_listener(event, handler)
+
+
 def login_page(page, login: Login, timeout_error, records: list[ErrorRecord]) -> bool:
     selectors = login.selectors
     try:
         page.locator(selectors["사용자칸"]).fill(login.user)
         page.locator(selectors["비밀번호칸"]).fill(login.password)
         records.clear()
-        page.locator(selectors["제출"]).click()
-        page.locator(selectors["들어간뒤"]).first.wait_for(state="visible")
-        page.wait_for_load_state("networkidle")
+        with track_network(page) as wait_for_idle:
+            page.locator(selectors["제출"]).click()
+            page.locator(selectors["들어간뒤"]).first.wait_for(state="visible")
+            return wait_for_idle()
     except timeout_error:
         return False
-    return True
 
 
 def screenshot(page, out: Path, name: str, login: Login | None = None) -> str:
@@ -245,7 +288,7 @@ def first_screen(args, port: int, login: Login | None) -> int:
     raw = args.out / "errors.raw.txt"
     raw.write_text("", encoding="utf-8")
     with browser_engine() as (engine, _, timeout_error):
-        with engine.launch(channel="chrome", headless=not args.headful) as browser, browser_page(browser, port) as page:
+        with launch_browser(engine, headful=args.headful) as browser, browser_page(browser, port) as page:
             records = watch(page)
             open_page(page, args.url, args.ready)
             passed = first_line("first-screen", page, args, records, allow, login)
@@ -268,7 +311,7 @@ def apply_step(page, step: Step) -> None:
         width, height = map(int, step.argument.split("x"))
         page.set_viewport_size({"width": width, "height": height})
     elif step.kind == "click":
-        page.locator(step.selector).first.click()
+        page.locator(step.selector).first.click(timeout=CLICK_TIMEOUT_MS)
     elif step.kind == "scroll":
         locator = page.locator(step.selector).first
         if locator.count():
@@ -306,9 +349,17 @@ def observe_page(page, args, login, timeout_error, screen, steps, items, number)
         print(f"login result={'통과' if logged_in else '실패'}", flush=True)
         if not logged_in:
             return [("미확인", "— 로그인 실패", "-") for _ in items]
-    for step in steps:
-        apply_step(page, step)
-    page.wait_for_load_state("networkidle")
+        open_page(page, args.url)
+    with track_network(page) as wait_for_idle:
+        for step in steps:
+            try:
+                apply_step(page, step)
+            except timeout_error:
+                if step.kind == "click" and not page.locator(step.selector).count():
+                    return [("미확인", "— 조작 대상 없음", "-") for _ in items]
+                raise
+        if not wait_for_idle():
+            raise BrowserError("조합 조작 뒤 네트워크 유휴 시간 초과")
     check_page_port(page, args.url)
     shot = screenshot(page, args.out, f"combo-{number}.png", login)
     if not visible(page, screen.basis):
@@ -320,7 +371,7 @@ def observe_page(page, args, login, timeout_error, screen, steps, items, number)
 def headful_browser(engine, error, browsers: dict):
     if True not in browsers:
         try:
-            browsers[True] = engine.launch(channel="chrome", headless=False)
+            browsers[True] = launch_browser(engine, headful=True)
         except error:
             browsers[True] = None
     return browsers[True]
@@ -353,7 +404,7 @@ def observe(args, port: int, login: Login | None, screen: Screen, rows, expected
     with browser_engine() as (engine, error, timeout_error):
         browsers = {}
         if not args.headful and any(all(step.kind != "headful" for step in combo_steps(screen, row)) for row in rows):
-            browsers[False] = engine.launch(channel="chrome", headless=True)
+            browsers[False] = launch_browser(engine, headful=False)
         try:
             return observe_rows(engine, error, timeout_error, browsers, args, port, login, screen, rows)
         finally:
@@ -380,7 +431,33 @@ def parse_args(argv):
     sub.choices["first-screen"].add_argument("--allow", type=Path)
     sub.choices["combos"].add_argument("--limit", type=int, choices=[LIMIT], default=LIMIT)
     sub.choices["observe"].add_argument("--combos", type=Path, required=True)
-    return parser.parse_args(argv)
+    try:
+        return parser.parse_args(argv)
+    except SystemExit as error:
+        if error.code == 2 and argv and argv[0] == "combos":
+            clear_invalid_combos(argv[1:])
+        raise
+
+
+def clear_invalid_combos(argv) -> None:
+    # Clean up only if the malformed command still identifies a single output folder.
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False, exit_on_error=False)
+    parser.add_argument("--out", type=Path, action="append")
+    try:
+        args, _ = parser.parse_known_args(argv)
+    except argparse.ArgumentError:
+        return
+    if args.out and len(args.out) == 1:
+        clear_combos(args.out[0])
+
+
+def clear_combos(out: Path) -> bool:
+    try:
+        (out / "combos.txt").unlink(missing_ok=True)
+    except OSError:
+        print("미확인 — combos.txt 삭제 실패", file=sys.stderr)
+        return False
+    return True
 
 
 def run(args) -> int:
@@ -404,18 +481,21 @@ def run(args) -> int:
 
 
 def main(argv=None) -> int:
-    args = parse_args(argv)
+    args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
         return run(args)
     except LimitExceeded as error:
         print(error)
-        return 1 if args.command == "combos" else 2
+        code = 1 if args.command == "combos" else 2
     except (InputError, BrowserError) as error:
         print(f"미확인 — {error}", file=sys.stderr)
-        return 2
+        code = 2
     except (OSError, ValueError):
         print("미확인 — 파일 또는 주소 형식 오류", file=sys.stderr)
+        code = 2
+    if args.command == "combos" and not clear_combos(args.out):
         return 2
+    return code
 
 
 if __name__ == "__main__":

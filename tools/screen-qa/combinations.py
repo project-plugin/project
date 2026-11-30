@@ -43,12 +43,12 @@ def pairwise(sizes: list[int], limit: int) -> list[tuple[int, ...]]:
     ordered = [sizes[axis] for axis in order]
     seed = ordered[:2]
     if prod(seed) > limit:
-        raise LimitExceeded(f"쌍 전부 {prod(seed)}개 > 상한 {limit} — 사용자 결정 필요")
+        raise LimitExceeded(f"이 도구가 고른 쌍 전부 {prod(seed)}개 > 상한 {limit} — 사용자 결정 필요")
     rows = list(product(*(range(size) for size in seed)))
     for index, size in enumerate(ordered[2:], start=2):
         extend_pairs(rows, size, ordered[:index])
         if len(rows) > limit:
-            raise LimitExceeded(f"쌍 전부 {len(rows)}개 > 상한 {limit} — 사용자 결정 필요")
+            raise LimitExceeded(f"이 도구가 고른 쌍 전부 {len(rows)}개 > 상한 {limit} — 사용자 결정 필요")
     inverse = [order.index(axis) for axis in range(len(sizes))]
     return sorted(tuple(row[index] for index in inverse) for row in rows)
 
@@ -63,8 +63,8 @@ def plan(group: dict[str, Screen], limit: int) -> dict[str, tuple[list[tuple[str
         use_pairs = full > limit or (total > limit and index > 0)
         if use_pairs:
             positions = pairwise(widths, limit)
-            scope = f"전수 {full}개" if full > limit else f"화면 전수 합계 {total}개"
-            summary = f"쌍 전부 {len(positions)}개 ({scope} > 상한 {limit})"
+            full_count = full if full > limit else total
+            summary = f"쌍 전부 {len(positions)}개 (전수 {full_count}개 > 상한 {limit})"
         else:
             positions = product(*(range(width) for width in widths))
             summary = f"전수 {full}개"
