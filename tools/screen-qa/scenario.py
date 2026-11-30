@@ -109,7 +109,7 @@ def item(name: str, raw: str, criterion: str) -> Item:
         raise InputError("관찰 항목 이름 또는 기준 오류")
     if raw == "오류0":
         return Item(name, Step(raw), False)
-    step = selector_step(raw, {"스크롤바": ("x", "y")}, ("보임", "안보임"))
+    step = selector_step(raw, {"스크롤바": ("x", "y")}, ("보임", "안보임", "있음", "없음"))
     if step.kind != "스크롤바":
         return Item(name, step, False)
     match = re.search(r"폭\s*([>=])\s*0", criterion)

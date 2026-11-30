@@ -27,13 +27,20 @@ VISIBLE = """elements => elements.some(element => {
     if (right <= left || bottom <= top) return false;
     return element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
 })"""
-BAR_WIDTH = """(element, axis) => {
+PRESENT = """elements => elements.some(element => {
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility === 'visible';
+})"""
+SCROLLBAR = """(element, axis) => {
     const css = getComputedStyle(element);
     const x = axis === 'x';
     const borders = x ? [css.borderTopWidth, css.borderBottomWidth]
                       : [css.borderLeftWidth, css.borderRightWidth];
     const raw = x ? element.offsetHeight - element.clientHeight : element.offsetWidth - element.clientWidth;
-    return Math.max(0, raw - borders.reduce((sum, side) => sum + parseFloat(side), 0));
+    const width = Math.max(0, raw - borders.reduce((sum, side) => sum + parseFloat(side), 0));
+    const overflow = x ? element.scrollWidth > element.clientWidth + 1
+                       : element.scrollHeight > element.clientHeight + 1;
+    return [width, overflow];
 }"""
 SCROLL = """(element, end) => {
     const left = end === 'end-x' ? element.scrollWidth : 0;
@@ -173,7 +180,7 @@ def route_local_navigation(context, port: int) -> None:
 
 
 @contextmanager
-def browser_engine():
+def browser_engine(login: Login | None):
     try:
         from playwright.sync_api import Error, TimeoutError, sync_playwright
     except ImportError:
@@ -181,8 +188,12 @@ def browser_engine():
     try:
         with sync_playwright() as playwright:
             yield playwright.chromium, Error, TimeoutError
-    except Error:
-        raise BrowserError("브라우저 구동 또는 화면 이동·측정 실패") from None
+    except Error as error:
+        detail = re.sub(r"""(https?://[^\s"'?]+)\?\S*""", r"\1", str(error))
+        if login:
+            detail = login.redact(detail)
+        first_line = next(iter(detail.splitlines()), "")[:160]
+        raise BrowserError(f"브라우저 구동 또는 화면 이동·측정 실패 ({type(error).__name__}: {first_line})") from None
 
 
 def launch_browser(engine, *, headful: bool):
@@ -291,7 +302,7 @@ def first_screen(args, port: int, login: Login | None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     raw = args.out / "errors.raw.txt"
     raw.write_text("", encoding="utf-8")
-    with browser_engine() as (engine, _, timeout_error):
+    with browser_engine(login) as (engine, _, timeout_error):
         with launch_browser(engine, headful=args.headful) as browser, browser_page(browser, port) as page:
             records = watch(page)
             open_page(page, args.url, args.ready)
@@ -334,9 +345,13 @@ def measure(page, item: Item, records: list[ErrorRecord]) -> tuple[bool, str]:
     if step.kind == "스크롤바":
         locator = page.locator(step.selector).first
         if not locator.count():
-            return False, "폭=0"
-        width = locator.evaluate(BAR_WIDTH, step.argument)
-        return (width > 0) == item.expect_bar, f"폭={width:g}"
+            return False, "폭=0,넘침=없음"
+        width, overflow = locator.evaluate(SCROLLBAR, step.argument)
+        passed = (width > 0 or not overflow) if item.expect_bar else width == 0
+        return passed, f"폭={width:g},넘침={'있음' if overflow else '없음'}"
+    if step.kind in ("있음", "없음"):
+        found = page.locator(step.selector).evaluate_all(PRESENT)
+        return found == (step.kind == "있음"), f"있음={boolean(found)}"
     found = visible(page, step.selector)
     return found == (step.kind == "보임"), f"보임={boolean(found)}"
 
@@ -405,7 +420,7 @@ def observe(args, port: int, login: Login | None, screen: Screen, rows, expected
     if args.combos.read_text(encoding="utf-8") != expected:
         raise InputError("시나리오와 맞는 combos.txt 필요")
     args.out.mkdir(parents=True, exist_ok=True)
-    with browser_engine() as (engine, error, timeout_error):
+    with browser_engine(login) as (engine, error, timeout_error):
         browsers = {}
         if not args.headful and any(all(step.kind != "headful" for step in combo_steps(screen, row)) for row in rows):
             browsers[False] = launch_browser(engine, headful=False)
