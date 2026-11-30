@@ -10,6 +10,7 @@ issue 생성 → default branch 확인 → 작업 branch → [#n] 커밋 → pus
 
 ## 1. issue 먼저
 
+- 다음 작업용 issue를 만들기 전에 해당 저장소의 [hotfix 사후 QA](../milestone/short-path.md#hotfix-사후-qa)를 확인한다.
 - 변경 전에 **대상 저장소마다** issue를 만든다. 여러 저장소를 함께 바꾸면 저장소마다 issue를 따로 두고 서로 링크한다.
 - issue에는 목적, 범위, 완료 조건을 적는다. 워크 패키지 issue는 완료 조건 문장 대신 AC ID와 기능 명세 링크를 적는다.
 - [워크 패키지](../milestone/README.md)에 속한 일이면 GitLab 그룹 마일스톤(`<slug>`)을 걸고, 워크 패키지 원장 issue 링크를 적는다.
@@ -58,6 +59,7 @@ GitLab 계정명은 `glab api user`의 `username`이다.
 
 ## 5. MR
 
+- 마스터가 여는 워크 패키지 밖 구현 저장소 MR은 [짧은 경로](../milestone/short-path.md)로 QA를 거친다.
 - 대상은 2절의 `default_branch`. 설명에 `Closes #<issue 번호>`를 넣어 merge 시 issue가 닫히게 한다.
 - 만들 때 merge 후 source branch 삭제(`remove_source_branch`)를 켜고, 담당자와 라벨을 1절대로 단다(issue와 같은 값).
 - 워크 패키지에 속한 MR은 같은 그룹 마일스톤을 걸고 설명에 워크 패키지 원장 링크를 넣는다. QA를 통과할 때까지 Draft로 둔다. Draft는 마스터가 [Draft 게이트](../milestone/draft-gate.md)를 확인하고 푼다. 푼 뒤 head가 바뀌면 다시 Draft로 돌린다.
