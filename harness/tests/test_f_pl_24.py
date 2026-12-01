@@ -14,6 +14,7 @@ import tarfile
 import tempfile
 import tomllib
 import unittest
+import unicodedata
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -235,6 +236,17 @@ class InitTests(unittest.TestCase):
         self.assertCountEqual(made, EXPECTED_FILES)
         self.assertEqual(self.git(self.plugin, "status", "--porcelain").stdout, state)
 
+    def test_f_pl_24_ac1_non_ascii_workspace_path(self):
+        nfc_workspace = self.root / "zz한글ws"
+        nfd_workspace = self.ws.rename(self.root / unicodedata.normalize("NFD", nfc_workspace.name))
+        # Git can return the on-disk NFD spelling when invoked with the NFC path.
+        self.ws = nfc_workspace if nfc_workspace.is_dir() else nfd_workspace.rename(nfc_workspace)
+        self.plugin = self.ws / "project"
+        result = self.invoke()
+        self.assertNotIn("문서 저장소가 git 아님", result.stdout + result.stderr)
+        self.assertCountEqual(self.file_rows(result.stdout, "만듦"), EXPECTED_FILES)
+        self.assertCountEqual(self.file_rows(result.stdout, "연결"), ["docs", "repo-a", "repo-b"])
+
     @staticmethod
     def file_rows(output, verb):
         return [line.split(" ", 1)[1] for line in output.splitlines() if line.startswith(f"{verb} ")]
@@ -441,7 +453,7 @@ class InitTests(unittest.TestCase):
             repo = self.ws / name
             for key, expected in (("core.hooksPath", PLUGIN / "harness/hooks"), ("project.config", self.config)):
                 configured = self.git(repo, "config", "--get", key).stdout.strip()
-                self.assertEqual((repo / configured).resolve(), expected.resolve())
+                self.assertTrue((repo / configured).samefile(expected))
             self.assertIn(f"연결 {name}", result.stdout.splitlines())
         failure = self.invoke(install_fail=True, expected=1)
         self.assertEqual(failure.stdout.count("실패 install.py exit 1"), 1)

@@ -200,11 +200,19 @@ def document_repo(workspace: Path, answers: dict, plugin: Path) -> Path:
     return docs
 
 
+def same_file(first: Path, second: Path) -> bool:
+    # Git and Python can spell the same path with different Unicode normalization.
+    try:
+        return first.samefile(second)
+    except OSError:
+        return False
+
+
 def is_git_repo(repo: Path) -> bool:
     if not (repo / ".git").exists():
         return False
     result = git(repo, "rev-parse", "--show-toplevel")
-    return result.returncode == 0 and Path(result.stdout.rstrip("\n")).resolve() == repo.resolve()
+    return result.returncode == 0 and same_file(Path(result.stdout.rstrip("\n")), repo)
 
 
 def markdown_sections(text: str, placeholders: frozenset[tuple[int, str, int]] = frozenset()) -> dict:
@@ -376,7 +384,7 @@ def connect_hooks(plugin: Path, config: Path, repos: list[Path], report: list[st
         matches = []
         for key, path in expected.items():
             actual = git(repo, "config", "--path", "--get", key)
-            matches.append(actual.returncode == 0 and (repo / actual.stdout.rstrip("\n")).resolve() == path.resolve())
+            matches.append(actual.returncode == 0 and same_file(repo / actual.stdout.rstrip("\n"), path))
         report.append(f"{'연결' if all(matches) else '실패'} {repo.name}")
 
 
