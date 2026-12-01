@@ -35,7 +35,7 @@
 
 ## 4. 검수
 
-MR을 올리기 전에 저장소별로 한다. 시작할 때 마스터가 두 번째 문서 issue·branch를 만든다(있으면 그것을 쓴다). 4단계 이후 요약 회의록은 거기에 커밋한다([요약 회의록과 원문](../../council/minutes.md)).
+MR을 올리기 전에 저장소별로 한다. 시작할 때 마스터가 두 번째 문서 issue·branch를 만든다(있으면 그것을 쓴다). 검수 worktree를 지울 때는 [WT-NFD 절차](../../rules/git-workflow.md#worktree-지우기-wt-nfd)를 따른다. 4단계 이후 요약 회의록은 거기에 커밋한다([요약 회의록과 원문](../../council/minutes.md)).
 
 1. **하네스와 `verify`:** git hook은 커밋 때 돌았다. 마스터가 구현자의 head SHA로 새 worktree(`git worktree add --detach <경로> <SHA>`)를 만들고, 저장소 issue 본문을 `4-<저장소>-<회차>-issue.md`로 받아(MR이 issue 여럿을 닫으면 닫는 issue마다 `4-<저장소>-<회차>-issue-<번호>.md`) [실행자](../../agents/runner.md)에게 넘긴다. 실행자는 거기서 `verify`를 다시 돌려 원출력을 `4-<저장소>-<회차>-<sha7>.verify.log`(UTF-8)로 저장하고, `harness/checks/ac_ids.py --issue <본문> --verify-log <로그>`를 닫는 issue마다 돌려 exit code와 출력을 남긴다. 마스터가 두 exit code를 보고 증거 종류 "테스트"인 AC 행을 AC ID 검사 표와 head SHA로 원장 판정 표에 채운다. AC ID 검사 exit 1·2면 4단계가 끝나지 않는다: exit 1은 같은 branch 3단계(증거 종류가 잘못 적혔으면 마스터가 issue를 고치고 기록), exit 2는 입력을 고쳐 다시. **구현자가 보고한 결과로 판정하지 않는다.**
 2. **리뷰:** 마스터가 `git diff $(git merge-base origin/<default_branch> <head>)..<head>`(쌓인 `depends_on`이면 `git diff <depends_on head>..<head>`)를 저장소 밖 파일로 만들고 [리뷰어](../../council/roles/reviewer.md) 1명을 [격리 호출](../../council/isolation.md)로 부른다. 리뷰어는 새 컨텍스트에서 **코드만** 본다: 설계·계약에 맞는가. 구현자의 의도 설명은 넣지 않는다.

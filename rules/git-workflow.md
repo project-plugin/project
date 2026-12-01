@@ -45,6 +45,12 @@ git switch -c <branch> origin/<default_branch>
 
 GitLab 계정명은 `glab api user`의 `username`이다.
 
+### Worktree 지우기 (WT-NFD)
+
+1. 이번 실행 폴더의 `worktrees.txt`에 적힌 경로마다 `git worktree list --porcelain`의 `worktree ` 뒤 경로와 NFC 정규화한 값을 대조한다. 일치하는 줄을 고를 때만 정규화한다.
+2. 그 줄의 경로 글자 그대로를 한 인자로 `git -c core.precomposeunicode=false worktree remove "<경로>"`에 넘긴다. macOS Git의 기본 NFC 변환 때문에 NFD 경로는 기본 설정으로 지우지 못할 수 있다. `--force`와 저장소 전체 `git worktree prune`은 쓰지 않는다.
+3. 같은 방법으로 목록 경로의 잔여 수를 적는다. 0개가 아니거나 삭제에 실패하면 보고한다. 목록 밖 경로는 삭제 대상이나 잔여 수에 넣지 않는다.
+
 ## 4. 커밋 메시지
 
 모든 커밋은 issue 번호 접두어로 시작한다. 형식은 `[git] commit_pattern`이다. `하네스`
