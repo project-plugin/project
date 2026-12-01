@@ -27,7 +27,8 @@ DEFAULT_OVERRIDES = {
     "data": ("protected_globs", "allow_globs", "max_file_mb"),
     "design": ("system",),
 }
-DOC_FILES = ("CLAUDE.md", "AGENTS.md", "SITEMAP.md", "operations/git-workflow.md")
+SITEMAP_FILE = "SITEMAP.md"
+DOC_FILES = ("CLAUDE.md", "AGENTS.md", SITEMAP_FILE, "operations/git-workflow.md")
 REPO_FILES = ("CLAUDE.md", "AGENTS.md")
 PERSONAL_FILES = ("user.toml", "models.toml")
 LABELS = {
@@ -112,6 +113,13 @@ def settings_table(settings: dict, name: str) -> dict:
     if not isinstance(table, dict):
         raise StartError(f"설정 형식 오류: {name}")
     return table
+
+
+def sitemap_path(docs: Path, settings: dict) -> Path:
+    sitemap = settings_table(settings, "docs").get("sitemap", f"{docs.name}/{SITEMAP_FILE}")
+    if not isinstance(sitemap, str) or not sitemap or not sitemap.isprintable():
+        raise StartError("설정 형식 오류: docs.sitemap")
+    return docs.parent / sitemap
 
 
 def toml_value(value: object) -> str:
@@ -199,11 +207,12 @@ def is_git_repo(repo: Path) -> bool:
     return result.returncode == 0 and Path(result.stdout.rstrip("\n")).resolve() == repo.resolve()
 
 
-def markdown_sections(text: str) -> dict:
+def markdown_sections(text: str, placeholders: frozenset[tuple[int, str, int]] = frozenset()) -> dict:
     sections = {(0, "", 0): []}
     counts = {}
     current = sections[0, "", 0]
     fence = ""
+    visible_level = 6
     for line in text.splitlines(keepends=True):
         delimiter = FENCE.match(line)
         if delimiter:
@@ -214,10 +223,16 @@ def markdown_sections(text: str) -> dict:
                 fence = ""
         heading = HEADING.match(line.rstrip("\r\n")) if not fence else None
         if heading:
-            key = (len(line.lstrip().split()[0]), heading[1])
+            level = len(line.lstrip().split()[0])
+            if level > visible_level:
+                # Subheadings in a filled placeholder belong to its body.
+                continue
+            key = (level, heading[1])
             occurrence = counts.get(key, 0)
             counts[key] = occurrence + 1
-            current = sections.setdefault((*key, occurrence), [])
+            section = (*key, occurrence)
+            current = sections.setdefault(section, [])
+            visible_level = level if section in placeholders else 6
         current.append(line)
     return sections
 
@@ -226,11 +241,13 @@ def difference(expected: str, existing: str) -> str | None:
     if expected == existing:
         return None
     wanted = markdown_sections(expected)
-    found = markdown_sections(existing)
+    placeholders = frozenset(
+        key for key, lines in wanted.items() if key[0] and "".join(lines[1:]).strip() == "<사람이 채움>"
+    )
+    found = markdown_sections(existing, placeholders)
     names = []
     for key, lines in wanted.items():
-        body = "".join(lines[1:]).strip()
-        if key[0] and body == "<사람이 채움>" and key in found:
+        if key in placeholders and key in found:
             continue
         if lines != found.get(key):
             names.append(key[1] or "머리말")
@@ -296,11 +313,10 @@ def markdown_link(path: str) -> str:
 def write_documents(
     docs: Path, repos: list[Path], plugin: Path, settings: dict, report: list[str],
 ) -> dict[Path, list[str]]:
-    sitemap = settings_table(settings, "docs").get("sitemap", f"{docs.name}/SITEMAP.md")
-    sitemap_path = docs.parent / sitemap
-    inside = sitemap_path.resolve().is_relative_to(docs.resolve())
-    sitemap_relative = os.path.relpath(sitemap_path, docs)
-    use_sitemap = inside or sitemap_path.is_file()
+    sitemap = sitemap_path(docs, settings)
+    inside = sitemap.resolve().is_relative_to(docs.resolve())
+    sitemap_relative = os.path.relpath(sitemap, docs)
+    use_sitemap = inside or sitemap.is_file()
     if not inside:
         report.append("사람 몫 작업 지도 없음: [docs] sitemap" if not use_sitemap else "사람 몫 작업 지도 관리: [docs] sitemap")
     replacements = {
@@ -311,13 +327,11 @@ def write_documents(
     }
     created = {docs: []}
     for name in DOC_FILES:
-        if name == "SITEMAP.md" and not inside:
+        if name == SITEMAP_FILE and not inside:
             continue
-        output = sitemap_relative if name == "SITEMAP.md" else name
+        output = sitemap_relative if name == SITEMAP_FILE else name
         save_document(docs, "docs", name, output, replacements, report, created[docs])
-    for repo in repos:
-        if repo.resolve() in (docs.resolve(), plugin.resolve()):
-            continue
+    for repo in implementation_repos(repos, docs, plugin):
         created[repo] = []
         for name in REPO_FILES:
             save_document(repo, "repo", name, name, replacements, report, created[repo])
@@ -348,6 +362,11 @@ def git_repos(workspace: Path, names: list[str], report: list[str]) -> list[Path
     return repos
 
 
+def implementation_repos(repos: list[Path], docs: Path, plugin: Path) -> list[Path]:
+    excluded = {docs.resolve(), plugin.resolve()}
+    return [repo for repo in repos if repo.resolve() not in excluded]
+
+
 def connect_hooks(plugin: Path, config: Path, repos: list[Path], report: list[str]) -> None:
     install = command(sys.executable, str(plugin / "harness/install.py"), str(config))
     if install.returncode:
@@ -364,7 +383,8 @@ def connect_hooks(plugin: Path, config: Path, repos: list[Path], report: list[st
 def glab(*args: str) -> subprocess.CompletedProcess:
     env = dict(os.environ)
     # CP-29: Use the local glab login instead of a master-operation token.
-    env.pop("GITLAB_TOKEN", None)
+    for name in ("GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN"):
+        env.pop(name, None)
     return command("glab", *args, env=env)
 
 
@@ -511,9 +531,7 @@ def handoff(docs: Path, plugin: Path, repos: list[Path], settings: dict, report:
         if key != "sitemap" and isinstance(value, str) and value and not (docs.parent / value).exists():
             report.append(f"사람 몫 문서 경로 없음: [docs] {key}")
     # CP-29: CI connections remain instructions for implementation repositories.
-    for repo in repos:
-        if repo.resolve() in (docs.resolve(), plugin.resolve()):
-            continue
+    for repo in implementation_repos(repos, docs, plugin):
         ci = repo / ".gitlab-ci.yml"
         if not ci.is_file() or "ci/mr-body.yml" not in ci.read_text(encoding="utf-8", errors="replace"):
             report.append(f"사람 몫 {repo.name} CI: ci/mr-body.yml 머리말대로 ({plugin / 'ci/mr-body.yml'})")
@@ -565,11 +583,8 @@ def validate_paths(workspace: Path, docs: Path, plugin: Path, config: Path, name
         path = (workspace / name).resolve()
         if not path.is_relative_to(workspace) and path != plugin.resolve():
             raise StartError("설정 경로 오류: workspace.repos")
-    sitemap = settings_table(settings, "docs").get("sitemap", f"{docs.name}/SITEMAP.md")
-    if not isinstance(sitemap, str) or not sitemap or not sitemap.isprintable():
-        raise StartError("설정 형식 오류: docs.sitemap")
-    fixed_paths = [config, *(docs / name for name in DOC_FILES if name != "SITEMAP.md")]
-    destination = (workspace / sitemap).resolve()
+    fixed_paths = [config, *(docs / name for name in DOC_FILES if name != SITEMAP_FILE)]
+    destination = sitemap_path(docs, settings).resolve()
     root = docs.resolve()
     if destination in {root, *(path.resolve() for path in fixed_paths)}:
         raise StartError("설정 경로 겹침: docs.sitemap")

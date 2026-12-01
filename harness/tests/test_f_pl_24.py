@@ -55,7 +55,7 @@ args = sys.argv[1:]
 with Path(os.environ["ZZ_GLAB_LOG"]).open("a", encoding="utf-8") as log:
     log.write(json.dumps(args) + "\n")
 options = json.loads(os.environ["ZZ_GLAB_OPTIONS"])
-if os.environ.get("GITLAB_TOKEN"):
+if any(name in os.environ for name in ("GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN")):
     sys.exit(97)
 endpoint = args[-1]
 if args[:2] == ["auth", "status"]:
@@ -151,6 +151,8 @@ class InitTests(unittest.TestCase):
             "GIT_CONFIG_NOSYSTEM": "1",
             "ZZ_GLAB_LOG": str(self.glab_log),
             "GITLAB_TOKEN": "zz-test-token",
+            "GITLAB_ACCESS_TOKEN": "zz-test-access-token",
+            "OAUTH_TOKEN": "zz-test-oauth-token",
             "ZZ_INSTALL_LOG": str(self.install_log),
         }
         for name in ("docs", "repo-a", "repo-b"):
@@ -278,6 +280,15 @@ class InitTests(unittest.TestCase):
         path.write_text(path.read_text(encoding="utf-8").replace("<사람이 채움>", "ZZ branch strategy"), encoding="utf-8")
         self.assertIn("건너뜀 docs/operations/git-workflow.md", self.invoke().stdout)
 
+    def test_f_pl_24_ac3_placeholder_sections_can_have_subheadings(self):
+        self.invoke()
+        path = self.docs / "AGENTS.md"
+        filled = path.read_text(encoding="utf-8").replace("<사람이 채움>", "### zz\n\nZZ project notes")
+        path.write_text(filled, encoding="utf-8")
+        rows = self.invoke().stdout.splitlines()
+        self.assertIn("건너뜀 docs/AGENTS.md", rows)
+        self.assertEqual(path.read_text(encoding="utf-8"), filled)
+
     def test_f_pl_24_ac4_generated_settings_and_personal_values(self):
         result = self.invoke()
         expected = tomllib.loads(ANSWERS)
@@ -292,9 +303,8 @@ class InitTests(unittest.TestCase):
         user = self.personal / "user.toml"
         self.assertEqual(user.read_text(encoding="utf-8").count(ACCOUNT), 1)
         self.assertEqual(tomllib.loads(user.read_text(encoding="utf-8"))["assignee"], ACCOUNT)
-        for path in EXPECTED_FILES:
-            if not path.startswith("~/"):
-                self.assertNotIn(ACCOUNT, self.read(path))
+        matches = sum(path.read_bytes().count(ACCOUNT.encode()) for path in self.ws.rglob("*") if path.is_file())
+        self.assertEqual(matches, 0)
         for key in ("[plan]", "identity", "models.toml"):
             self.assertEqual(sum(line.startswith("사람 몫") and key in line for line in result.stdout.splitlines()), 1)
 
@@ -481,6 +491,12 @@ class InitTests(unittest.TestCase):
             line, = [line for line in result.stdout.splitlines() if line.startswith(f"사람 몫 저장소 {name}:")]
             self.assertIn("미확인", line)
 
+    def test_f_pl_24_ac11_default_branch_uses_origin_repository_path(self):
+        self.git(self.ws / "repo-a", "remote", "add", "origin", f"https://{TARGET}/doc.git")
+        self.invoke()
+        endpoints = [args[-1] for args in self.logged(self.glab_log) if args[-1].startswith("projects/")]
+        self.assertCountEqual(endpoints, ["projects/zzg1%2Fzzg2%2Fzzg3%2Fdoc", "projects/zzg1%2Fzzg2%2Fzzg3%2Frepo-b"])
+
     def assert_links_resolve(self, path, *, allow_anchors=False):
         text = path.read_text(encoding="utf-8")
         for link in re.findall(r"\]\(([^)]+)\)", text):
@@ -603,12 +619,14 @@ class InitTests(unittest.TestCase):
         structure = (PLUGIN / "STRUCTURE.md").read_text(encoding="utf-8")
         self.assertIn("짧은 경로(0~9 밖), 셋팅 스킬(0~9 밖)", structure)
         self.assertRegex(structure, r"(?m)^\| 템플릿 \| .*\x60templates/docs\x60.* \| I1 \|$")
-        for path, pattern in (
-            ("rules/git-workflow.md", r"새-과제에-붙이기\) (\d+)번"),
-            ("templates/user.toml", r'새 과제에 붙이기" (\d+)번'),
+        for path, pattern, item in (
+            ("rules/git-workflow.md", r"새-과제에-붙이기\) (\d+)번", "agent_token_item"),
+            ("templates/user.toml", r'새 과제에 붙이기" (\d+)번', "agent_token_item"),
+            ("tools/init/init.py", r'사람 몫 화면 도구 설치: \{readme_link\} (\d+)번', "pip install playwright"),
+            ("tools/init/init.py", r'사람 몫 봇 토큰: \{readme_link\} (\d+)번', "agent_token_item"),
         ):
             number, = re.findall(pattern, (PLUGIN / path).read_text(encoding="utf-8"))
-            self.assertRegex(setup, rf"(?m)^{number}\. .*agent_token_item")
+            self.assertRegex(setup, rf"(?m)^{number}\. .*{re.escape(item)}")
         skill = (PLUGIN / "skills/init/SKILL.md").read_text(encoding="utf-8")
         expected = (
             "답 파일을 쓰고 그 경로를 `--answers`로 넘긴다. (표지 `S1`)",
