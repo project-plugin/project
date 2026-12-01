@@ -27,10 +27,9 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8")
 
 
-def git_config(repo: Path, *args: str, missing: int = 0, local: bool = True) -> bytes | None:
-    scope = ["--local"] if local else []
+def git_config(repo: Path, *args: str, missing: int = 0) -> bytes | None:
     # Git on macOS otherwise normalizes path arguments, including values being restored.
-    command = ["git", "-C", str(repo), "-c", "core.precomposeunicode=false", "config", *scope, *args]
+    command = ["git", "-C", str(repo), "-c", "core.precomposeunicode=false", "config", "--local", *args]
     result = subprocess.run(command, stdout=subprocess.PIPE, check=False)
     if result.returncode:
         if result.returncode == missing:
@@ -39,8 +38,8 @@ def git_config(repo: Path, *args: str, missing: int = 0, local: bool = True) -> 
     return result.stdout
 
 
-def read_config(repo: Path, key: str, *options: str, local: bool = True) -> str | None:
-    value = git_config(repo, "--null", *options, "--get", key, missing=1, local=local)
+def read_config(repo: Path, key: str, *options: str) -> str | None:
+    value = git_config(repo, "--null", *options, "--get", key, missing=1)
     return None if value is None else os.fsdecode(value.removesuffix(b"\0"))
 
 
@@ -54,9 +53,9 @@ def is_our_hooks(path: Path) -> bool:
 
 
 def install(repo: Path, config: Path) -> None:
-    current = read_config(repo, HOOKS_KEY, local=False)
+    current = read_config(repo, HOOKS_KEY)
     if read_config(repo, PREVIOUS_HOOKS_KEY) is None:
-        current_path = read_config(repo, HOOKS_KEY, "--path", local=False) if current is not None else None
+        current_path = read_config(repo, HOOKS_KEY, "--path") if current is not None else None
         if current_path is None or not is_our_hooks(repo / current_path):
             # JSON null distinguishes a missing setting from an explicit empty path.
             git_config(repo, PREVIOUS_HOOKS_KEY, json.dumps(current))

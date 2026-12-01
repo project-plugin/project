@@ -66,6 +66,8 @@ class InstallTest(unittest.TestCase):
         return self.run_command(sys.executable, str(script), str(self.config), *args)
 
     def test_f_pl_25_ac1_config_failure_continues_to_next_repo(self):
+        if os.getuid() == 0:
+            self.skipTest("root can write to .git despite chmod 555")
         failed, working = self.make_repos("zz-failed", "zz-working")
         git_dir = failed / ".git"
         original_mode = stat.S_IMODE(git_dir.stat().st_mode)
@@ -104,6 +106,17 @@ class InstallTest(unittest.TestCase):
             self.assert_value(repo, HOOKS_KEY, original)
             self.assert_value(repo, PREVIOUS_HOOKS_KEY, None)
             self.assert_value(repo, "project.config", None)
+
+    def test_f_pl_25_ac2_global_value_not_copied_to_local(self):
+        repo, = self.make_repos("zz-global")
+        self.env["GIT_CONFIG_GLOBAL"] = str(self.workspace / "zz-global.gitconfig")
+        self.assert_success(self.git(repo, "config", "--global", HOOKS_KEY, "/zz/global"))
+
+        self.assert_success(self.install())
+        self.assert_value(repo, HOOKS_KEY, HOOKS.as_posix())
+        self.assert_value(repo, PREVIOUS_HOOKS_KEY, "null")
+        self.assert_success(self.install("--remove"))
+        self.assert_value(repo, HOOKS_KEY, None)
 
     def test_f_pl_25_ac2_skip_saving_same_hooks_real_path(self):
         repo, = self.make_repos("zz-same")
