@@ -1,0 +1,148 @@
+"""F-PL-25의 설치·해제 동작을 합성 저장소에서 확인한다."""
+
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+PROJECT = Path(__file__).resolve().parents[2]
+INSTALL = PROJECT / "harness" / "install.py"
+HOOKS = (INSTALL.parent / "hooks").resolve()
+HOOKS_KEY = "core.hooksPath"
+PREVIOUS_HOOKS_KEY = "project.previousHooksPath"
+MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json")
+
+
+def version_keys(value):
+    if isinstance(value, dict):
+        return int("version" in value) + sum(version_keys(item) for item in value.values())
+    if isinstance(value, list):
+        return sum(version_keys(item) for item in value)
+    return 0
+
+
+class InstallTest(unittest.TestCase):
+    def setUp(self):
+        self.workspace = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.config = self.workspace / "docs" / "project.toml"
+        self.config.parent.mkdir()
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, LC_ALL="C")
+
+    def run_command(self, *args):
+        return subprocess.run(args, env=self.env, capture_output=True, text=True, encoding="utf-8")
+
+    def git(self, repo, *args):
+        return self.run_command("git", "-C", str(repo), *args)
+
+    def set_config(self, repo, key, value):
+        self.assert_success(self.git(repo, "config", "--local", key, value))
+
+    def assert_value(self, repo, key, value):
+        result = self.git(repo, "config", "--local", "--get", key)
+        if value is None:
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(result.stdout, "")
+        else:
+            self.assert_success(result)
+            self.assertEqual(result.stdout, value + "\n")
+
+    def assert_success(self, result):
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def make_repos(self, *names):
+        self.config.write_text(f"[workspace]\nrepos = {json.dumps(names)}\n", encoding="utf-8")
+        repos = [self.workspace / name for name in names]
+        for repo in repos:
+            self.assert_success(self.git(self.workspace, "init", "-q", str(repo)))
+        return repos
+
+    def install(self, *args, script=INSTALL):
+        return self.run_command(sys.executable, str(script), str(self.config), *args)
+
+    def test_f_pl_25_ac1_config_failure_continues_to_next_repo(self):
+        failed, working = self.make_repos("zz-failed", "zz-working")
+        git_dir = failed / ".git"
+        original_mode = stat.S_IMODE(git_dir.stat().st_mode)
+        git_dir.chmod(0o555)
+        try:
+            result = self.install()
+        finally:
+            git_dir.chmod(original_mode)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("could not lock config file", result.stderr)
+        self.assertIn("Permission denied", result.stderr)
+        self.assertIn(f"실패: {failed.name} ", result.stdout)
+        connected = [line for line in result.stdout.splitlines() if line.startswith("연결:")]
+        self.assertEqual(connected, [f"연결: {working.name} -> {HOOKS.as_posix()}"])
+        self.assert_value(failed, HOOKS_KEY, None)
+        self.assert_value(working, HOOKS_KEY, HOOKS.as_posix())
+        self.assert_value(working, "project.config", self.config.as_posix())
+
+    def test_f_pl_25_ac2_restore_original_after_two_installs(self):
+        originals = ["/zz/old", None, "/zz/other/harness/hooks", ""]
+        repos = self.make_repos("zz-old", "zz-unset", "zz-other", "zz-empty")
+        for repo, original in zip(repos, originals):
+            if original is not None:
+                self.set_config(repo, HOOKS_KEY, original)
+
+        for _ in range(2):
+            self.assert_success(self.install())
+            for repo, original in zip(repos, originals):
+                self.assert_value(repo, HOOKS_KEY, HOOKS.as_posix())
+                self.assert_value(repo, "project.config", self.config.as_posix())
+                self.assert_value(repo, PREVIOUS_HOOKS_KEY, json.dumps(original))
+
+        self.assert_success(self.install("--remove"))
+        for repo, original in zip(repos, originals):
+            self.assert_value(repo, HOOKS_KEY, original)
+            self.assert_value(repo, PREVIOUS_HOOKS_KEY, None)
+            self.assert_value(repo, "project.config", None)
+
+    def test_f_pl_25_ac2_skip_saving_same_hooks_real_path(self):
+        repo, = self.make_repos("zz-same")
+        (repo / "zz-link").symlink_to(HOOKS, target_is_directory=True)
+        self.set_config(repo, HOOKS_KEY, "./zz-link")
+
+        self.assert_success(self.install())
+        self.assert_value(repo, PREVIOUS_HOOKS_KEY, None)
+        self.assert_success(self.install("--remove"))
+        self.assert_value(repo, HOOKS_KEY, None)
+
+    def test_f_pl_25_ac2_reinstall_from_another_copy_keeps_backup(self):
+        repo, = self.make_repos("zz-moved")
+        self.set_config(repo, HOOKS_KEY, "/zz/old")
+        self.assert_success(self.install())
+
+        new_install = self.workspace / "zz-copy" / "harness" / "install.py"
+        new_hooks = new_install.parent / "hooks"
+        new_hooks.mkdir(parents=True)
+        shutil.copyfile(INSTALL, new_install)
+        self.assert_success(self.install(script=new_install))
+        self.assert_value(repo, HOOKS_KEY, new_hooks.as_posix())
+        self.assert_success(self.install("--remove", script=new_install))
+        self.assert_value(repo, HOOKS_KEY, "/zz/old")
+
+    def test_f_pl_25_ac2_remove_without_backup_unsets_legacy_hooks(self):
+        repo, = self.make_repos("zz-legacy")
+        self.set_config(repo, HOOKS_KEY, HOOKS.as_posix())
+        self.set_config(repo, "project.config", self.config.as_posix())
+
+        self.assert_success(self.install("--remove"))
+        self.assert_value(repo, HOOKS_KEY, None)
+        self.assert_value(repo, "project.config", None)
+        self.assert_success(self.install("--remove"))
+
+    def test_f_pl_25_ac3_manifests_and_marketplace(self):
+        result = self.git(PROJECT, "grep", "-c", "-F", '"version": "0.10.0"', "--", *MANIFESTS)
+        self.assert_success(result)
+        self.assertCountEqual(result.stdout.splitlines(), [f"{path}:1" for path in MANIFESTS])
+        marketplace = PROJECT / ".claude-plugin" / "marketplace.json"
+        self.assertTrue(marketplace.is_file())
+        self.assertEqual(version_keys(json.loads(marketplace.read_text(encoding="utf-8"))), 0)
