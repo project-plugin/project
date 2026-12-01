@@ -7,6 +7,7 @@
         [--clone <MR 저장소 로컬 clone>] [--ledgers-in <문서 저장소 GitLab 경로>] [--host <GitLab 호스트>]
     # 스냅숏으로 다시 판정 (glab·git을 부르지 않는다)
     python <project>/harness/checks/draft_gate.py --from-snapshot <스냅숏 파일>
+    # 짧은 경로 받기와 재판정에는 각각 --short-path를 함께 준다
     # 원장 쓰기 전 오프라인 검사
     python <project>/harness/checks/draft_gate.py --ledger-file <원장 본문 파일> [--issue <저장소 issue 파일>]...
 
@@ -846,9 +847,165 @@ def result_line(verdict: Verdict) -> str:
     return f"{PREFIX} 결과: 통과"
 
 
+# ---------------------------------------------------------------- 짧은 경로 판정 (CP-8, CP-27)
+
+SHORT_HEADING = "## merge 전 QA (짧은 경로)"
+HOTFIX_HEADING = "## merge 뒤 QA (hotfix)"
+NOTE_LINK = r"#note_([0-9]+)"
+REVIEW_HEAD_LINE = re.compile(r"^리뷰 head: ([0-9a-f]{40})$", re.MULTILINE)
+SHORT_FIELDS = {
+    "판정 head": r"([0-9a-f]{40})",
+    "시나리오": rf"(?:https?://[^\s#]+)?{NOTE_LINK}",
+    "실행": None,
+    "코드 리뷰": rf"끝남 — ([0-9a-f]{{40}}), [^,\s][^,]*, 격리, r[1-9][0-9]*, {NOTE_LINK}",
+    "QA 판정": rf"({'|'.join(JUDGED)}) — {NOTE_LINK}",
+}
+
+
+def short_block(description: str, heading: str) -> dict[str, list[str]] | None:
+    lib = _lib()
+    lines = lib.blank_fences(lib.visible_lines(lib.normalize(description)))
+    titles = [i for i, line in enumerate(lines) if line.rstrip() == heading]
+    if len(titles) != 1:
+        return None
+    block = {name: [] for name in SHORT_FIELDS}
+    for line in lines[titles[0] + 1:]:
+        if line.startswith("## "):
+            break
+        name, sep, value = line.removeprefix("- ").partition(": ")
+        if line.startswith("- ") and sep and name in block:
+            block[name].append(value.rstrip())
+    return block
+
+
+def read_short_fields(block: dict[str, list[str]], verdict: Verdict) -> dict[str, tuple]:
+    valid, invalid = {}, []
+    for name, pattern in SHORT_FIELDS.items():
+        values = block[name]
+        if len(values) == 1:
+            value = values[0]
+            if pattern is None and CODE_SPAN.search(value) and EVIDENCE_LINK.search(CODE_SPAN.sub("", value)):
+                valid[name] = ()
+            elif pattern is not None and (match := re.fullmatch(pattern, value)):
+                valid[name] = match.groups()
+        if name not in valid:
+            invalid.append(name)
+    if "코드 리뷰" in invalid:
+        invalid.remove("코드 리뷰")
+        verdict.add(1, "코드 리뷰 줄 형식이 맞지 않습니다 (S5)")
+    if invalid:
+        verdict.add(1, f"짧은 경로 블록의 줄 형식이 맞지 않습니다: {', '.join(invalid)} (S1)")
+    return valid
+
+
+def short_date(value: str) -> datetime:
+    try:
+        stamp = datetime.fromisoformat(value)
+        if stamp.utcoffset() is not None:
+            return stamp
+    except ValueError:
+        pass
+    raise _lib().InputError("짧은 경로 시각은 시간대가 있는 ISO 8601 형식이어야 합니다")
+
+
+def first_push(short: dict) -> datetime:
+    branch = short["mr"]["source_branch"]
+    if not isinstance(branch, str) or not branch:
+        raise _lib().InputError("MR source_branch가 없습니다")
+    stamps = [short_date(event["created_at"]) for event in short["push_events"]
+              if (data := event["push_data"]) and data["ref"] == branch and data["ref_type"] == "branch"]
+    if not stamps:
+        raise _lib().InputError("MR source branch의 push 이벤트가 없습니다")
+    return min(stamps)
+
+
+def user_note(notes: list[dict], link_id: str) -> dict | None:
+    note_id = int(link_id)
+    return next((note for note in notes if note["id"] == note_id and note["system"] is False), None)
+
+
+def check_short_scenario(short: dict, link_id: str, push: datetime, verdict: Verdict) -> None:
+    note = user_note(short["issue_notes"], link_id)
+    if note is None:
+        verdict.add(1, "시나리오는 닫는 issue의 일반 댓글이어야 합니다 (S3)")
+    else:
+        updated = short_date(note["updated_at"])
+        committed = min(short_date(commit["committed_date"]) for commit in short["commits"])
+        if updated >= min(committed, push):
+            verdict.add(1, "시나리오 댓글 갱신 시각이 첫 커밋과 첫 push보다 앞서야 합니다 (S3)")
+
+
+def check_short_head(mr: dict, expected: str, head: str | None, verdict: Verdict) -> None:
+    pipeline = mr["head_pipeline"]
+    if not isinstance(expected, str) or not SHA40.fullmatch(expected):
+        raise _lib().InputError("MR의 판정 기준 SHA가 없습니다")
+    if head is not None and head != expected:
+        verdict.add(1, "판정 head가 MR의 판정 기준 SHA와 일치하지 않습니다 (S4)")
+    elif pipeline is not None and pipeline["status"] != "success":
+        verdict.add(1, "MR head 파이프라인 상태가 success가 아닙니다 (S4)")
+
+
+def check_short_review(short: dict, review: tuple[str, str], head: str | None, verdict: Verdict) -> None:
+    review_head, link_id = review
+    if head is not None and review_head != head:
+        verdict.add(1, "코드 리뷰 줄의 리뷰 head가 판정 head와 일치하지 않습니다 (S5)")
+        return
+    note = user_note(short["mr_notes"], link_id)
+    if note is None:
+        verdict.add(1, "리뷰 링크가 가리키는 MR 일반 댓글이 없습니다 (S5)")
+    elif note["head_line"] is None:
+        verdict.add(1, "리뷰 MR 댓글에 유효한 리뷰 head 줄이 없습니다 (S5)")
+    elif note["head_line"] != review_head:
+        verdict.add(1, "리뷰 MR 댓글의 리뷰 head가 코드 리뷰 줄의 head와 일치하지 않습니다 (S5)")
+
+
+def short_hotfix(mr: dict, details: dict) -> bool:
+    merged = mr["state"] == "merged"
+    labels = details["labels"]
+    if not isinstance(labels, list):
+        raise _lib().InputError("MR labels가 배열이 아닙니다")
+    if merged and "hotfix" not in labels:
+        raise _lib().InputError("merge된 MR — hotfix가 아니면 짧은 경로로 판정하지 않습니다")
+    return merged
+
+
+def render_short_path(snap: dict, file_sha: str) -> tuple[int, list[str]]:
+    mr, short = snap["mr"], snap["short_path"]
+    verdict = Verdict()
+    if not closing_issues(mr["description"]):
+        raise _lib().InputError("MR 설명에 `Closes #<n>`이 없습니다(닫는 issue 없음)")
+    hotfix = short_hotfix(mr, short["mr"])
+    push = None if hotfix else first_push(short)
+    if not hotfix and not short["commits"]:
+        raise _lib().InputError("MR 커밋이 없습니다")
+    heading = HOTFIX_HEADING if hotfix else SHORT_HEADING
+    block = short_block(mr["description"], heading)
+    if block is None:
+        verdict.add(1, f"`{heading}` 블록이 하나 있어야 합니다 (S1)")
+    else:
+        check_short_block(mr, short, block, push, hotfix, verdict)
+    return verdict.code, header(snap, file_sha) + [
+        *(f"  - {finding.text}" for finding in verdict.findings), result_line(verdict), LIMIT,
+    ]
+
+
+def check_short_block(mr: dict, short: dict, block: dict, push: datetime | None, hotfix: bool,
+                      verdict: Verdict) -> None:
+    fields = read_short_fields(block, verdict)
+    head, = fields.get("판정 head", (None,))
+    if "QA 판정" in fields and fields["QA 판정"][0] != "통과":
+        verdict.add(1, "QA 판정이 통과가 아닙니다 (S2)")
+    if push is not None and "시나리오" in fields:
+        check_short_scenario(short, fields["시나리오"][0], push, verdict)
+    expected = short["mr"]["merge_commit_sha"] if hotfix else mr["sha"]
+    check_short_head(mr, expected, head, verdict)
+    if "코드 리뷰" in fields:
+        check_short_review(short, fields["코드 리뷰"], head, verdict)
+
+
 # ---------------------------------------------------------------- 스냅숏 (CP-9)
 
-def load_snapshot(path: Path) -> tuple[dict, str]:
+def load_snapshot(path: Path, short_path: bool = False) -> tuple[dict, str]:
     lib = _lib()
     try:
         data = path.read_bytes()
@@ -859,13 +1016,25 @@ def load_snapshot(path: Path) -> tuple[dict, str]:
     missing = [k for k in keys if k not in snap]
     if missing:
         raise lib.InputError(f"스냅숏 키가 빠졌습니다: {', '.join(missing)}")
-    if keys == SNAPSHOT_V2_KEYS and (snap["mode"] != "ledger" or snap["short_path"] is not None):
-        raise lib.InputError("스냅숏의 모드가 원장 모드와 맞지 않습니다")
+    check_snapshot_mode(snap, keys, short_path)
     changed = [f"원장 {e['project']}#{e['iid']}" for e in snap["ledgers"] if body_sha(e) != e["sha256"]]
     changed += [f"issue #{k}" for k, e in snap["issues"].items() if body_sha(e) != e["sha256"]]
     if changed:
         raise lib.InputError(f"스냅숏 본문이 받은 뒤 바뀜: {', '.join(changed)}")
     return snap, hashlib.sha256(data).hexdigest()
+
+
+def check_snapshot_mode(snap: dict, keys: tuple[str, ...], short_path: bool) -> None:
+    if short_path:
+        if keys != SNAPSHOT_V2_KEYS or snap["mode"] != "short-path" or not isinstance(snap["short_path"], dict):
+            raise _lib().InputError("스냅숏의 모드가 짧은 경로 모드와 맞지 않습니다")
+        if snap["ledgers"] or snap["doc_mrs"]:
+            raise _lib().InputError("짧은 경로 스냅숏의 ledgers와 doc_mrs는 빈 목록이어야 합니다")
+        for key in ("mr", "issue_notes", "mr_notes", "commits", "push_events", "push_pages"):
+            if key not in snap["short_path"]:
+                raise _lib().InputError(f"스냅숏 키가 빠졌습니다: short_path.{key}")
+    elif keys == SNAPSHOT_V2_KEYS and (snap["mode"] != "ledger" or snap["short_path"] is not None):
+        raise _lib().InputError("스냅숏의 모드가 원장 모드와 맞지 않습니다")
 
 
 # CP-9: 스냅숏 판별 필수 키를 고른다.
@@ -911,6 +1080,11 @@ class Glab:
         if paginate:
             return [item for page in values for item in (page if isinstance(page, list) else [page])]
         return values[0]
+
+    def get_with_headers(self, path: str) -> tuple[str, str]:
+        response = self._run(["api", "--hostname", self.host, "-i", path], path)
+        headers, _, body = response.partition("\n\n")
+        return headers, body
 
 
 def json_values(text: str) -> list | None:
@@ -1017,6 +1191,109 @@ def fetch(args: FetchArgs) -> Path:
         "related_mrs": related, "issues": issues, "ancestry": ancestry, "calls": calls,
     }
     return write_snapshot(args.out, repo_name(project), iid, snap)
+
+
+# CP-9: 짧은 경로에서만 읽는 GitLab 자료를 스냅숏 판 2에 넣는다.
+def fetch_short_path(args: FetchArgs) -> Path:
+    lib = _lib()
+    match = re.fullmatch(r"(.+)!(\d+)", args.mr)
+    if not match:
+        raise lib.InputError("--mr은 <저장소 경로>!<iid> 형식입니다")
+    project, iid = match.group(1), int(match.group(2))
+    host, source = resolve_sources(args)
+    if "/" not in project and source["from"] != "--ledgers-in":
+        project = f"{source['project'].rsplit('/', 1)[0]}/{project}"
+    if project == source["project"]:
+        raise lib.InputError("문서 저장소 MR에는 --short-path를 쓰지 않습니다")
+    calls: list[str] = []
+    glab = Glab(host, calls)
+    project_path = f"projects/{quote(project, safe='')}"
+    mr_path = f"{project_path}/merge_requests/{iid}"
+    raw = glab.get(mr_path)
+    mr = pick_mr(raw, project)
+    if raw["head_pipeline"] is not None and mr["head_pipeline"] is None:
+        raise lib.InputError("MR head_pipeline을 읽을 수 없습니다")
+    closes = closing_issues(mr["description"])
+    reject_short_ledger(glab, source["project"], mr, closes)
+    details = {key: raw[key] for key in ("source_branch", "labels", "merge_commit_sha")}
+    hotfix = short_hotfix(mr, details)
+    issue_paths = {str(n): f"{project_path}/issues/{n}" for n in closes}
+    issues = {key: pick_issue(glab.get(path)) for key, path in issue_paths.items()}
+    short = fetch_short_evidence(glab, project_path, mr_path, issue_paths, details, hotfix)
+    snap = {
+        "snapshot_version": SNAPSHOT_VERSION, "mode": "short-path", "doc_mrs": [], "short_path": short,
+        "fetched_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "host": host, "harness": lib.harness_version(), "glab": {"path": glab.path, "version": glab.version},
+        "ledgers_source": source, "mr": mr, "default_branch": glab.get(project_path).get("default_branch"),
+        "ledgers": [], "related_mrs": {}, "issues": issues, "ancestry": [], "calls": calls,
+    }
+    return write_snapshot(args.out, repo_name(project), iid, snap)
+
+
+def reject_short_ledger(glab: Glab, ledger_project: str, mr: dict, closes: list[int]) -> None:
+    if not closes:
+        raise _lib().InputError("MR 설명에 `Closes #<n>`이 없습니다(닫는 issue 없음)")
+    repo = repo_name(mr["project"])
+    refs = {f"{repo}#{n}" for n in closes}
+    path = f"projects/{quote(ledger_project, safe='')}/issues?labels=ledger&state=all&per_page=100"
+    schemas = read_schemas(TEMPLATE)
+    for raw in glab.get(path, paginate=True):
+        body = raw.get("description")
+        if not isinstance(body, str) or not body.strip():
+            continue
+        ledger = read_ledger(pick_ledger(raw, ledger_project), schemas)
+        if ledger.work is None:
+            continue
+        if any(row.get("저장소 issue") in refs for row in ledger.work.rows) or is_related(ledger, repo, mr["iid"]):
+            raise _lib().InputError("워크 패키지 MR — --short-path를 쓰지 않습니다")
+
+
+def pick_note(raw: dict) -> dict:
+    return {key: raw[key] for key in ("id", "created_at", "updated_at", "system")}
+
+
+def pick_review_note(raw: dict) -> dict:
+    match = REVIEW_HEAD_LINE.search(_lib().normalize(raw["body"]))
+    return pick_note(raw) | {"head_line": match.group(1) if match else None}
+
+
+def fetch_short_evidence(glab: Glab, project_path: str, mr_path: str, issue_paths: dict,
+                         details: dict, hotfix: bool) -> dict:
+    query = "sort=asc&per_page=100"
+    issue_notes = [
+        pick_note(note) for key, path in issue_paths.items()
+        for note in glab.get(f"{path}/notes?{query}", paginate=True)
+        if note.get("noteable_iid", int(key)) == int(key)
+    ]
+    mr_notes = [pick_review_note(note) for note in glab.get(f"{mr_path}/notes?{query}", paginate=True)]
+    commits = [{"committed_date": commit["committed_date"]} for commit in
+               glab.get(f"{mr_path}/commits?per_page=100", paginate=True)]
+    events, pages = ([], 0) if hotfix else fetch_push_events(glab, project_path)
+    return {"mr": details, "issue_notes": issue_notes, "mr_notes": mr_notes, "commits": commits,
+            "push_events": events, "push_pages": pages}
+
+
+def fetch_push_events(glab: Glab, project_path: str) -> tuple[list[dict], int]:
+    path = f"{project_path}/events?action=pushed&sort=asc&per_page=100"
+    page, pages, events = "1", set(), []
+    while page:
+        if not re.fullmatch(r"[1-9][0-9]*", page) or page in pages:
+            raise _lib().InputError("push 이벤트 응답의 X-Next-Page가 잘못됐습니다")
+        pages.add(page)
+        headers, body = glab.get_with_headers(f"{path}&page={page}")
+        next_page = re.search(r"^X-Next-Page:[ \t]*([^\n]*)$", headers, re.MULTILINE | re.IGNORECASE)
+        values = json_values(body)
+        if next_page is None or values is None or len(values) != 1 or not isinstance(values[0], list):
+            raise _lib().InputError("push 이벤트 응답의 머리 또는 JSON 배열을 읽을 수 없습니다")
+        events.extend(pick_push_event(raw) for raw in values[0])
+        page = next_page.group(1).strip()
+    return events, len(pages)
+
+
+def pick_push_event(raw: dict) -> dict:
+    data = raw.get("push_data")
+    return {"created_at": raw["created_at"],
+            "push_data": {key: data.get(key) for key in ("ref", "ref_type")} if data else None}
 
 
 def fetch_ledgers(glab: Glab, ledger_project: str, mr: dict) -> list[dict]:
@@ -1215,6 +1492,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--host", help="GitLab 호스트 (없으면 과제 설정 [git] host)")
     mode.add_argument("--from-snapshot", help="저장한 스냅숏 파일로 다시 판정")
     mode.add_argument("--ledger-file", help="쓸 원장 본문 파일을 검사")
+    parser.add_argument("--short-path", action="store_true", help="merge 전 QA 또는 hotfix 짧은 경로 판정")
     parser.add_argument("--issue", action="append", default=[], help="원장과 대조할 저장소 issue 파일")
     parser.header = snapshot_header(_lib().argv_value(sys.argv[1:] if argv is None else argv, "--from-snapshot"))
     args = parser.parse_args(argv)
@@ -1222,6 +1500,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         parser.error("--mr과 --out을 함께 줍니다")
     if args.issue and not args.ledger_file:
         parser.error("--issue는 --ledger-file과 함께 줍니다")
+    if args.short_path and args.ledger_file:
+        parser.error("--short-path는 --mr 또는 --from-snapshot과 함께 줍니다")
     return args
 
 
@@ -1230,8 +1510,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.ledger_file is not None:
         return check_ledger_file(args.ledger_file, args.issue)
     lib = _lib()
+    receive = fetch_short_path if args.short_path else fetch
     try:
-        path = Path(args.from_snapshot) if args.from_snapshot else fetch(
+        path = Path(args.from_snapshot) if args.from_snapshot else receive(
             FetchArgs(args.mr, Path(args.out), args.clone, args.ledgers_in, args.host))
     except (lib.InputError, KeyError, TypeError, AttributeError) as exc:
         print(f"{PREFIX} 스냅숏 파일 없음 / 실행 harness {lib.harness_version()}", file=sys.stderr)
@@ -1240,8 +1521,9 @@ def main(argv: list[str] | None = None) -> int:
         return fail_input(reason)
     print(f"{PREFIX} 스냅숏 파일 {path} / 실행 harness {lib.harness_version()}", file=sys.stderr)
     try:
-        snap, file_sha = load_snapshot(path)
-        code, out = render(snap, file_sha)
+        snap, file_sha = load_snapshot(path, args.short_path)
+        judge = render_short_path if args.short_path else render
+        code, out = judge(snap, file_sha)
     except lib.InputError as exc:
         return fail_input(str(exc), snapshot_header(str(path)))
     except (KeyError, TypeError, AttributeError) as exc:
