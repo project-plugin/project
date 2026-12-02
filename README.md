@@ -38,17 +38,8 @@
 ## 새 과제에 붙이기
 
 1. `project/`를 workspace에 clone한다.
-2. 문서 저장소에 [templates/project.toml](templates/project.toml)을 복사해 과제 값을 채운다. 작업자마다 개인 설정 `~/.config/project/user.toml`([견본](templates/user.toml): issue·MR 담당자)과 `~/.config/project/models.toml`([견본](templates/models.toml))을 둔다.
-3. GitLab 그룹 라벨을 만든다: 유형 라벨 `feature`, `bugfix`, `hotfix`, `docs`, `chore` ([Git 절차](rules/git-workflow.md) 1절).
-4. 하네스를 건다. 설정에 적힌 저장소마다 `core.hooksPath`와 `project.config`를 지정한다.
-
-   ```bash
-   python project/harness/install.py docs/project.toml
-   ```
-
-   과제 설정 `[workspace] repos`에 저장소를 더하면 설치 스크립트를 다시 돌린다.
-
-5. 툴을 연결한다.
+2. 아래 표에 따라 사용하는 툴에 Plugin을 설치한다.
+3. [`/project:init`](skills/init/SKILL.md)을 부르고 셋팅이 끝나면 보고의 사람 몫을 확인한다.
 
 | 툴 | 규칙 | 스킬·역할 | 지시 파일 이름 | 출력 원문 위치 | 못 막음 | 격리 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -58,9 +49,8 @@
 
 격리 수단과 호출 기록 위치는 [격리 호출](council/isolation.md#툴별-수단)에 있다. 격리 칸 값과 시험 방법은 [툴 확인 시험](council/tool-check.md)을 따른다(통과면 `확인함(<버전>, 툴 확인 시험)`, 시험 안 함이면 `미확인`).
 
-6. 구현 저장소의 `.gitlab-ci.yml`에 [ci/mr-body.yml](ci/mr-body.yml)을 불러 MR 본문의 "영역 산출물" 줄을 검사한다(준비는 파일 머리말).
-7. 화면 시안·QA 도구는 Plugin 쪽에서 `pip install playwright`로 준비한다. 시안은 `cd project/tools/mockup && npm install`도 돌리고([시안 도구](tools/mockup/README.md)), 화면 QA는 설치된 Chrome을 쓴다([screen-qa](milestone/screen-qa.md)).
-8. (선택, macOS) 마스터의 GitLab 쓰기·push를 봇(Developer) 토큰으로 보내려면 키체인에 토큰을 한 번 넣고 항목 이름만 `user.toml`의 `agent_token_item`에 적는다. 아래 명령은 **Claude Code `!`가 아니라 별도 터미널 앱에서** 실행한다(`!`에는 TTY가 없어 값을 물을 수 없고 빈 값이 저장된다). `-w`를 맨 끝에 값 없이 두면 `security`가 값을 두 번 물어 셸 기록에 남지 않는다. 확인은 값 없이 접두사 일치(1/0)와 길이만 본다: `security find-generic-password -s <항목 이름> -w | awk '{print (substr($0,1,6)=="glpat-"), length($0)}'`. 쓰는 법은 [Git 절차](rules/git-workflow.md#마스터의-gitlab-쓰기-자격-증명) 6절이다.
+4. 화면 시안·QA 도구는 Plugin 쪽에서 `pip install playwright`로 준비한다. 시안은 `cd project/tools/mockup && npm install`도 돌리고([시안 도구](tools/mockup/README.md)), 화면 QA는 설치된 Chrome을 쓴다([screen-qa](milestone/screen-qa.md)).
+5. (선택, macOS) 마스터의 GitLab 쓰기·push를 봇(Developer) 토큰으로 보내려면 키체인에 토큰을 한 번 넣고 항목 이름만 `user.toml`의 `agent_token_item`에 적는다. 아래 명령은 **Claude Code `!`가 아니라 별도 터미널 앱에서** 실행한다(`!`에는 TTY가 없어 값을 물을 수 없고 빈 값이 저장된다). `-w`를 맨 끝에 값 없이 두면 `security`가 값을 두 번 물어 셸 기록에 남지 않는다. 확인은 값 없이 접두사 일치(1/0)와 길이만 본다: `security find-generic-password -s <항목 이름> -w | awk '{print (substr($0,1,6)=="glpat-"), length($0)}'`. 쓰는 법은 [Git 절차](rules/git-workflow.md#마스터의-gitlab-쓰기-자격-증명) 6절이다.
 
    ```bash
    security add-generic-password -a "$USER" -s <항목 이름> -w
@@ -76,6 +66,8 @@
 | `council` | 검토 단계 판단과 L2 검증·L3 회의 |
 | `ui-mockup` | 화면 시안 HTML → PNG → 검토용 PPT |
 | `brief` | 대충 말한 요청을 현재 문서·코드에 근거한 설계 요청서로 바꿔 `[docs] briefs`에 저장. 요청서가 아닌 안건이면 `intake`가 부른다. 요청서는 `/project:intake <요청서 경로>`로 넘긴다 |
+| `plan` | 과제 계획 점검과 계획 파일·GitLab·로컬 PM 연결 |
+| `init` | 새 과제의 설정·문서·하네스·유형 라벨 셋팅 |
 | `integration-test` | 개발을 다 마친 뒤 사용자가 직접 불러 여러 영역을 함께 띄워 시험하고 결과를 `integration-tests.md`에 남긴다(워크 패키지는 부르지 않음) |
 
 툴별 plugin 형식은 자주 바뀐다. 설치할 때 각 툴 문서로 매니페스트 형식을 다시 확인한다(마지막 확인 2026-11-14, Codex 매니페스트는 미검증).

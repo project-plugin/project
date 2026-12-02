@@ -6,7 +6,7 @@
 # assignee = "<GitLab username>"   # 주석을 풀고 자기 username을 넣는다
 
 # 마스터의 GitLab 쓰기·push를 보낼 봇(Developer) 토큰의 macOS 키체인 항목 **이름**(CP-17). 토큰 값은 어떤 파일에도 쓰지 않는다.
-# 없거나 견본 그대로면 봇 토큰을 쓰지 않고 지금 로그인(사람 계정)으로 한다. 넣는 법·확인은 루트 README "새 과제에 붙이기" 8번, 쓰는 법은 rules/git-workflow.md 6절.
+# 없거나 견본 그대로면 봇 토큰을 쓰지 않고 지금 로그인(사람 계정)으로 한다. 넣는 법·확인은 루트 README "새 과제에 붙이기" 5번, 쓰는 법은 rules/git-workflow.md 6절.
 # agent_token_item = "<키체인 항목 이름>"   # 주석을 풀고 항목 이름을 넣는다
 
 # 로컬 PM 로그인에 쓰는 키체인 항목 이름과 사용자 이름. 비밀번호는 키체인에 둔다.
