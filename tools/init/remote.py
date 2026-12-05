@@ -10,12 +10,11 @@ import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from common import git, git_ok
+from common import git, git_ok, setup_branch
 from hosts import Host
 
 SETUP_TITLE = "[init] 과제 체계 셋팅"
 FIRST_MESSAGE = "chore: 과제 체계 첫 커밋 (init)"
-STAGES = ("첫 커밋", "dev 만들기", "기본 branch", "보호", "셋팅 MR")
 
 
 @dataclass
@@ -40,8 +39,7 @@ class Repo:
         return self.head and bool(self.targets or self.issue)
 
     def stages(self) -> list[str]:
-        wanted = (not self.head, not self.dev, self.default != "dev", bool(self.unprotected), self.wants_mr())
-        return [stage for stage, want in zip(STAGES, wanted) if want]
+        return [stage for stage, wanted, _, _ in STAGES if wanted(self)]
 
 
 @dataclass
@@ -114,7 +112,7 @@ def read_setup(ctx: Context, repo: Repo) -> bool:
     ok, repo.issue = ctx.host.open_issue(repo.remote, SETUP_TITLE, ctx.account)
     if not ok or repo.issue is None:
         return ok
-    branch = f"chore/{repo.issue}-{ctx.account}"
+    branch = setup_branch(repo.issue, ctx.account)
     status, repo.remote_branch_sha = ctx.host.branch_sha(repo.remote, branch)
     if status not in (200, 404):
         return False
@@ -130,11 +128,8 @@ def plan_lines(ctx: Context, labels: list[tuple[str, str, list[str]]], repos: li
     host = ctx.host
     lines = [f"{host.name} 쓰기 계정: {ctx.account}", f"{host.name} 쓰기 대상: {host.target(ctx.group)}"]
     lines += [f"만들 라벨: {scope}: {', '.join(missing)}" for scope, _, missing in labels if missing]
-    lines += [f"첫 커밋: {r.name}: main에 파일 {len(r.targets)}개" for r in repos if not r.head]
-    lines += [f"dev 만들기: {r.name}: {dev_source(r)}" for r in repos if not r.dev]
-    lines += [f"기본 branch: {r.name}: {r.default or '없음'} → dev" for r in repos if r.default != "dev"]
-    lines += [f"보호 branch: {r.name}: {', '.join(r.unprotected)}" for r in repos if r.unprotected]
-    lines += [f"셋팅 MR: {r.name}: {mr_plan(host, r)}" for r in repos if r.wants_mr()]
+    for _, wanted, line, _ in STAGES:
+        lines += [line(host, r) for r in repos if wanted(r)]
     return lines
 
 
@@ -204,13 +199,10 @@ class Writer:
         self.ctx, self.repo, self.host, self.report = ctx, repo, ctx.host, ctx.report
 
     def run(self) -> None:
-        steps = {
-            "첫 커밋": self.first_commit, "dev 만들기": self.create_dev, "기본 branch": self.change_default,
-            "보호": self.protect, "셋팅 MR": self.setup_mr,
-        }
+        steps = {stage: write for stage, _, _, write in STAGES}
         stages = self.repo.stages()
         for index, stage in enumerate(stages):
-            if not steps[stage]():
+            if not steps[stage](self):
                 if stages[index + 1:]:
                     self.report.append(f"사람 몫 {self.repo.name}: {', '.join(stages[index + 1:])}")
                 return
@@ -268,7 +260,7 @@ class Writer:
             if repo.issue is None:
                 return self.fail("issue")
             self.report.append(f"만듦 issue {repo.name} #{repo.issue}")
-        branch = f"chore/{repo.issue}-{self.ctx.account}"
+        branch = setup_branch(repo.issue, self.ctx.account)
         committed = self.ensure_commit(branch)
         if committed is not True:
             return committed is None
@@ -347,3 +339,16 @@ class Writer:
             self.fail("MR")
         else:
             self.report.append(f"만듦 {host.mr_word} {repo.name} {host.mr_mark}{number}")
+
+
+# One row per write stage, in 3.4 order: (stage, wanted for a repository, plan line, write).
+STAGES = (
+    ("첫 커밋", lambda r: not r.head, lambda h, r: f"첫 커밋: {r.name}: main에 파일 {len(r.targets)}개",
+     Writer.first_commit),
+    ("dev 만들기", lambda r: not r.dev, lambda h, r: f"dev 만들기: {r.name}: {dev_source(r)}", Writer.create_dev),
+    ("기본 branch", lambda r: r.default != "dev", lambda h, r: f"기본 branch: {r.name}: {r.default or '없음'} → dev",
+     Writer.change_default),
+    ("보호", lambda r: bool(r.unprotected), lambda h, r: f"보호 branch: {r.name}: {', '.join(r.unprotected)}",
+     Writer.protect),
+    ("셋팅 MR", Repo.wants_mr, lambda h, r: f"셋팅 MR: {r.name}: {mr_plan(h, r)}", Writer.setup_mr),
+)

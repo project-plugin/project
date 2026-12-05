@@ -13,12 +13,12 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    from common import command, git
+    from common import command, git, hooks_connected
     from check import check
     from hosts import adapter_for, origin_url, split_remote
-    from remote import Context, Repo, plan
+    from remote import STAGES, Context, Repo, plan
 except ImportError:  # This file copied alone (F-PL-24 AC17): choose_plugin stops before any use.
-    command = git = check = adapter_for = origin_url = split_remote = Context = Repo = plan = None
+    command = git = hooks_connected = check = adapter_for = origin_url = split_remote = STAGES = Context = Repo = plan = None
 
 PLUGIN = Path(__file__).resolve().parents[2]
 TEMPLATES = PLUGIN / "templates"
@@ -401,13 +401,8 @@ def connect_hooks(plugin: Path, config: Path, repos: list[Path], report: list[st
     install = command(sys.executable, str(plugin / "harness/install.py"), str(config))
     if install.returncode:
         report.append(f"실패 install.py exit {install.returncode}")
-    expected = {"core.hooksPath": plugin / "harness/hooks", "project.config": config}
     for repo in repos:
-        matches = []
-        for key, path in expected.items():
-            actual = git(repo, "config", "--path", "--get", key)
-            matches.append(actual.returncode == 0 and same_file(repo / actual.stdout.rstrip("\n"), path))
-        report.append(f"{'연결' if all(matches) else '실패'} {repo.name}")
+        report.append(f"{'연결' if hooks_connected(repo, plugin, config) else '실패'} {repo.name}")
 
 
 def has_assignee() -> bool:
@@ -555,7 +550,11 @@ def validate_paths(workspace: Path, docs: Path, plugin: Path, config: Path, name
 def remote_setup(args: argparse.Namespace, run: dict, targets: list[Path], candidates: dict, report: list[str]) -> None:
     """3.3~3.6: plan the remote writes and, when approved, write them."""
     if not run["origin"]:
-        report.extend(f"사람 몫 {repo.name}: origin 없음" for repo in targets if not origin_url(repo))
+        stages = ", ".join(stage for stage, *_ in STAGES)
+        for repo in targets:
+            if not origin_url(repo):
+                report.append(f"사람 몫 {repo.name}: origin 없음")
+            report.append(f"사람 몫 {repo.name}: {stages}")
         return
     host = adapter_for(run["host"])
     if not host.authenticated():
@@ -629,8 +628,11 @@ def expected_files(docs: Path, repo: Path, settings: dict, forms: dict) -> list[
 def setup_check(args: argparse.Namespace) -> int:
     """3.8: exit 0 셋팅 됨, 3 셋팅 안 됨, 2 시작 못 함."""
     workspace = args.workspace.resolve()
-    if args.approve is not None or not workspace.is_dir():
-        raise StartError("--check는 --approve와 함께 쓸 수 없음" if args.approve is not None else "workspace 폴더 없음")
+    writes = [f"--{name}" for name in ("answers", "report", "approve") if getattr(args, name) is not None]
+    if writes:
+        raise StartError(f"--check는 쓰기 인자와 함께 쓸 수 없음: {', '.join(writes)}")
+    if not workspace.is_dir():
+        raise StartError("workspace 폴더 없음")
     config = find_config(workspace)
     docs = config.parent
     settings = load_toml(config, "project.toml")

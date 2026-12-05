@@ -110,6 +110,7 @@ class GitLab(Host):
     name, cli, mr_word, mr_mark = "GitLab", "glab", "MR", "!"
     token_names = ("GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN")
     number_key = "iid"
+    # CP-28: the form folder is a host value; templates/repo/forms holds the one source.
     forms = {
         "feature.md": ".gitlab/issue_templates/feature.md",
         "bugfix.md": ".gitlab/issue_templates/bugfix.md",
@@ -218,12 +219,18 @@ class GitHub(Host):
     name, cli, mr_word, mr_mark = "GitHub", "gh", "PR", "#"
     token_names = ("GH_TOKEN", "GITHUB_TOKEN")
     number_key = "number"
+    # CP-28: the form folder is a host value; templates/repo/forms holds the one source.
     forms = {
         "feature.md": ".github/ISSUE_TEMPLATE/feature.md",
         "bugfix.md": ".github/ISSUE_TEMPLATE/bugfix.md",
         "chore.md": ".github/ISSUE_TEMPLATE/chore.md",
         "merge_request.md": ".github/pull_request_template.md",
     }
+
+    def get(self, endpoint: str, *, paginate: bool = False) -> tuple[int, object]:
+        # An empty repository answers git/ref, git/trees and branch reads with 409: same as not there.
+        status, data = super().get(endpoint, paginate=paginate)
+        return (404 if status == 409 else status), data
 
     def account(self) -> str | None:
         _, data = self.get("user")

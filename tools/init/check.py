@@ -4,20 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from common import git
+from common import git, hooks_connected, setup_branch
 from hosts import Host, adapter_for, origin_url, split_remote
 from remote import SETUP_TITLE
-
-
-def hooks_connected(repo: Path, plugin: Path, config: Path) -> bool:
-    for key, expected in (("core.hooksPath", plugin / "harness/hooks"), ("project.config", config)):
-        actual = git(repo, "config", "--path", "--get", key)
-        try:
-            if actual.returncode or not (repo / actual.stdout.rstrip("\n")).samefile(expected):
-                return False
-        except OSError:
-            return False
-    return True
 
 
 def remote_default(repo: Path) -> str | None:
@@ -40,7 +29,7 @@ def remote_lines(host: Host, account: str | None, repo: Path, path: str, expecte
         lines.append(f"셋팅 안 됨 {name}: dev에 없음 {', '.join(missing)}")
     if account:
         _, issue = host.open_issue(path, SETUP_TITLE, account)
-        mr = host.open_mr(path, f"chore/{issue}-{account}")[1] if issue else None
+        mr = host.open_mr(path, setup_branch(issue, account))[1] if issue else None
         if mr:
             lines.append(f"셋팅 안 됨 {name}: 셋팅 MR merge 전 {host.mr_mark}{mr}")
     return lines

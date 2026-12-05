@@ -60,3 +60,18 @@ def http_status(result: subprocess.CompletedProcess) -> int:
         return 200
     match = re.search(r"\(HTTP (\d{3})\)\s*$", result.stderr)
     return int(match[1]) if match else 0
+
+
+def hooks_connected(repo: Path, plugin: Path, config: Path) -> bool:
+    for key, expected in (("core.hooksPath", plugin / "harness/hooks"), ("project.config", config)):
+        actual = git(repo, "config", "--path", "--get", key)
+        try:
+            if actual.returncode or not (repo / actual.stdout.rstrip("\n")).samefile(expected):
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def setup_branch(issue: int, account: str) -> str:
+    return f"chore/{issue}-{account}"

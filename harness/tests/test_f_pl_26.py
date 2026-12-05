@@ -408,6 +408,18 @@ class PlanTests(Base):
         result = self.approve(expected=1)
         self.assertIn("실패 첫 커밋 docs", self.lines(result))
         self.assertFalse(any("repository/branches" in e["args"][-1] or "default_branch=dev" in e["args"] for e in self.writes()))
+        # GitHub empty repository: git/ref and git/trees answer 409, read the same as 404
+        self.workspace("gh", repos=("docs",), empty=("docs",))
+        self.load_state()["gh_empty_409"] = True
+        self.save_state()
+        first = self.invoke()
+        self.assertTrue(any(e["code"] == 409 for e in self.log()))
+        self.assertIn("첫 커밋: docs: main에 파일", first.stdout)
+        self.assertFalse(any(line.startswith("실패 ") for line in self.lines(first)))
+        result = self.invoke("--approve", self.value(first.stdout))
+        bare = self.bare("docs")
+        self.assertEqual(self.git(bare, "rev-parse", "dev").stdout, self.git(bare, "rev-parse", "main").stdout)
+        self.assertTrue(any(line.startswith("만듦 첫 커밋 docs ") for line in self.lines(result)))
 
     def test_f_pl_26_ac9_work_tree_condition(self):
         self.workspace("glab", repos=("docs", "repo-a", "repo-b"))
@@ -422,6 +434,23 @@ class PlanTests(Base):
             self.assertTrue(any(kind in line for line in joined), kind)
         self.assertTrue(any(line.startswith("만듦 MR repo-b !") for line in self.lines(result)))
         self.assertTrue(any(line.startswith("만듦 커밋 repo-b ") for line in self.lines(result)))
+        # gh: a clean repository whose only change is the new .github/ folder is committed
+        self.workspace("gh", repos=("docs", "repo-a"))
+        repo = self.ws / "repo-a"
+        self.invoke()
+        self.git(repo, "add", "AGENTS.md", "CLAUDE.md")
+        # Fixture state from before init: written without the hooks init just connected.
+        self.git(repo, "-c", "core.hooksPath=", "commit", "-q", "-m", "zz agent files")
+        self.git(repo, "push", "-q", "origin", "main")
+        self.assertEqual({p.split("/")[0] for p in self.git(repo, "status", "--porcelain", "--untracked-files=all").stdout.split()[1::2]},
+                         {".github"})
+        result = self.approve()
+        self.assertTrue(any(line.startswith("만듦 커밋 repo-a ") for line in self.lines(result)))
+        committed = self.git(repo, "show", "--name-only", "--format=", "HEAD").stdout.split()
+        self.assertIn(".github/pull_request_template.md", committed)
+        self.assertTrue(all(path.startswith(".github/") for path in committed), committed)
+        self.assertEqual(self.git(repo, "status", "--porcelain", "--untracked-files=all").stdout, "")
+        self.assertTrue(any(line.startswith("만듦 PR repo-a #") for line in self.lines(result)))
 
 
 class RepeatTests(Base):
@@ -665,10 +694,14 @@ class HookTests(Base):
 class BoundaryTests(Base):
     def test_f_pl_26_ac18_boundaries(self):
         # (a) no origin
-        self.workspace("glab", repos=("docs",))
+        stages = "첫 커밋, dev 만들기, 기본 branch, 보호, 셋팅 MR"
+        self.workspace("glab", repos=("docs", "repo-a"))
         self.git(self.ws / "docs", "remote", "remove", "origin")
         result = self.invoke()
         self.assertIn("사람 몫 docs: origin 없음", self.lines(result))
+        self.assertIn(f"사람 몫 docs: {stages}", self.lines(result))
+        self.assertIn(f"사람 몫 repo-a: {stages}", self.lines(result))
+        self.assertNotIn("사람 몫 repo-a: origin 없음", self.lines(result))
         self.assertEqual(self.writes(), [])
         # (b) no CLI login
         self.workspace("gh", repos=("docs",))
@@ -683,11 +716,13 @@ class BoundaryTests(Base):
         self.workspace("glab", repos=("docs",), protected='["main"]')
         self.assertIn("protected_branches에 dev 없음", self.invoke(expected=2).stdout)
         self.assertEqual(self.log(), [])
-        # (d) --check with --approve
+        # (d) --check with --approve, --report or --answers
         self.workspace("glab", repos=("docs",))
-        result = subprocess.run([sys.executable, str(self.ws / "project/tools/init/init.py"), "--workspace", str(self.ws),
-                                 "--check", "--approve", "x"], env=self.env, capture_output=True, text=True)
-        self.assertEqual(result.returncode, 2)
+        for extra in (["--approve", "x"], ["--report", str(self.root / "zz-report.txt")], ["--answers", str(self.answers)]):
+            result = subprocess.run([sys.executable, str(self.ws / "project/tools/init/init.py"), "--workspace", str(self.ws),
+                                     "--check", *extra], env=self.env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, extra)
+            self.assertFalse((self.root / "zz-report.txt").exists())
         # (e) default branch change refused
         self.workspace("glab", repos=("docs",))
         self.load_state()["fail"] = {"default": 403}
@@ -704,6 +739,15 @@ class BoundaryTests(Base):
         self.assertEqual((self.git(clone, "rev-parse", "HEAD").stdout, self.git(clone, "for-each-ref").stdout), before)
         self.assertEqual(self.git(clone, "status", "--porcelain").stdout, "")
         self.assertFalse(any(line.startswith("만듦 project/") for line in self.lines(result)))
+
+
+class SuiteTests(unittest.TestCase):
+    def test_f_pl_26_ac19_f_pl_24_suite_passes(self):
+        result = subprocess.run(
+            [sys.executable, "-m", "unittest", "harness.tests.test_f_pl_24"],
+            cwd=PLUGIN, capture_output=True, text=True, check=False, timeout=1800,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-3000:])
 
 
 if __name__ == "__main__":

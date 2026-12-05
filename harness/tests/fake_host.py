@@ -87,9 +87,15 @@ class Host:
         return "main" if self.cli == "gh" else None
 
     def tree(self, branch: str) -> list[str]:
+        self.empty_409()
         if not self.sha(branch):
             raise Fail(404)
         return git(self.bare(), "ls-tree", "-r", "--name-only", f"refs/heads/{branch}").stdout.splitlines()
+
+    def empty_409(self) -> None:
+        # Real GitHub answers git data reads on a repository with no commits with 409.
+        if self.cli == "gh" and self.state.get("gh_empty_409") and not self.branches():
+            raise Fail(409)
 
     def route(self) -> object:
         if self.path == "user":
@@ -163,6 +169,7 @@ class Host:
     def gh_ref(self) -> object:
         if self.method == "POST":
             return self.create_branch(self.fields["ref"].removeprefix("refs/heads/"), self.fields["sha"])
+        self.empty_409()
         sha = self.sha(self.item)
         if not sha:
             raise Fail(404)
@@ -256,7 +263,7 @@ def main() -> int:
         body = host.route()
     except Fail as failure:
         code = failure.code
-    log(cli, args, report_lines, host.branches())
+    log(cli, args, report_lines, host.branches(), code)
     state_path.write_text(json.dumps(state), encoding="utf-8")
     if code:
         print(json.dumps({"message": "BODYMARK"}))
@@ -269,9 +276,10 @@ def main() -> int:
     return 0
 
 
-def log(cli: str, args: list[str], report_lines: int, branches: list[str]) -> None:
+def log(cli: str, args: list[str], report_lines: int, branches: list[str], code: int = 0) -> None:
+    entry = {"cli": cli, "args": args, "report_lines": report_lines, "branches": branches, "code": code}
     with Path(os.environ["FAKE_LOG"]).open("a", encoding="utf-8") as target:
-        target.write(json.dumps({"cli": cli, "args": args, "report_lines": report_lines, "branches": branches}) + "\n")
+        target.write(json.dumps(entry) + "\n")
 
 
 if __name__ == "__main__":
