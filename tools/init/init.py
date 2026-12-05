@@ -550,11 +550,12 @@ def validate_paths(workspace: Path, docs: Path, plugin: Path, config: Path, name
 def remote_setup(args: argparse.Namespace, run: dict, targets: list[Path], candidates: dict, report: list[str]) -> None:
     """3.3~3.6: plan the remote writes and, when approved, write them."""
     if not run["origin"]:
-        stages = ", ".join(stage for stage, *_ in STAGES)
         for repo in targets:
             if not origin_url(repo):
                 report.append(f"사람 몫 {repo.name}: origin 없음")
-            report.append(f"사람 몫 {repo.name}: {stages}")
+            head = git(repo, "rev-parse", "--verify", "-q", "HEAD").returncode == 0
+            stages = [stage for stage, *_ in STAGES if not (head and stage == "첫 커밋")]
+            report.append(f"사람 몫 {repo.name}: {', '.join(stages)}")
         return
     host = adapter_for(run["host"])
     if not host.authenticated():

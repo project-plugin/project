@@ -227,9 +227,9 @@ class GitHub(Host):
         "merge_request.md": ".github/pull_request_template.md",
     }
 
-    def get(self, endpoint: str, *, paginate: bool = False) -> tuple[int, object]:
-        # An empty repository answers git/ref, git/trees and branch reads with 409: same as not there.
-        status, data = super().get(endpoint, paginate=paginate)
+    def git_data(self, endpoint: str) -> tuple[int, object]:
+        # A repository with no commits answers git/ref and git/trees reads with 409: same as not there.
+        status, data = self.get(endpoint)
         return (404 if status == 409 else status), data
 
     def account(self) -> str | None:
@@ -263,13 +263,13 @@ class GitHub(Host):
         return status, branch if isinstance(branch, str) and branch else None
 
     def branch_sha(self, path: str, branch: str) -> tuple[int, str | None]:
-        status, data = self.get(f"repos/{path}/git/ref/heads/{branch}")
+        status, data = self.git_data(f"repos/{path}/git/ref/heads/{branch}")
         target = data.get("object") if isinstance(data, dict) else None
         sha = target.get("sha") if isinstance(target, dict) else None
         return status, sha if isinstance(sha, str) else None
 
     def tree(self, path: str, branch: str) -> tuple[int, set[str]]:
-        status, data = self.get(f"repos/{path}/git/trees/{branch}?recursive=1")
+        status, data = self.git_data(f"repos/{path}/git/trees/{branch}?recursive=1")
         items = data.get("tree") if isinstance(data, dict) else None
         if status != 200 or not isinstance(items, list):
             return (0 if status == 200 else status), set()

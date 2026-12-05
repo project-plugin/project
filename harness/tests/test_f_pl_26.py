@@ -420,6 +420,14 @@ class PlanTests(Base):
         bare = self.bare("docs")
         self.assertEqual(self.git(bare, "rev-parse", "dev").stdout, self.git(bare, "rev-parse", "main").stdout)
         self.assertTrue(any(line.startswith("만듦 첫 커밋 docs ") for line in self.lines(result)))
+        # Only git data reads take 409 as 404: a protection GET 409 is still a failure
+        self.workspace("gh", repos=("docs",))
+        self.load_state()["protect_get"] = {f"{self.group}/docs": 409}
+        self.save_state()
+        result = self.invoke(expected=None)
+        self.assertTrue(any(e["code"] == 409 and e["args"][-1].endswith("/protection") for e in self.log()))
+        self.assertIn("실패 보호 docs", self.lines(result))
+        self.assertEqual(self.writes(), [])
 
     def test_f_pl_26_ac9_work_tree_condition(self):
         self.workspace("glab", repos=("docs", "repo-a", "repo-b"))
@@ -694,13 +702,14 @@ class HookTests(Base):
 class BoundaryTests(Base):
     def test_f_pl_26_ac18_boundaries(self):
         # (a) no origin
-        stages = "첫 커밋, dev 만들기, 기본 branch, 보호, 셋팅 MR"
-        self.workspace("glab", repos=("docs", "repo-a"))
+        later = "dev 만들기, 기본 branch, 보호, 셋팅 MR"
+        self.workspace("glab", repos=("docs", "repo-a", "repo-b"), empty=("repo-b",))
         self.git(self.ws / "docs", "remote", "remove", "origin")
         result = self.invoke()
         self.assertIn("사람 몫 docs: origin 없음", self.lines(result))
-        self.assertIn(f"사람 몫 docs: {stages}", self.lines(result))
-        self.assertIn(f"사람 몫 repo-a: {stages}", self.lines(result))
+        self.assertIn(f"사람 몫 docs: {later}", self.lines(result))
+        self.assertIn(f"사람 몫 repo-a: {later}", self.lines(result))
+        self.assertIn(f"사람 몫 repo-b: 첫 커밋, {later}", self.lines(result))
         self.assertNotIn("사람 몫 repo-a: origin 없음", self.lines(result))
         self.assertEqual(self.writes(), [])
         # (b) no CLI login
@@ -744,7 +753,7 @@ class BoundaryTests(Base):
 class SuiteTests(unittest.TestCase):
     def test_f_pl_26_ac19_f_pl_24_suite_passes(self):
         result = subprocess.run(
-            [sys.executable, "-m", "unittest", "harness.tests.test_f_pl_24"],
+            ["sh", str(PLUGIN / "harness/py"), "-m", "unittest", "harness.tests.test_f_pl_24"],
             cwd=PLUGIN, capture_output=True, text=True, check=False, timeout=1800,
         )
         self.assertEqual(result.returncode, 0, result.stderr[-3000:])
