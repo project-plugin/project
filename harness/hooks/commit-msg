@@ -1,2 +1,2 @@
 #!/bin/sh
-exec python "$(dirname "$0")/../checks/commit_msg.py" "$1"
+exec sh "$(dirname "$0")/../py" "$(dirname "$0")/../checks/commit_msg.py" "$1"

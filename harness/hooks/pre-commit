@@ -1,2 +1,4 @@
 #!/bin/sh
-exec python "$(dirname "$0")/../checks/pre_commit.py"
+here=$(dirname "$0")
+sh "$here/../py" "$here/../checks/pre_commit.py" || exit 1
+exec sh "$here/../py" "$here/../../tools/init/work_types.py"

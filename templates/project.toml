@@ -48,7 +48,7 @@ system = "moduops"
 host = "<git 호스트>"
 group = "<그룹 경로>"
 merge = "human"
-protected_branches = ["main"]
+protected_branches = ["main", "dev"]
 # identity = "<이름> <이메일>"
 # 담당자(assignee)는 사람마다 달라 여기에 두지 않는다. 개인 설정 ~/.config/project/user.toml (견본 templates/user.toml)
 commit_pattern = '^\[#\d+\] (feat|fix|docs|chore|refactor|test): .+'

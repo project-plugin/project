@@ -1,0 +1,9 @@
+#!/bin/sh
+# Python 3.11 이상 실행기 (F-PL-26 3.10). 부르는 법: sh <P>/harness/py <인자…>
+# python3, python, py -3 순으로 tomllib import를 실행해 보고 exit 0인 첫 것으로 인자를 넘긴다.
+# 줄 끝 # 는 CRLF로 checkout돼도 CR이 주석에 들어가게 둔다.
+for candidate in python3 python "py -3"; do #
+  if $candidate -c "import sys, tomllib" >/dev/null 2>&1; then exec $candidate "$@"; fi #
+done #
+echo "Python 3.11 이상을 찾지 못함" >&2 #
+exit 127 #

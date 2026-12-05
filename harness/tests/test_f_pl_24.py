@@ -45,6 +45,11 @@ EXPECTED_FILES = {
     "docs/operations/git-workflow.md", "repo-a/CLAUDE.md", "repo-a/AGENTS.md",
     "repo-b/CLAUDE.md", "repo-b/AGENTS.md",
     "~/.config/project/user.toml", "~/.config/project/models.toml",
+    # F-PL-26 3.2: the GitLab issue and MR forms in every write target repository.
+    *(f"{repo}/.gitlab/{form}" for repo in ("docs", "repo-a", "repo-b") for form in (
+        "issue_templates/feature.md", "issue_templates/bugfix.md", "issue_templates/chore.md",
+        "merge_request_templates/default.md",
+    )),
 }
 FAKE_GLAB = r'''
 import json
@@ -190,8 +195,17 @@ class InitTests(unittest.TestCase):
             self.assertEqual(self.report.read_text(encoding="utf-8"), result.stdout)
         return result
 
-    def approvals(self, *, labels="bugfix,hotfix,docs,chore", group=TARGET, account="zzbot"):
-        return ["--create-labels", "--approve-group", group, "--approve-account", account, "--approve-labels", labels]
+    def approvals(self, output):
+        # F-PL-26 3.3: one approval value, taken from the first run's plan.
+        value, = re.findall(r"(?m)^승인 값: ([0-9a-f]{12})$", output)
+        return ["--approve", value]
+
+    def bare_origin(self, repo):
+        bare = self.root / f"{repo.name}-origin-{self.calls}.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True, capture_output=True)
+        self.git(repo, "config", f"url.{bare.as_posix()}.insteadOf", f"https://{TARGET}/doc.git")
+        self.git(repo, "config", "user.name", "ZZ Tester")
+        self.git(repo, "config", "user.email", "zz@zz.example")
 
     def write_config(self, *, host=HOST, group=GROUP, sitemap=None, repos='["docs", "repo-a", "repo-b"]'):
         sitemap_section = "" if sitemap is None else f'\n[docs]\nsitemap = "{sitemap}"\n'
@@ -259,9 +273,8 @@ class InitTests(unittest.TestCase):
         self.assertEqual(self.file_rows(second.stdout, "만듦"), [])
         self.assertEqual(self.file_rows(second.stdout, "다름"), [])
         self.assertEqual({name: self.digest(name) for name in EXPECTED_FILES}, before)
-        approved = self.invoke(*self.approvals(labels=",".join(LABELS), account="zzdifferent"))
+        self.assertNotIn("만들 라벨:", second.stdout)
         self.assertEqual(self.writes(), [])
-        self.assertNotIn("승인과 다름", approved.stdout)
 
     def test_f_pl_24_ac3_differences_hide_local_contents(self):
         cases = {
@@ -344,10 +357,15 @@ class InitTests(unittest.TestCase):
         self.check_start_failure("문서 저장소가 git 아님")
 
     def test_f_pl_24_ac5_reject_incomplete_approval(self):
-        approval = self.approvals()
-        for index in (1, 3, 5):
-            with self.subTest(flag=approval[index]):
-                self.check_start_failure("승인 인자 셋 필요", *(approval[:index] + approval[index + 2:]))
+        # F-PL-26 3.3 removed the three approval arguments; they are now unknown arguments.
+        before = sorted(self.ws.rglob("*"))
+        for flag in ("--create-labels", "--approve-group", "--approve-account", "--approve-labels"):
+            with self.subTest(flag=flag):
+                result = self.invoke(flag, *(() if flag == "--create-labels" else ("zz",)), expected=2)
+                self.assertIn("unrecognized arguments", result.stderr)
+                self.assertNotIn("만듦 ", result.stdout)
+        self.assertEqual(self.logged(self.glab_log), [])
+        self.assertEqual(sorted(self.ws.rglob("*")), before)
 
     def test_f_pl_24_ac5_report_paths(self):
         for path in (self.ws / "zz.log", self.personal / "user.toml", self.answers):
@@ -387,7 +405,7 @@ class InitTests(unittest.TestCase):
             self.assertEqual(self.writes(), [])
 
     def test_f_pl_24_ac7_label_read_error_does_not_propose_writes(self):
-        result = self.invoke(*self.approvals(), options={"label_error": "hotfix"}, expected=1)
+        result = self.invoke(options={"label_error": "hotfix"}, expected=1)
         self.assertEqual(result.stdout.count("실패 라벨 조회"), 1)
         self.assertEqual(self.label_reads(), [f"{ENDPOINT}?search={label}" for label in LABELS])
         self.assertNotIn("만들 라벨:", result.stdout)
@@ -404,40 +422,35 @@ class InitTests(unittest.TestCase):
 
     def test_f_pl_24_ac8_approval_and_posts(self):
         present = {"present": ["feature"]}
-        result = self.invoke(options=present)
-        for line in ("GitLab 쓰기 계정: zzbot", f"GitLab 쓰기 대상: {TARGET}", "만들 라벨: bugfix, hotfix, docs, chore"):
-            self.assertEqual(result.stdout.count(line), 1)
-        self.assertEqual(result.stdout.count("사람 몫 라벨"), 1)
-        self.assertEqual(self.writes(), [])
-        for approval in (self.approvals(), self.approvals(labels=" bugfix, hotfix ,docs,chore ")):
-            result = self.invoke(*approval, options=present)
-            self.assert_posts(MISSING)
-            self.assertEqual(result.stdout.count("만듦 라벨 "), 4)
-        result = self.invoke(*self.approvals(), options={**present, "post_error": "hotfix"}, expected=1)
-        self.assertEqual(result.stdout.count("실패 라벨 hotfix"), 1)
-        self.assert_posts(MISSING)
+        for options, expected in ((present, 0), ({**present, "post_error": "hotfix"}, 1)):
+            with self.subTest(options=options):
+                shutil.rmtree(self.docs / ".git")
+                self.git(self.docs, "init", "-q")
+                self.git(self.docs, "remote", "add", "origin", f"https://{TARGET}/doc.git")
+                self.bare_origin(self.docs)
+                result = self.invoke(options=options)
+                for line in ("GitLab 쓰기 계정: zzbot", f"GitLab 쓰기 대상: {TARGET}", f"만들 라벨: {GROUP}: bugfix, hotfix, docs, chore"):
+                    self.assertEqual(result.stdout.count(line), 1)
+                self.assertEqual(self.writes(), [])
+                result = self.invoke(*self.approvals(result.stdout), options=options, expected=expected)
+                self.assert_posts(MISSING)
+                self.assertEqual(result.stdout.count(f"만듦 라벨 {GROUP} "), 4 - expected)
+                self.assertEqual(result.stdout.count(f"실패 라벨 {GROUP}"), expected)
 
     def test_f_pl_24_ac8_reject_changed_approval_inputs(self):
-        cases = [
-            ("계정", self.approvals(), {"present": ["feature"], "account": "zzother"}),
-            ("라벨", self.approvals(), {"present": ["feature", "hotfix"]}),
-            ("라벨", self.approvals(), {"present": []}),
-            ("라벨", self.approvals(labels="bugfix,hotfix,docs"), {"present": ["feature"]}),
-        ]
-        for reason, approval, options in cases:
-            with self.subTest(reason=reason, options=options):
+        approval = self.approvals(self.invoke(options={"present": ["feature"]}).stdout)
+        for options in ({"present": ["feature"], "account": "zzother"}, {"present": ["feature", "hotfix"]}, {"present": []}):
+            with self.subTest(options=options):
                 result = self.invoke(*approval, options=options, expected=1)
-                self.assertEqual(result.stdout.count(f"승인과 다름: {reason}"), 1)
+                self.assertEqual(result.stdout.splitlines().count("승인과 다름"), 1)
                 self.assertEqual(self.writes(), [])
-        for config in ({"group": f"{GROUP}/zzother"}, {"host": "zz2.example"}):
-            with self.subTest(config=config):
-                self.write_config(**config)
-                result = self.invoke(*self.approvals(), options={"present": ["feature"]}, expected=1)
-                self.assertEqual(result.stdout.count("승인과 다름: 그룹"), 1)
-                self.assertEqual(self.writes(), [])
-        result = self.invoke(*self.approvals())
+        self.write_config(group=f"{GROUP}/zzother")
+        result = self.invoke(*approval, options={"present": ["feature"]}, expected=1)
+        self.assertEqual(result.stdout.splitlines().count("승인과 다름"), 1)
         self.assertEqual(self.writes(), [])
-        self.assertNotIn("승인과 다름", result.stdout)
+        # F-PL-26 3.1: a configured host other than the origin host stops before any call.
+        self.write_config(host="zz2.example")
+        self.check_start_failure(f"호스트 다름: 설정 zz2.example, origin {HOST}", *approval)
 
     def test_f_pl_24_ac8_write_counter_positive_controls(self):
         examples = [
@@ -488,26 +501,22 @@ class InitTests(unittest.TestCase):
             status = self.git(self.ws / name, "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
             expected = {f"?? {path.split('/', 1)[1]}" for path in EXPECTED_FILES if path.startswith(name + "/")}
             self.assertEqual(set(status), expected)
-            line, = [line for line in result.stdout.splitlines() if line.startswith(f"사람 몫 저장소 {name}:")]
-            if name == "docs":
-                for path in expected:
-                    self.assertIn(path[3:], line)
-                self.assertEqual(line.count("첫 커밋 예외"), 1)
-            else:
-                for part in ("CLAUDE.md", "AGENTS.md", "issue 1", "branch <유형>/<issue 번호>-<계정>", "origin/dev"):
-                    self.assertEqual(line.count(part), 1)
-        for repo in ("repo-a", "repo-b"):
-            (self.ws / repo / "CLAUDE.md").unlink()
-        result = self.invoke(options={"project_404": True})
+        # F-PL-26 3.4 replaced the per-repository advice with the approved setup writes.
+        self.assertNotIn("사람 몫 저장소 ", result.stdout)
+        docs_files = sum(path.startswith("docs/") for path in EXPECTED_FILES)
+        self.assertIn(f"첫 커밋: docs: main에 파일 {docs_files}개", result.stdout.splitlines())
         for name in ("repo-a", "repo-b"):
-            line, = [line for line in result.stdout.splitlines() if line.startswith(f"사람 몫 저장소 {name}:")]
-            self.assertIn("미확인", line)
+            self.assertEqual(result.stdout.splitlines().count(f"사람 몫 {name}: origin 없음"), 1)
+        result = self.invoke(options={"project_404": True}, expected=1)
+        self.assertEqual(result.stdout.splitlines().count("실패 조회 docs"), 1)
+        self.assertEqual(revisions(), before)
 
     def test_f_pl_24_ac11_default_branch_uses_origin_repository_path(self):
         self.git(self.ws / "repo-a", "remote", "add", "origin", f"https://{TARGET}/doc.git")
-        self.invoke()
-        endpoints = [args[-1] for args in self.logged(self.glab_log) if args[-1].startswith("projects/")]
-        self.assertCountEqual(endpoints, ["projects/zzg1%2Fzzg2%2Fzzg3%2Fdoc", "projects/zzg1%2Fzzg2%2Fzzg3%2Frepo-b"])
+        self.invoke(expected=1)
+        endpoints = {args[-1].split("/")[1] for args in self.logged(self.glab_log) if args[-1].startswith("projects/")}
+        self.assertEqual(endpoints, {"zzg1%2Fzzg2%2Fzzg3%2Fdoc"})
+        self.assertNotIn("repo-b", " ".join(" ".join(args) for args in self.logged(self.glab_log)))
 
     def assert_links_resolve(self, path, *, allow_anchors=False):
         text = path.read_text(encoding="utf-8")
@@ -643,13 +652,13 @@ class InitTests(unittest.TestCase):
         expected = (
             "답 파일을 쓰고 그 경로를 `--answers`로 넘긴다. (표지 `S1`)",
             "고른 Plugin 폴더 이름을 `--plugin`으로 넘긴다. (표지 `S2`)",
-            "1회차 출력의 승인 원문 세 줄(`GitLab 쓰기 계정:`·`GitLab 쓰기 대상:`·`만들 라벨:`)을 사용자에게 그대로 보이고 승인을 묻는다. (표지 `S3`)",
+            "1회차 출력의 쓰기 계획 줄(`쓰기 계정:`부터 `승인 값:`까지)을 사용자에게 그대로 보이고 승인을 묻는다. (표지 `S3`)",
             "거절이면 2회차를 부르지 않고 끝낸다. (표지 `S4`)",
-            "승인이면 `--create-labels`와 세 승인 인자를 승인 원문 줄의 값 그대로, `--report <새 경로>`와 함께 넘겨 2회차를 부른다. (표지 `S5`)",
+            "승인이면 `--approve <승인 값>`과 `--report <새 경로>`를 넘겨 2회차를 부른다. (표지 `S5`)",
         )
         for sentence in expected:
             self.assertEqual(skill.count(sentence), 1)
-        self.assertIn("--approve-group", skill)
+        self.assertNotIn("--approve-group", skill)
         result = subprocess.run(
             [sys.executable, str(PLUGIN / "harness/checks/stage_read.py"), "--root", str(PLUGIN)],
             capture_output=True, text=True, check=True,
