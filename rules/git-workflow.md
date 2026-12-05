@@ -139,7 +139,12 @@ Markdown 본문을 셸 인자로 직접 넣지 않는다. backtick, `$()`, 따�
 | issue 만들기 | `glab api --hostname <h> -X POST projects/<p>/issues` | `gh api -X POST repos/<o>/<r>/issues` |
 | MR 만들기 | `glab api --hostname <h> -X POST projects/<p>/merge_requests` | `gh api -X POST repos/<o>/<r>/pulls` (PR) |
 | 양식 폴더 | `.gitlab/issue_templates/`, `.gitlab/merge_request_templates/` | `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md` |
-| dev 만들기·기본 branch 바꾸기·보호 | init이 한다([init](../skills/init/SKILL.md)) | 같음 |
+| 쓰기 대상(승인 줄) | `<h>/<g>` | `github.com/<g>`(소유자) |
+| 트리 읽기 | `glab api --hostname <h> --paginate "projects/<p>/repository/tree?ref=<b>&recursive=true"` | `gh api "repos/<o>/<r>/git/trees/<b>?recursive=1"` |
+| dev 만들기 | `glab api --hostname <h> -X POST projects/<p>/repository/branches -f branch=dev -f ref=<SHA>` | `gh api -X POST repos/<o>/<r>/git/refs -f ref=refs/heads/dev -f sha=<SHA>` |
+| 보호 읽기 | `glab api --hostname <h> projects/<p>/protected_branches/<b>` | `gh api repos/<o>/<r>/branches/<b>/protection` |
+| 보호 | `glab api --hostname <h> -X POST projects/<p>/protected_branches -f name=<b> -f push_access_level=40 -f merge_access_level=40` | `gh api -X PUT repos/<o>/<r>/branches/<b>/protection` (PR 필수, 승인 0, `enforce_admins=true`, 나머지 null) |
+| 기본 branch 바꾸기 | `glab api --hostname <h> -X PUT projects/<p> -f default_branch=dev` | `gh api -X PATCH repos/<o>/<r> -f default_branch=dev` |
 
 ## GitHub에서 지원하지 않는 것
 
