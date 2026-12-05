@@ -1,6 +1,6 @@
 # Git 작업 절차 (issue·branch·커밋·MR)
 
-과제의 모든 저장소에서 코드·문서·설정을 바꿀 때 따르는 순서다. GitLab 기준이다. 호스트, 그룹, 보호 branch, 커밋 형식 같은 과제 값은 과제 설정 `project.toml`의 `[git]`에서 읽는다. 커밋 신원은 [Git 신원 원칙](git-identity.md)을 따른다.
+과제의 모든 저장소에서 코드·문서·설정을 바꿀 때 따르는 순서다. GitLab·GitHub 공통이다. 호스트별 명령은 [호스트 명령](#호스트-명령) 표. 호스트, 그룹, 보호 branch, 커밋 형식 같은 과제 값은 과제 설정 `project.toml`의 `[git]`에서 읽는다. 커밋 신원은 [Git 신원 원칙](git-identity.md)을 따른다.
 
 ```text
 issue 생성 → default branch 확인 → 작업 branch → [#n] 커밋 → push → MR (Draft 가능) → 사람 review·merge
@@ -15,17 +15,16 @@ issue 생성 → default branch 확인 → 작업 branch → [#n] 커밋 → pus
 - issue에는 목적, 범위, 완료 조건을 적는다. 워크 패키지 issue는 완료 조건 문장 대신 AC ID와 기능 명세 링크를 적는다.
 - [워크 패키지](../milestone/README.md)에 속한 일이면 GitLab 그룹 마일스톤(`<slug>`)을 걸고, 워크 패키지 원장 issue 링크를 적는다.
 - **담당자(Assignee)를 사람으로 지정한다.** 담당자는 개인 설정 `~/.config/project/user.toml`의 `assignee`(GitLab username, 견본 [templates/user.toml](../templates/user.toml))다. 값이 없거나 견본의 `<...>` 그대로면: 사람이 자기 계정으로 만들 때는 그 계정을 담당자로 하고, 에이전트가 만들 때는 멈추고 사용자에게 묻는다(에이전트 계정을 담당자로 두지 않는다). 사람마다 다른 값이라 공용 과제 설정(`project.toml`)에 두지 않는다(두면 받은 사람 모두 같은 담당자가 된다). 예전 과제 설정에 `[git] assignee`가 남아 있으면 읽지 않고, 지우는 문서 issue를 만든다. MR 담당자는 그 MR이 닫을 issue의 담당자를 따른다. 실제 작업한 에이전트(역할·모델)는 담당자가 아니라 원장·보고에 적는다.
-- **라벨을 단다.** 유형 라벨 하나(`feature`, `bugfix`, `hotfix`, `docs`, `chore`. 3절 branch 작업 유형과 같은 값)와, 워크 패키지 일감이면 기능 ID 라벨(예: `F-AB-01`)을 단다. 원장에는 `ledger`를 더한다. 영역 산출물 issue와 워크 패키지의 두 번째 문서 issue·MR에는 `deliverables`를 더한다. 진행 단계(`qa`, `blocked` 등)는 라벨로 두지 않는다(GitLab 상태와 원장에 있다). 라벨은 과제 설정 `[git] group`의 **그룹 라벨**이다. 없는 이름을 issue·MR에 넘기면 GitLab이 프로젝트 라벨을 새로 만들어 버리므로, 달기 전에 `glab api --hostname <[git] host> "groups/<그룹 경로, /는 %2F>/labels?search=<라벨>"`로 있는지 보고, 없으면 `glab api --hostname <[git] host> -X POST groups/<그룹 경로>/labels -f name=<라벨> -f color=<색>`으로 먼저 만든다. 유형 라벨 5개는 과제를 붙일 때 한 번([README](../README.md#새-과제에-붙이기)), 기능 ID 라벨은 v0 기능 목록에 ID를 넣을 때 마스터가 만든다(워크 패키지 2단계에서도 없으면 만든다).
-- glab 인증이나 issue 생성이 안 되면 branch 생성과 커밋을 하지 않고 막힌 이유를 보고한다.
+- **라벨을 단다.** 유형 라벨 하나(`feature`, `bugfix`, `hotfix`, `docs`, `chore`. 3절 branch 작업 유형과 같은 값)와, 워크 패키지 일감이면 기능 ID 라벨(예: `F-AB-01`)을 단다. 원장에는 `ledger`를 더한다. 영역 산출물 issue와 워크 패키지의 두 번째 문서 issue·MR에는 `deliverables`를 더한다. 진행 단계(`qa`, `blocked` 등)는 라벨로 두지 않는다(GitLab 상태와 원장에 있다). 라벨은 GitLab에서 과제 설정 `[git] group`의 **그룹 라벨**, GitHub에서 저장소 라벨이다. 없는 이름을 issue·MR에 넘기면 호스트가 라벨을 새로 만들어 버리므로, 달기 전에 표의 "라벨 읽기"로 있는지 보고, 없으면 "라벨 만들기"로 먼저 만든다. 유형 라벨 5개는 과제를 붙일 때 한 번([README](../README.md#새-과제에-붙이기)), 기능 ID 라벨은 v0 기능 목록에 ID를 넣을 때 마스터가 만든다(워크 패키지 2단계에서도 없으면 만든다).
+- 호스트 CLI(표의 "인증 확인") 인증이나 issue 생성이 안 되면 branch 생성과 커밋을 하지 않고 막힌 이유를 보고한다.
 
 ## 2. 기준 branch
 
-작업 기준과 MR 대상은 GitLab의 현재 `default_branch`다. 로컬 `origin/HEAD`나 문서에 적힌 branch를 기준으로 삼지 않는다.
+작업 기준과 MR 대상은 호스트의 현재 기본 branch(표의 "기본 branch 읽기")다. 기본 branch는 `dev`다(init이 만든다). 기준은 여전히 원격에서 읽은 기본 branch다. 로컬 `origin/HEAD`나 문서에 적힌 branch를 기준으로 삼지 않는다.
 
 ```bash
-glab api --hostname <[git] host> projects/<project-id> | jq -r .default_branch
 git fetch origin
-git switch -c <branch> origin/<default_branch>
+git switch -c <branch> origin/<기본 branch>
 ```
 
 - `[git] protected_branches`에는 직접 커밋하지 않는다. `하네스`
@@ -43,7 +42,7 @@ git switch -c <branch> origin/<default_branch>
 | `docs` | 문서만 변경 | `docs/1-<계정>` |
 | `chore` | 설정·의존성·저장소 관리 | `chore/20-<계정>` |
 
-GitLab 계정명은 `glab api user`의 `username`이다.
+GitLab 계정명은 표의 "계정" 값이다(GitHub에서는 GitHub 계정명). 형식은 pre-commit이 막는다. `하네스` 계정 칸은 비교하지 않는다(지시문).
 
 ### Worktree 지우기 (WT-NFD)
 
@@ -66,7 +65,7 @@ GitLab 계정명은 `glab api user`의 `username`이다.
 ## 5. MR
 
 - 마스터가 여는 워크 패키지 밖 구현 저장소 MR은 [짧은 경로](../milestone/short-path.md)로 QA를 거친다.
-- 대상은 2절의 `default_branch`. 설명에 `Closes #<issue 번호>`를 넣어 merge 시 issue가 닫히게 한다.
+- GitHub에서는 MR을 PR로 읽는다(표의 "MR 만들기"). 대상은 2절의 기본 branch. 설명에 `Closes #<issue 번호>`를 넣어 merge 시 issue가 닫히게 한다.
 - 만들 때 merge 후 source branch 삭제(`remove_source_branch`)를 켜고, 담당자와 라벨을 1절대로 단다(issue와 같은 값).
 - 워크 패키지에 속한 MR은 같은 그룹 마일스톤을 걸고 설명에 워크 패키지 원장 링크를 넣는다. QA를 통과할 때까지 Draft로 둔다. Draft는 마스터가 [Draft 게이트](../milestone/draft-gate.md)를 확인하고 푼다. 푼 뒤 head가 바뀌면 다시 Draft로 돌린다.
 - 아직 검토할 상태가 아니면 Draft로 올린다.
@@ -120,16 +119,31 @@ GITLAB_TOKEN="$t" GIT_TERMINAL_PROMPT=0 git -c credential.helper= \
 
 ## 7. issue·MR 본문 입력
 
-Markdown 본문을 셸 인자로 직접 넣지 않는다. backtick, `$()`, 따옴표, 줄바꿈이 셸에서 바뀔 수 있다.
-
-```bash
-glab api --hostname <[git] host> -X POST projects/<id>/issues \
-  -f "title=<제목>" -F "description=@issue.md"
-```
+Markdown 본문을 셸 인자로 직접 넣지 않는다. backtick, `$()`, 따옴표, 줄바꿈이 셸에서 바뀔 수 있다. 본문 파일은 그 저장소의 양식 파일(표의 "양식 폴더")을 복사해 시작한다. 양식이 없으면 템플릿에서 시작한다. 등록은 표의 "issue 만들기"·"MR 만들기"에 `-f "title=<제목>"`과 본문 파일 `-F "<본문 칸>=@issue.md"`(GitLab `description`, GitHub `body`)를 넘긴다.
 
 제목은 `-f`(문자열 그대로)로 넘긴다. `-F`는 값을 JSON으로 해석하므로 `[#1] ...`처럼 `[`로 시작하는 제목이 오류가 난다. 본문 파일(`@file`)과 `true` 같은 값만 `-F`로 넘긴다.
 
-라벨은 `-f "labels=<라벨1>,<라벨2>"`로 넘긴다. 담당자는 사용자 id로 넘긴다(`-F "assignee_id=<id>"`. `assignee_ids`는 glab에서 배열로 넘어가지 않아 무시된다, id는 `glab api "users?username=<username>"`). 등록 직후 같은 issue·MR을 다시 조회해 저장된 본문이 원본 파일과 같은지, 담당자와 라벨이 들어갔는지 확인한다. Windows에서는 콘솔 인코딩 때문에 비교가 틀리게 나올 수 있으므로 응답을 파일로 받아 UTF-8로 비교한다(`python -X utf8`). 토큰이나 비밀값은 본문 파일·명령줄·로그에 남기지 않는다.
+라벨은 `-f "labels=<라벨1>,<라벨2>"`로 넘긴다. GitLab 담당자는 사용자 id로 넘긴다(`-F "assignee_id=<id>"`. `assignee_ids`는 glab에서 배열로 넘어가지 않아 무시된다, id는 `glab api "users?username=<username>"`). GitHub은 `-f "assignees[]=<계정>"`. 등록 직후 같은 issue·MR을 다시 조회해 저장된 본문이 원본 파일과 같은지, 담당자와 라벨이 들어갔는지 확인한다. Windows에서는 콘솔 인코딩 때문에 비교가 틀리게 나올 수 있으므로 응답을 파일로 받아 UTF-8로 비교한다(`python -X utf8`). 토큰이나 비밀값은 본문 파일·명령줄·로그에 남기지 않는다.
+
+## 호스트 명령
+
+호스트는 문서 저장소 `origin` URL로 정한다(`github.com`이면 GitHub, 그 밖은 GitLab). `<h>` = `[git] host`, `<g>` = `[git] group`, `<p>` = 저장소 경로(GitLab은 `/`를 `%2F`로), `<o>/<r>` = GitHub 소유자/저장소.
+
+| 칸 | GitLab (`glab`) | GitHub (`gh`) |
+| --- | --- | --- |
+| 인증 확인 | `glab auth status --hostname <h>` | `gh auth status --hostname github.com` |
+| 계정 | `glab api --hostname <h> user` → `username` | `gh api user` → `login` |
+| 라벨 읽기 | `glab api --hostname <h> "groups/<g>/labels?search=<라벨>"` | `gh api --paginate "repos/<o>/<r>/labels?per_page=100"` |
+| 라벨 만들기 | `glab api --hostname <h> -X POST groups/<g>/labels -f name=<라벨> -f color=<#색>` | `gh api -X POST repos/<o>/<r>/labels -f name=<라벨> -f color=<색>` |
+| 기본 branch 읽기 | `glab api --hostname <h> projects/<p>` → `default_branch` | `gh api repos/<o>/<r>` → `default_branch` |
+| issue 만들기 | `glab api --hostname <h> -X POST projects/<p>/issues` | `gh api -X POST repos/<o>/<r>/issues` |
+| MR 만들기 | `glab api --hostname <h> -X POST projects/<p>/merge_requests` | `gh api -X POST repos/<o>/<r>/pulls` (PR) |
+| 양식 폴더 | `.gitlab/issue_templates/`, `.gitlab/merge_request_templates/` | `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md` |
+| dev 만들기·기본 branch 바꾸기·보호 | init이 한다([init](../skills/init/SKILL.md)) | 같음 |
+
+## GitHub에서 지원하지 않는 것
+
+아래 절차는 GitHub 과제에서 사람 몫이다: MR 본문 CI 검사(`ci/mr-body.yml`), 봇 토큰 서버 강제(6절), 그룹 마일스톤(GitHub은 저장소 마일스톤), Draft 게이트 원장 조회(`draft_gate.py`의 GitLab API).
 
 ## 예외
 

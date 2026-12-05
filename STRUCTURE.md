@@ -1,6 +1,6 @@
 # Plugin 구조
 
-작업 방식의 층·불변 조건·개념·확장 지점이다. 근거·출처는 과제 문서에 두고 여기는 짧게 둔다. 파일·컨텍스트 → 개념 대조 데이터는 하네스 입력 [stage_read.toml](harness/stage_read.toml)이다.
+작업 방식의 층·불변 조건·개념·확장 지점이다. 근거·출처는 과제 문서에 둔다. 파일·컨텍스트 → 개념 대조 데이터는 하네스 입력 [stage_read.toml](harness/stage_read.toml).
 
 ## 층
 
