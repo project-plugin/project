@@ -452,6 +452,28 @@ class PlanTests(Base):
         self.assertEqual(self.git(repo, "status", "--porcelain", "--untracked-files=all").stdout, "")
         self.assertTrue(any(line.startswith("만듦 PR repo-a #") for line in self.lines(result)))
 
+    def test_f_pl_26_ac9_resume_on_protected_branch(self):
+        # Round 2 stops at a stray change after the default branch became dev; the clone stays on main.
+        self.workspace("glab", repos=("docs", "repo-a"))
+        repo = self.ws / "repo-a"
+        (repo / "README.md").write_text("zz changed\n", encoding="utf-8")
+        result = self.approve()
+        self.assertIn("사람 몫 repo-a: 작업 트리 정리 뒤 다시 부름 (1건)", self.lines(result))
+        self.assertEqual(self.git(self.bare("repo-a"), "symbolic-ref", "--short", "HEAD").stdout.strip(), "dev")
+        self.git(repo, "checkout", "--", "README.md")
+        self.assertEqual(self.git(repo, "symbolic-ref", "--short", "HEAD").stdout.strip(), "main")
+        result = self.approve()
+        self.assertTrue(any(line.startswith("만듦 커밋 repo-a ") for line in self.lines(result)), self.lines(result))
+        self.assertTrue(any(line.startswith("만듦 MR repo-a !") for line in self.lines(result)))
+        # A branch outside protected_branches and the setup branch: no commit, the branch is named
+        self.workspace("glab", repos=("docs", "repo-a"))
+        repo = self.ws / "repo-a"
+        self.git(repo, "switch", "-q", "-c", "topic")
+        result = self.approve()
+        self.assertIn("사람 몫 repo-a: 작업 트리 정리 뒤 다시 부름 (0건) 지금 branch topic", self.lines(result))
+        self.assertFalse(any(line.startswith("만듦 커밋 repo-a ") for line in self.lines(result)))
+        self.assertEqual(self.git(repo, "log", "-1", "--format=%s").stdout.strip(), "zz initial")
+
 
 class RepeatTests(Base):
     def test_f_pl_26_ac10_run_again(self):

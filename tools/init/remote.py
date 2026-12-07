@@ -289,23 +289,26 @@ class Writer:
             local = git_ok(repo.path, "fetch", "-q", "origin", f"refs/heads/{branch}:refs/heads/{branch}")
         if local and self.has_targets(branch):
             return True
-        outside = self.outside_lines(branch)
-        if outside is not None:
-            self.report.append(f"사람 몫 {repo.name}: 작업 트리 정리 뒤 다시 부름 ({outside}건)")
+        blocked = self.work_tree_block(branch)
+        if blocked is not None:
+            self.report.append(f"사람 몫 {repo.name}: 작업 트리 정리 뒤 다시 부름 {blocked}")
             return None
         if not self.switch(branch, local):
             return self.fail("커밋")
         return self.commit(branch)
 
-    def outside_lines(self, branch: str) -> int | None:
+    def work_tree_block(self, branch: str) -> str | None:
+        """3.5 work tree condition: None when the setup commit may go ahead, else `(<n>건)[ 지금 branch <이름>]`."""
         repo = self.repo
         current = git(repo.path, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip()
         status = git(repo.path, "status", "--porcelain", "-z", "--untracked-files=all").stdout
         allowed = {f"?? {path}" for path in repo.targets}
         outside = [entry for entry in status.split("\0") if entry and entry not in allowed]
-        if outside or current not in {repo.default, "dev", branch}:
-            return len(outside)
-        return None
+        # Any protected branch or the setup branch, even after this or an earlier run changed the default branch.
+        branch_ok = current in {*self.ctx.protected, branch}
+        if not outside and branch_ok:
+            return None
+        return f"({len(outside)}건)" + ("" if branch_ok else f" 지금 branch {current or '없음'}")
 
     def switch(self, branch: str, local: bool) -> bool:
         path = self.repo.path
