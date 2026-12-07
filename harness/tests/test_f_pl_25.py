@@ -153,7 +153,7 @@ class InstallTest(unittest.TestCase):
         self.assert_success(self.install("--remove"))
 
     def test_f_pl_25_ac3_manifests_and_marketplace(self):
-        result = self.git(PROJECT, "grep", "-c", "-F", '"version": "0.10.0"', "--", *MANIFESTS)
+        result = self.git(PROJECT, "grep", "-c", "-F", '"version": "0.11.0"', "--", *MANIFESTS)
         self.assert_success(result)
         self.assertCountEqual(result.stdout.splitlines(), [f"{path}:1" for path in MANIFESTS])
         marketplace = PROJECT / ".claude-plugin" / "marketplace.json"

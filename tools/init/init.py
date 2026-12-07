@@ -467,6 +467,12 @@ def docs_allowed(docs: Path, settings: dict) -> set[str]:
     for value in settings_table(settings, "docs").values():
         if isinstance(value, str) and value:
             allowed.add(value.removeprefix(f"{docs.name}/").split("/")[0])
+    prefix = f"{docs.name}/"
+    for name, table in settings.items():
+        if name != "docs" and isinstance(table, dict):
+            for value in table.values():
+                if isinstance(value, str) and value.startswith(prefix) and len(value) > len(prefix):
+                    allowed.add(value.removeprefix(prefix).split("/")[0])
     return allowed
 
 
