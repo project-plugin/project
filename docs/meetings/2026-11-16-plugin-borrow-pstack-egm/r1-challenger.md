@@ -1,0 +1,56 @@
+# 독립 의견: 반론자 (challenger)
+
+- 회의: 2026-11-16-plugin-borrow-pstack-egm
+- 모델·effort: Fable 5.2 (claude-fable-5-2), high
+
+경로 약칭: `project/` = `/Users/d4r6j/Project/Micube/현우/repo/project/`, `docs/` = `/Users/d4r6j/Project/Micube/현우/repo/docs/`, `ext/` = 스크래치 clone.
+
+| 결정 질문 | 입장 | 근거 (출처) | 전제 (사실이라고 가정한 것) | 우려 (심각도) |
+| --- | --- | --- | --- | --- |
+| 1 (R3) | "실행 근거만 인정"은 반대한다. 재현 근거는 "제3자가 열어서 같은 것을 볼 수 있는 근거"로 정의해야 한다(경로·절·인용, "없다"는 지적은 찾은 범위와 검색어). 실행 근거는 대상이 실행 가능한 코드이고 지적이 동작 주장일 때만 요구한다. 근거 미달 분류는 반론자 자신이 출력 안에서 하고, 마스터가 사후에 버리지 않는다. 버린 목록은 원문 파일과 리포트 "표시" 절에 그대로 실린다. | pstack 원문은 실행하지 않은 것(스타일·구조·미래 변경에 걸린 위험)을 모두 빼라고 한다(`ext/cursor-plugins/pstack/skills/interrogate/SKILL.md` 19행). 반론자 체크리스트는 "통과해도 목표를 못 이룸", "확인되지 않은 전제", "과한 구조", "변경 예상 지점 누락"이다(`project/council/roles/challenger.md` 10행). M1 1차 설계 리뷰 16건은 대부분 "AC 없음·ADR 없음·CP 누락" 같은 부재 지적이고 모두 반영됐다(`docs/plans/kimsj-2026-11-15-project-flow-m1.md` 57행). blocker·major는 마스터가 뺄 수 없다(`project/council/README.md` 45행, `project/council/meeting.md` 42행). | 반론자가 보는 대상은 L2·L3·1단계에서 대부분 문서다. 4단계 코드 리뷰는 반론자가 아니라 리뷰어가 한다(`project/milestone/README.md` 264행). | blocker 1, major 4 (아래 C1~C5) |
+| 2 (R4·R6) | 종료 판정(R4)은 "고친 뒤 다시 보는" 반복이 실제로 있는 곳에 둔다: 1단계 설계 리뷰, 4단계 코드 리뷰, 영역 산출물 리뷰, L1 검토 재확인, 고친 안의 L2 재검증. L3 반박 라운드에는 넣지 않는다. 응답 분류(R6)는 4단계(구현자)와 1단계(작성자)에 두되, "반박"과 "기록만"의 확정은 응답한 쪽이 하지 않는다. 기준 문장은 `milestone/README.md` "회차" 절 한 곳에 두고 에이전트 파일은 가리키기만 한다. | L2는 반박 라운드가 없고 지적 표가 바로 사용자에게 간다. L3 반박은 수정 없이 2라운드다(`project/council/meeting.md` 50·70행). M1의 재확인은 모두 마일스톤 리뷰에서 일어났다(M1 기록 57~58·77·79·81~82·185행). EGM의 settled·clean 판정은 라운드마다 사람 관문을 전제한다(`ext/egm/skills/egm-review-loop/SKILL.md` 183~187행, `ext/egm/skills/egm-resolve/SKILL.md` 132~134행). 작성자는 반박하고 싶다는 것만으로 근거가 되지 않는다(`egm-resolve/SKILL.md` 79~82행). | 상한은 "수정 2회"로 고정이다(사용자 제약). 4단계 표의 "사람" 칸은 지금 비어 있다(`project/milestone/README.md` 50행). | blocker 1, major 5 (아래 C6~C11) |
+| 3 (R2·R5·R7) | 툴 중립 문서(`AGENTS.md`, `council/`)에는 요구와 확인 가능한 결과만 적는다(예: 멤버가 받는 자료, "실행 안 됨"의 뜻). Claude Code 설정(`omitClaudeMd`, `tools`)은 `agents/*.md`에만 두고 "Claude Code 몇 버전 이상에서만 강제, 그 밖은 지시문"이라고 적는다. R5는 강제 수단을 툴별로 구분해 적는다. R7의 격리 설정은 아래 C12 확인이 끝나기 전에는 규칙으로 쓰지 않는다. | `council/`이 원본이고 `agents/`는 가리키기만 한다(`project/council/README.md` 5행). 다른 툴은 지시 파일을 제외하지 못하거나 tools 제한이 안 먹는다(`ext/egm/docs/harnesses.md` 113~117·151~159·165행). 구버전은 검증된 격리 환경으로 치지 않는다(`ext/egm/docs/claude.md` 8~9행). 기존에도 인라인 `하네스` 표기가 있다(`project/rules/git-workflow.md` 9행). | 안건서 "확인 사실"의 시험 호출은 시작 시점 맥락만 본 자기 보고 1회다. | major 4, minor 2 (아래 C12~C17) |
+
+## 우려 상세 (결정 질문별)
+
+| # | 질문 | 심각도 | 대상 | 반론 | 근거 | 확인 방법 |
+| --- | --- | --- | --- | --- | --- | --- |
+| C1 | 1 | blocker (실행 근거만 채택할 때) | R3, `challenger.md` 체크리스트 | 실행 근거만 인정하면 반론자 체크리스트 대부분과 설계 리뷰 major 기준(변경 예상 지점 누락, ADR 없음, 운영성 AC 없음)이 구조적으로 버린 목록에 들어간다. M1에서 채택된 지적이 새 규칙에서는 버려진다. | `interrogate/SKILL.md` 19행, `challenger.md` 10행, `project/rules/engineering-principles.md` 86~90행, M1 기록 57행 | M1 1차 설계 리뷰 16건을 후보 정의에 대어 "인정 / 버림"으로 나눠 본다. 채택됐던 지적이 버림에 들어가면 그 정의는 탈락이다. |
+| C2 | 1 | major | "버린 지적 목록"의 주체 | 누가 버리는지에 따라 기존 규칙과 충돌한다. 마스터가 버리면 "blocker·major는 마스터가 뺄 수 없다"와 "투표권 없음"을 어긴다. 실행자와 짝지으면 실행자는 판정하지 않으므로, 출력이 지적을 증명하는지 판정할 주체가 비어 있다. | `council/README.md` 39·45행, `milestone/README.md` 169행, `project/agents/runner.md` 34행 | 설계안에서 "근거 미달 판정자"를 한 주체로 적고, 그 주체가 위 세 규칙과 부딪히지 않는지 본다. |
+| C3 | 1 | major | 실행자 짝 / 반론자 권한 변경 | 실행자의 입력 계약(단계 4·6·7, head SHA, worktree, AC 표)은 0단계 L2·L3에 맞지 않는다. 반론자의 "확인 방법"은 자유 문장이라 명령으로 옮기는 주체(마스터)가 지적을 해석하게 된다. 반대로 `council-member`에 셸을 주면 한 파일을 쓰는 모든 역할(QA 판정·리뷰어 포함)이 실행 권한을 얻어 "실행은 실행자, 판정은 QA" 분리와 "멤버는 읽기 전용"이 깨진다. | `runner.md` 9~19·24행, `project/agents/council-member.md` 3~4·12행, `meeting.md` 28행, `milestone/README.md` 34·292행 | 후보별로 고쳐야 할 기존 문장 목록을 뽑는다. 실행자 짝이면 0단계용 입력을 실제 지적 하나로 써 본다. |
+| C4 | 1 | major | R3 적용 범위 | 요구는 "반론자"만 가리킨다. L3·1단계에서는 QA·테크 리드도 blocker·major를 낸다(M1 1차: 반론자 7, QA 6, 테크 리드 3). 실행 근거가 실제로 가능한 4단계는 리뷰어 몫이다. 반론자만 묶으면 같은 내용의 지적이 낸 역할에 따라 살거나 버려지고, 실행 근거가 의미 있는 곳은 비껴간다. | M1 기록 57·79행, `project/council/roles/reviewer.md` 15·24행 | 적용 대상 표(역할 × 검토 종류)를 만들고 M1의 지적 발생량을 칸마다 적는다. |
+| C5 | 1 | major | R3 완료 조건 | 요청서의 "지적 소음"은 M1 기록에서 측정되지 않았다. 설계 리뷰 blocker·major는 "모두 반영"이고, 근거 부족으로 기각된 지적 수는 기록에 없다. 기준선이 없어 R3가 무엇을 줄였는지 다음 회고에서 판정할 수 없다. | M1 기록 24~32행(기각은 사용자 결정 1건, 보류 1건), 57~59행 | 마일스톤 기록 측정 표에 "근거 미달로 분리된 지적 수 / 그중 나중에 사실로 드러난 수" 칸을 두는지 본다. |
+| C6 | 2 | blocker (응답자가 확정하는 설계일 때) | R6 "반박"·"기록만" | 응답자가 반박으로 blocker·major를 닫으면 작성자가 자기 것을 승인하는 셈이다. 1단계 작성자는 M1에서 마스터였으므로 "마스터는 뺄 수 없다"와 직접 충돌한다. 반박을 리뷰어에게 보이려면 "구현자의 의도 설명은 넘기지 않는다"와 충돌한다. "기록만"이 major에 쓰이면 "blocker·major는 고쳐야 끝난다"를 우회한다. | `project/AGENTS.md` 원칙 4, `project/agents/implementer.md` 40행, `milestone/README.md` 169·264·270행, `engineering-principles.md` 82행, M1 기록 41행, `egm-resolve/SKILL.md` 66·79~82행 | 설계안에서 ① 반박 확정자 ② 반박의 형식(서술이 아니라 경로·기호·설계 절 포인터만) ③ "기록만"의 허용 심각도(minor만)를 각각 한 문장으로 찾는다. 없으면 미해결이다. |
+| C7 | 2 | major | R4 "L2·L3 재확인" 문구 | 절차상 L2·L3에는 재확인 반복이 없다. 문구 그대로 넣으면 없는 반복을 규율하거나, L2에 새 반복을 만들어 "반박 라운드 없음, 결정은 사용자 것"과 충돌한다. 실제 재확인이 있던 곳(1·4단계, L1 재확인, 산출물 리뷰)은 요구 문구 밖이다. | `meeting.md` 50·60~70행, M1 기록 38행("L2 검증 2회"), 57~58·79·82·185행 | 적용 대상을 "수정 뒤 재검토가 있는 검토"로 열거하고, M1의 재확인 사례가 모두 그 목록에 들어가는지 대조한다. |
+| C8 | 2 | major | "수정 2회"와 깨끗한 라운드 | 마지막 수정 뒤의 확인 라운드가 규정돼 있지 않다. M1 Docker 설계 보충에서 재확인이 새 major 2건을 냈고 "반영"으로 끝났으며, 그 뒤 깨끗한 라운드 기록이 없다. 같은 issue의 리뷰 수정 수가 3으로 적혀 있어 상한을 세는 단위(issue / 범위 / 검토 대상)도 불분명하다. | M1 기록 82·146행, `milestone/README.md` 166·268·364행 | 규칙 문장으로 "수정 N회 뒤 반드시 검토 1회, 그 검토가 깨끗하지 않으면 사용자"와 세는 단위를 찾는다. M1 82행 사례를 그 규칙으로 다시 판정해 본다. |
+| C9 | 2 | major | "결론 난 지적은 다시 열지 않음" | 새 컨텍스트 리뷰어에게 결론 난 목록을 주면 격리가 깨지고, 주지 않으면 마스터가 "같은 범위·같은 지적"을 판정해 걸러야 한다. 후자는 마스터가 blocker·major를 빼는 것과 같다. EGM은 이 판정을 라운드마다 사람 앞에서 하지만 4단계에는 사람 관문이 없다. | `egm-review-loop/SKILL.md` 162~168·183~187행, `council/README.md` 45행, `challenger.md` 9행, `milestone/README.md` 50행 | "같은 지적" 판정자와 그 판정이 남는 곳(사람이 보는 표)을 설계안에서 찾는다. |
+| C10 | 2 | major | "사용자에게 넘김" 경로 | 구현자는 사용자 창구가 없다. `implementer.md`의 "멈추고 돌려줄 때" 목록과 구현 보고 "멈춘 이유" 고정 값에 이 사유가 없다. 기존 `설계 미정`·`설계 이의`(0단계 복귀)와 경계가 겹쳐 같은 상황이 세 경로로 갈 수 있다. 넘긴 지적이 열려 있는 동안 4단계 종료 조건과 수정 회차에 어떻게 세는지도 없다. | `implementer.md` 28~35행, `milestone/README.md` 250·268·270·304행, `council/README.md` 3행 | 세 경로의 구분 기준을 한 표로 쓸 수 있는지, 넘긴 지적의 상태가 원장 회차 표에 한 칸으로 들어가는지 본다. |
+| C11 | 2 | major | 측정 (R6 "운영하면서 줄인다") | 분류별 건수, 다시 열린 건수, churn 건수를 마스터가 손으로 적는 규칙이면 M1의 "측정 누락"과 같은 실패 경로다. M1에서도 지시문뿐인 측정이 0회로 끝났다. | M1 기록 162·192행 | 기록 템플릿의 필수 칸이나 마스터가 아닌 쪽의 확인으로 묶였는지 본다. 지시문뿐이면 R5 표에 "강제 없음"으로 올라가야 한다. |
+| C12 | 3 | major | R7, 안건서 "확인 사실" | 이번 호출에서 직접 관찰한 것: 시작 때는 `MEMORY.md`만 있었고, `docs/` 아래 파일(요청서, 안건서)을 Read한 뒤 `docs/CLAUDE.md`와 그것이 불러오는 `project/AGENTS.md`·`rules/git-workflow.md`·`docs/AGENTS.md`·`SITEMAP.md`·`operations/git-workflow.md` 내용이 맥락에 들어왔다. `project/AGENTS.md`는 "tool.call hook additional context"로 한 번 더 들어왔다. 회의 폴더가 `docs/` 아래이므로 모든 멤버가 안건서를 읽는 순간 같은 일이 생긴다. 시작 시점 자기 보고로는 이것을 잡지 못한다. `omitClaudeMd`가 읽을 때 붙는 하위 폴더 CLAUDE.md, hook 주입, auto-memory까지 막는지는 `추정`도 못 한다(미확인). | 이번 호출의 맥락(1회 관찰, 대조 시험 아님), 안건서 "확인 사실", `ext/egm/docs/claude.md` 162~166행 | 시험 호출을 ① 시작 직후 ② `docs/` 파일 Read 뒤 ③ `omitClaudeMd` 켠 뒤 같은 순서로 나눠, 각 시점에 알려진 문구(예: "hyunwoo 문서 작업 안내")가 맥락에 있는지 묻는다. 양성 대조(문구가 있는 경우)를 먼저 잡는다. |
+| C13 | 3 | major | R7 격리의 실패 경로 | 과제의 데이터 규칙(가명만 쓰기)은 지금 `docs/AGENTS.md`가 CLAUDE.md를 거쳐 멤버에게 닿는다. 격리를 켜면 이 규칙이 함께 빠진다. 반론자 입력에는 "과제 제약사항"이 있지만 다른 역할 파일에는 없을 수 있고, 회의록에는 데이터 규칙이 그대로 적용된다. | `docs/CLAUDE.md`(@AGENTS.md), `meeting.md` 22·90행, `challenger.md` 9행, `ext/egm/docs/claude.md` 165~166행("Pass any required review constraints explicitly") | 격리 뒤에도 멤버가 받아야 하는 규칙 목록을 뽑고, 각각이 마스터가 넘기는 자료에 명시돼 있는지 역할 파일별로 대조한다. |
+| C14 | 3 | major | "실행 안 됨" | 단계 종료 조건이 "리뷰 blocker·major 0"이라 실패한 리뷰어의 0건이 그대로 통과한다. 반론 표·리뷰 표는 "표만" 내는 형식이라, 지적이 1건이라도 있으면 무엇을 읽었는지가 출력에 없다. diff 파일을 못 열고 issue만 본 부분 실패는 마스터가 구분할 수 없다. 반론자가 실행 안 됨이면 "사용자 승인 없이 뺄 수 없다"에 걸리는데 멈춤 사유 목록에 없다. | `milestone/README.md` 47·50·270행, `challenger.md` 12·23행, `reviewer.md` 13·18행, `council/README.md` 44·50~55행, `ext/egm/agents/synthesizer.md` 41행 | 종료 조건 문장에 "실행 안 됨은 0건이 아니다"가 들어갔는지, 출력 형식에 읽은 자료 줄이 지적 유무와 관계없이 있는지 본다. |
+| C15 | 3 | major | R5 범위와 목표 달성 | 짝지을 "규칙"의 범위가 없어 완료를 잴 수 없다. Plugin 규칙 대부분은 마스터·에이전트의 절차 행동이라 git hook이 못 본다(하네스는 커밋만 본다). 표를 만들어도 대부분 "지시문" 행이 되고, M1의 "측정 누락을 어떻게 강제할지"는 그대로 남는다. 별도 표는 인라인 `하네스` 표기와 원본이 둘이 된다. "반복 위반"은 강제가 없는 규칙이라 감지 주체가 없고, 자동 승격으로 쓰면 원칙 6("회고에서 사람이 고른다")과 충돌한다. | `git-workflow.md` 9행, `milestone/README.md` 38~40행, `project/AGENTS.md` 원칙 6, M1 기록 192행, `ext/cursor-plugins/pstack/skills/correct/SKILL.md` 19·22·30행 | ① 표에 넣는 규칙의 선정 기준이 한 문장으로 있는지 ② M1 측정 누락 규칙이 표에서 지시문 아닌 장치를 얻는지 ③ 위반을 세는 주체와 자리가 있는지 본다. |
+| C16 | 3 | minor | R5·R7 툴 경계 | `tools:` 같은 Claude Code 설정을 툴 중립 문서에 "강제 장치"로 적으면 다른 툴에서는 사실이 아니다. 구버전 Claude Code에서 `omitClaudeMd`가 조용히 무시되는지도 미확인이다. | `ext/egm/docs/harnesses.md` 151~159·165행, `ext/egm/docs/claude.md` 8~9행, `milestone/README.md` 39·383행 | 강제 칸에 툴·버전 조건이 붙었는지, 버전 미달 때 동작(중단 / 지시문으로 표시)이 적혔는지 본다. |
+| C17 | 3 | minor | R2 근거 문구 | "실패를 본 적 없는 검사는 증명하지 않는다"는 문장은 일반 원칙이다. 규칙 범위는 "없음" 관찰과 실행자가 만든 도구뿐이고, 구현자가 쓴 AC 테스트는 실패를 본 적 없이 통과로 쓰인다. 문장이 강제 범위보다 넓다. | `runner.md` 25행, `milestone/README.md` 263·297행, `ext/cursor-plugins/pstack/docs/guide/06-verify-and-ship.md` 112행 | 문구 옆에 적용 범위가 함께 적혔는지 본다. |
+
+## 그 밖의 우려
+
+| # | 심각도 | 대상 | 내용 | 근거 |
+| --- | --- | --- | --- | --- |
+| E1 | major | 이 안건의 완료 조건 | 산출물이 문서 변경뿐이라 `verify`·AC가 없다. R3·R4·R6·R7이 "반영됐다"를 무엇으로 판정할지 없으면 문장만 넣고 닫힌다. M1 지적 기록을 새 규칙으로 다시 돌려 보는 것(C1·C8의 확인 방법)이 착수안의 검증 방법에 들어가야 한다. | `milestone/README.md` 95·136행, 요청서 9절 산출물 후보 |
+| E2 | minor | M1과 M2의 비교 | 승인 축소는 "두 번째 마일스톤 회고"에서 다시 본다. 그 사이 검증 장치가 바뀌므로 M2의 리뷰 지적 수·사람 개입 수는 M1과 같은 조건의 비교가 아니다. 기록에 적지 않으면 회고에서 장치 효과와 과제 차이를 가를 수 없다. | `milestone/README.md` 379행, M1 기록 179행 |
+| E3 | minor | R4 churn 정의 | EGM 정의("적용한 수정 범위의 새 지적이고, 그 수정을 되돌리면 해소")는 되돌리면 해소되는지를 누가 어떻게 판정하는지 없다. M1 82행의 새 major 2건이 churn인지 실패한 수정인지 이 정의로는 가를 수 없다. 상한 2회에서는 churn과 상한 초과가 거의 같은 시점에 사용자로 간다. | `egm-review-loop/SKILL.md` 176~177행, M1 기록 82행 |
+
+## 확인한 범위
+
+- 읽은 것:
+  - 역할·형식: `project/council/roles/challenger.md`, `reviewer.md`, `qa.md`, `project/council/templates/opinion.md`, `report.md`
+  - 안건: `docs/meetings/2026-11-16-plugin-borrow-pstack-egm/agenda.md`, `docs/briefs/2026-11-16-plugin-borrow-pstack-egm.md` (0·3·4절만 근거로 쓰고 5절 제안은 쓰지 않음)
+  - Plugin: `project/AGENTS.md`, `project/council/README.md`, `meeting.md`, `project/milestone/README.md`, `project/agents/council-member.md`, `implementer.md`, `runner.md`, `project/rules/engineering-principles.md`
+  - M1 기록: `docs/plans/kimsj-2026-11-15-project-flow-m1.md`
+  - pstack: `skills/interrogate/SKILL.md`, `skills/correct/SKILL.md`, `skills/poteto-mode/SKILL.md`, `docs/guide/06-verify-and-ship.md`, `docs/harness/claude-code.md`
+  - EGM: `skills/egm-review-loop/SKILL.md`·`TEST.md`, `skills/egm-resolve/SKILL.md`, `agents/synthesizer.md`, `docs/claude.md`, `docs/harnesses.md`
+- 읽지 않은 것: `project/harness/`(테크 리드 자료), 다른 멤버 의견, 회의 폴더의 다른 파일, `rules/data-ai-principles.md`, `council/models.md`, 마일스톤 템플릿.
+- 실행·시험은 하지 않았다(읽기 전용). C12는 이번 호출 한 번의 관찰이고 재현 시험이 아니다.
+- C13의 "다른 역할 파일의 입력에 과제 제약사항이 없을 수 있다"는 `추정`이다. 반론자·리뷰어·QA 외 역할 파일은 읽지 않았다.
+- 사용자 제약(승인 축소 안 함, 상한 2회, 사람 넘김 넣기, 토큰 최적화 범위 밖)은 다투지 않았다.
