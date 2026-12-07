@@ -28,6 +28,8 @@ description: 새 과제 초기 셋팅(설정·docs 기본 문서·지시 파일�
 sh <workspace>/<Plugin>/harness/py <workspace>/<Plugin>/tools/init/init.py --workspace <workspace> --plugin <Plugin> --answers <답 파일> --report <새 경로>
 ```
 
+도구는 문서 저장소 `work-method/`에 Plugin 헌법·Git 절차 사본을 깔고, 저장소 `CLAUDE.md`는 Plugin 경로가 아니라 이 사본을 불러온다. 보고에 `다름 <문서 저장소>/work-method/…`이 있으면 그 줄을 보이고 지금 Plugin 판으로 갱신할지 묻는다. 갱신이면 같은 인자에 `--update-copy`와 새 `--report`를 더해 다시 부르고, 갱신한 사본은 보통 issue·MR로 올린다. 이미 셋팅된 과제에 합류하는 사람도 같은 답 파일로 부르면 된다(있는 파일은 건너뛰고 hook만 걸림).
+
 `승인 값:` 줄이 없으면 원격에 할 일이 없다. 있으면 위 순서로 사용자 결정을 받고, 승인 시 같은 도구·workspace·Plugin·답 파일로 2회차를 부른다. 2회차가 `승인과 다름`이면 1회차부터 다시 한다. 셋팅 MR은 사람이 merge한다.
 
 실행 결과와 보고의 사람 몫을 사용자에게 전달한다. 시작 오류는 보고된 입력을 확인한다. 저장소별 후속 작업은 [Git 절차](../../rules/git-workflow.md)를 참조한다.

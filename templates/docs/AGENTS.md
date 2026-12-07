@@ -1,4 +1,4 @@
-먼저 [Plugin 헌법](../{plugin}/AGENTS.md)을 읽는다.
+먼저 [작업 헌법](work-method/AGENTS.md)을 읽는다.
 
 # 과제 문서 작업 지시
 

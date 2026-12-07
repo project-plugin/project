@@ -38,6 +38,12 @@ DEFAULT_OVERRIDES = {
 SITEMAP_FILE = "SITEMAP.md"
 DOC_FILES = ("CLAUDE.md", "AGENTS.md", SITEMAP_FILE, "operations/git-workflow.md")
 REPO_FILES = ("CLAUDE.md", "AGENTS.md")
+# Work-method copy (#69): plugin file -> file under COPY_DIR of the document repository. CLAUDE.md files import it.
+COPY_DIR = "work-method"
+COPY_FILES = {"AGENTS.md": "AGENTS.md", "rules/git-workflow.md": "git-workflow.md"}
+COPY_MARKER = "<!-- 원본: "
+PLUGIN_URL = "https://gitlab.am.micube.dev/kimsj/project/-/"
+LINK = re.compile(r"(\]\()([^)\s]+)(\))")
 PERSONAL_FILES = ("user.toml", "models.toml")
 HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
@@ -314,7 +320,6 @@ def write_documents(
         report.append("사람 몫 작업 지도 없음: [docs] sitemap" if not use_sitemap else "사람 몫 작업 지도 관리: [docs] sitemap")
     replacements = {
         "docs": docs.name,
-        "plugin": plugin.name,
         "sitemap_import": f"@{sitemap_relative}\n" if use_sitemap else "",
         "sitemap_link": f"\n작업은 [작업 지도]({markdown_link(sitemap_relative)})에서 찾는다.\n" if use_sitemap else "",
     }
@@ -336,7 +341,7 @@ def save_document(
 ) -> None:
     values = replacements
     if name != "CLAUDE.md":
-        values = dict(replacements, docs=markdown_link(replacements["docs"]), plugin=markdown_link(replacements["plugin"]))
+        values = dict(replacements, docs=markdown_link(replacements["docs"]))
     text = template(f"{folder}/{name}").format_map(values)
     save_file(repo, repo / output, text, f"{repo.name}/{output}", report, compare=True)
     if same_as_template(report, f"{repo.name}/{output}"):
@@ -345,6 +350,77 @@ def save_document(
 
 def same_as_template(report: list[str], display: str) -> bool:
     return report[-1] in (f"만듦 {display}", f"건너뜀 {display}")
+
+
+def plugin_version(plugin: Path) -> str:
+    try:
+        version = json.loads((plugin / ".claude-plugin/plugin.json").read_text(encoding="utf-8")).get("version")
+    except (OSError, ValueError, AttributeError):
+        version = None
+    head = git(plugin, "rev-parse", "--short=12", "HEAD").stdout.strip()
+    return f"{version if isinstance(version, str) else '판 미확인'} @ {head or '미확인'}"
+
+
+def copy_link(source: str, target: str, plugin: Path) -> str:
+    """A link of the plugin file `source` as seen from the copy: copied files stay local, the rest go to the plugin URL."""
+    if target.startswith("#") or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target):
+        return target
+    path, mark, anchor = target.partition("#")
+    resolved = os.path.normpath(os.path.join(os.path.dirname(source), path))
+    if resolved.startswith(".."):
+        return target
+    if resolved in COPY_FILES:
+        return COPY_FILES[resolved] + mark + anchor
+    kind = "tree" if path.endswith("/") or (plugin / resolved).is_dir() else "blob"
+    return f"{PLUGIN_URL}{kind}/dev/{resolved}{'/' if path.endswith('/') else ''}{mark}{anchor}"
+
+
+def copy_body(source: str, plugin: Path) -> str:
+    output, fence = [], ""
+    for line in (plugin / source).read_text(encoding="utf-8").splitlines(keepends=True):
+        delimiter = FENCE.match(line)
+        if delimiter:
+            marker, tail = delimiter.groups()
+            if not fence:
+                fence = marker
+            elif marker.startswith(fence) and not tail.strip():
+                fence = ""
+        elif not fence:
+            line = LINK.sub(lambda match: match[1] + copy_link(source, match[2], plugin) + match[3], line)
+        output.append(line)
+    return "".join(output)
+
+
+def write_copies(docs: Path, plugin: Path, update: bool, report: list[str], created: list[str]) -> None:
+    """#69: the work-method copy in the document repository, compared without its source line and replaced on request."""
+    version = plugin_version(plugin)
+    for source, name in COPY_FILES.items():
+        body = copy_body(source, plugin)
+        marker = f"{COPY_MARKER}{plugin.name}/{source} ({version}). 고치지 않는다. 갱신은 /project:init -->\n"
+        output = f"{COPY_DIR}/{name}"
+        display = f"{docs.name}/{output}"
+        path = docs / output
+        changed = existing_difference(path, body)
+        if changed is None:
+            save_file(docs, path, marker + body, display, report)
+        elif changed and update:
+            replace_copy(docs, path, marker + body, display, report)
+        else:
+            report.append(f"다름 {display} {changed}" if changed else f"건너뜀 {display}")
+        if same_as_template(report, display):
+            created.append(output)
+
+
+def replace_copy(root: Path, path: Path, text: str, display: str, report: list[str]) -> None:
+    try:
+        parent = path.parent.resolve()
+        if path.is_file() and not path.is_symlink() and parent.is_relative_to(root.resolve()):
+            path.write_text(text, encoding="utf-8", newline="")
+            report.append(f"갱신 {display}")
+            return
+    except OSError:
+        pass
+    report.append(f"실패 {display}")
 
 
 def write_forms(repos: list[Path], plugin: Path, forms: dict, report: list[str], candidates: dict) -> None:
@@ -361,15 +437,22 @@ def write_forms(repos: list[Path], plugin: Path, forms: dict, report: list[str],
                 candidates.setdefault(repo, []).append(output)
 
 
-def compare_form(path: Path, body: str, display: str, report: list[str]) -> bool:
-    """Report an existing form as 건너뜀 or 다름, ignoring its source marker line. False when there is none."""
+def existing_difference(path: Path, body: str) -> str | None:
+    """None when there is no regular file, "" when it equals `body` ignoring its source marker line, else the 다름 note."""
     if not path.is_file() or path.is_symlink():
-        return False
+        return None
     try:
         existing = path.read_bytes().decode("utf-8")
-        changed = difference(body, existing.partition("\n")[2] if existing.startswith("<!-- 원본: ") else existing)
+        return difference(body, existing.partition("\n")[2] if existing.startswith(COPY_MARKER) else existing) or ""
     except UnicodeError:
-        changed = "(견본 절: 읽을 수 없음; 견본에 없는 절 0개)"
+        return "(견본 절: 읽을 수 없음; 견본에 없는 절 0개)"
+
+
+def compare_form(path: Path, body: str, display: str, report: list[str]) -> bool:
+    """Report an existing form as 건너뜀 or 다름, ignoring its source marker line. False when there is none."""
+    changed = existing_difference(path, body)
+    if changed is None:
+        return False
     report.append(f"다름 {display} {changed}" if changed else f"건너뜀 {display}")
     return True
 
@@ -444,6 +527,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--plugin")
     parser.add_argument("--approve")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--update-copy", action="store_true", help=f"견본과 다른 {COPY_DIR}/ 사본을 지금 Plugin 판으로 바꿈")
     args = parser.parse_args()
     if args.workspace is None or not args.check and (args.answers is None or args.report is None):
         parser.error("--workspace와 (--check 또는 --answers·--report)가 필요함")
@@ -463,7 +547,7 @@ def protected_branches(settings: dict) -> list[str]:
 
 def docs_allowed(docs: Path, settings: dict) -> set[str]:
     allowed = {"project.toml", "AGENTS.md", "CLAUDE.md", SITEMAP_FILE, "README.md", ".gitignore", ".gitattributes",
-               ".gitlab", ".github", ".gitlab-ci.yml", *(name.split("/")[0] for name in DOC_FILES)}
+               ".gitlab", ".github", ".gitlab-ci.yml", COPY_DIR, *(name.split("/")[0] for name in DOC_FILES)}
     for value in settings_table(settings, "docs").values():
         if isinstance(value, str) and value:
             allowed.add(value.removeprefix(f"{docs.name}/").split("/")[0])
@@ -544,7 +628,8 @@ def validate_paths(workspace: Path, docs: Path, plugin: Path, config: Path, name
         path = (workspace / name).resolve()
         if not path.is_relative_to(workspace) and path != plugin.resolve():
             raise StartError("설정 경로 오류: workspace.repos")
-    fixed_paths = [config, *(docs / name for name in DOC_FILES if name != SITEMAP_FILE)]
+    fixed_paths = [config, *(docs / name for name in DOC_FILES if name != SITEMAP_FILE),
+                   *(docs / COPY_DIR / name for name in COPY_FILES.values())]
     destination = sitemap_path(docs, settings).resolve()
     root = docs.resolve()
     if destination in {root, *(path.resolve() for path in fixed_paths)}:
@@ -598,6 +683,7 @@ def initialize(args: argparse.Namespace, run: dict, report: list[str]) -> None:
     repos = git_repos(run["workspace"], run["names"], report)
     targets = write_targets(repos, plugin)
     candidates = write_documents(docs, repos, plugin, settings, report)
+    write_copies(docs, plugin, args.update_copy, report, candidates[docs])
     write_forms(targets, plugin, adapter_for(run["host"]).forms, report, candidates)
     if config_kept:
         candidates[docs].insert(0, "project.toml")
@@ -629,13 +715,14 @@ def expected_files(docs: Path, repo: Path, settings: dict, forms: dict) -> list[
     names = ["project.toml", *(name for name in DOC_FILES if name != SITEMAP_FILE)]
     if sitemap.resolve().is_relative_to(docs.resolve()):
         names.insert(3, Path(os.path.relpath(sitemap, docs)).as_posix())
-    return [*names, *forms.values()]
+    return [*names, *(f"{COPY_DIR}/{name}" for name in COPY_FILES.values()), *forms.values()]
 
 
 def setup_check(args: argparse.Namespace) -> int:
     """3.8: exit 0 셋팅 됨, 3 셋팅 안 됨, 2 시작 못 함."""
     workspace = args.workspace.resolve()
     writes = [f"--{name}" for name in ("answers", "report", "approve") if getattr(args, name) is not None]
+    writes += ["--update-copy"] if args.update_copy else []
     if writes:
         raise StartError(f"--check는 쓰기 인자와 함께 쓸 수 없음: {', '.join(writes)}")
     if not workspace.is_dir():

@@ -45,8 +45,8 @@
 
 | 툴 | 규칙 | 스킬·역할 | 지시 파일 이름 | 출력 원문 위치 | 못 막음 | 격리 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Claude Code | 저장소 `CLAUDE.md`에 `@../project/AGENTS.md` | plugin 설치: `/plugin marketplace add <workspace>/project` → `/plugin install project@project` | `CLAUDE.md`, `CLAUDE.local.md`, `.claude/` (파일을 Read하면 그 폴더와 위쪽의 `CLAUDE.md`가 들어온다) | 하위 에이전트 대화 기록의 마지막 응답 | 환경 정보(작업 폴더 경로 등), MCP 서버 지시문 | 확인함(2.1.326 (Claude Code), 툴 확인 시험) |
-| Codex | 저장소 `AGENTS.md` 첫머리에 `../project/AGENTS.md`를 먼저 읽으라고 적음 | plugin 설치 (`.codex-plugin/plugin.json`) | `AGENTS.md` | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
+| Claude Code | 저장소 `CLAUDE.md`가 `/project:init`이 문서 저장소에 깐 사본 `work-method/AGENTS.md`를 `@`로 불러옴 | plugin 설치: `/plugin marketplace add <workspace>/project` → `/plugin install project@project` | `CLAUDE.md`, `CLAUDE.local.md`, `.claude/` (파일을 Read하면 그 폴더와 위쪽의 `CLAUDE.md`가 들어온다) | 하위 에이전트 대화 기록의 마지막 응답 | 환경 정보(작업 폴더 경로 등), MCP 서버 지시문 | 확인함(2.1.326 (Claude Code), 툴 확인 시험) |
+| Codex | 저장소 `AGENTS.md` 첫머리에 문서 저장소 사본 `work-method/AGENTS.md`를 먼저 읽으라고 적음 | plugin 설치 (`.codex-plugin/plugin.json`) | `AGENTS.md` | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
 | Antigravity | 저장소 `AGENTS.md`(위와 같음) | 저장소 `.agents/skills`를 `../project/skills`로 연결(junction) | `AGENTS.md`, `GEMINI.md`, `.agents/` | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
 
 격리 수단과 호출 기록 위치는 [격리 호출](council/isolation.md#툴별-수단)에 있다. 격리 칸 값과 시험 방법은 [툴 확인 시험](council/tool-check.md)을 따른다(통과면 `확인함(<버전>, 툴 확인 시험)`, 시험 안 함이면 `미확인`).
