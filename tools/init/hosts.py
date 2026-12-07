@@ -183,11 +183,11 @@ class GitLab(Host):
     def set_default(self, path: str, branch: str) -> bool:
         return self.send("PUT", self.project(path), f"default_branch={branch}")[0] == 200
 
-    def protect(self, path: str, branch: str) -> bool:
+    def protect(self, path: str, branch: str) -> int:
         return self.send(
             "POST", f"{self.project(path)}/protected_branches",
             f"name={branch}", "push_access_level=40", "merge_access_level=40",
-        )[0] == 200
+        )[0]
 
     def undo(self, path: str, previous: str | None, branches: list[str]) -> str:
         lines = [self.command_line("PUT", self.project(path), f"default_branch={previous}")] if previous else []
@@ -284,12 +284,12 @@ class GitHub(Host):
     def set_default(self, path: str, branch: str) -> bool:
         return self.send("PATCH", f"repos/{path}", f"default_branch={branch}")[0] == 200
 
-    def protect(self, path: str, branch: str) -> bool:
+    def protect(self, path: str, branch: str) -> int:
         return self.send(
             "PUT", self.protection_path(path, branch),
             "@required_status_checks=null", "@enforce_admins=true", "@restrictions=null",
             "@required_pull_request_reviews[required_approving_review_count]=0",
-        )[0] == 200
+        )[0]
 
     def undo(self, path: str, previous: str | None, branches: list[str]) -> str:
         lines = [self.command_line("PATCH", f"repos/{path}", f"default_branch={previous}")] if previous else []

@@ -420,14 +420,6 @@ class PlanTests(Base):
         bare = self.bare("docs")
         self.assertEqual(self.git(bare, "rev-parse", "dev").stdout, self.git(bare, "rev-parse", "main").stdout)
         self.assertTrue(any(line.startswith("만듦 첫 커밋 docs ") for line in self.lines(result)))
-        # Only git data reads take 409 as 404: a protection GET 409 is still a failure
-        self.workspace("gh", repos=("docs",))
-        self.load_state()["protect_get"] = {f"{self.group}/docs": 409}
-        self.save_state()
-        result = self.invoke(expected=None)
-        self.assertTrue(any(e["code"] == 409 and e["args"][-1].endswith("/protection") for e in self.log()))
-        self.assertIn("실패 보호 docs", self.lines(result))
-        self.assertEqual(self.writes(), [])
 
     def test_f_pl_26_ac9_work_tree_condition(self):
         self.workspace("glab", repos=("docs", "repo-a", "repo-b"))
@@ -542,6 +534,28 @@ class RepeatTests(Base):
         self.assertTrue(any("-X PUT" in line and "default_branch=main" in line for line in joined))
         for branch in ("main", "dev"):
             self.assertTrue(any("-X DELETE" in line and line.endswith(f"protected_branches/{branch}") for line in joined))
+        # Only git data reads take 409 as 404: a protection GET 409 is still a failure
+        self.workspace("gh", repos=("docs",))
+        self.load_state()["protect_get"] = {f"{self.group}/docs": 409}
+        self.save_state()
+        result = self.invoke(expected=None)
+        self.assertTrue(any(e["code"] == 409 and e["args"][-1].endswith("/protection") for e in self.log()))
+        self.assertIn("실패 보호 docs", self.lines(result))
+        self.assertEqual(self.writes(), [])
+        # D30: GitLab protects main on the first push after the plan; the main POST answers 409
+        self.workspace("glab", repos=("docs",), empty=("docs",))
+        self.load_state()["auto_protect_default"] = True
+        self.save_state()
+        first = self.invoke()
+        self.assertIn("보호 branch: docs: main, dev", self.lines(first))
+        result = self.invoke("--approve", self.value(first.stdout))
+        lines = self.lines(result)
+        self.assertFalse(any(line.startswith("실패 ") for line in lines), lines)
+        self.assertIn("건너뜀 보호 docs main: 이미 보호됨", lines)
+        self.assertIn("만듦 보호 docs dev", lines)
+        posts = [e for e in self.writes() if any(arg.endswith("/protected_branches") for arg in e["args"])]
+        self.assertEqual([(e["code"], "name=dev" in e["args"]) for e in posts], [(409, False), (0, True)])
+        self.assertEqual(sorted(self.load_state()["protected"][f"{self.group}/docs"]), ["dev", "main"])
 
     def test_f_pl_26_ac12_failure_stays_in_its_repository(self):
         for failing in ("docs", "repo-b"):

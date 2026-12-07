@@ -243,7 +243,13 @@ class Writer:
 
     def protect(self) -> bool:
         for branch in self.repo.unprotected:
-            if not self.host.protect(self.repo.remote, branch):
+            status = self.host.protect(self.repo.remote, branch)
+            if status == 409:
+                # D30: already protected since the plan (GitLab protects the default branch on the first push).
+                # Same as a protection GET 200: protected, values not compared.
+                self.report.append(f"건너뜀 보호 {self.repo.name} {branch}: 이미 보호됨")
+                continue
+            if status != 200:
                 return self.fail("보호")
             self.report.append(f"만듦 보호 {self.repo.name} {branch}")
         return True

@@ -211,6 +211,11 @@ class Host:
             if branch in protected:
                 protected.remove(branch)
             return {}
+        if self.state.get("auto_protect_default") and branch == "main" and self.sha("main") and branch not in protected:
+            # GitLab protects the default branch when the first push creates it.
+            protected.append(branch)
+        if branch in protected:
+            raise Fail(409)
         self.fail_if("protect")
         protected.append(branch)
         return {"name": branch, "note": "BODYMARK"}
