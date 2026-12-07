@@ -466,7 +466,7 @@ sequenceDiagram
   participant HO as 호스트 (glab·gh 로그인)
   사용자->>S: /project:init
   S->>사용자: workspace·문서 폴더·Plugin 후보, project.toml이 없으면 과제 설정 값, user.toml이 없으면 담당자
-  S->>T: 1회차 --workspace --plugin --answers 답 파일 --report 새 경로
+  S->>T: 1회차 --workspace --answers 답 파일 --report 새 경로
   T->>T: 시작 조건 검사 (어긋나면 한 줄과 exit 2, 만듦 0)
   T->>T: project.toml(없을 때) → 저장소마다 견본 문서·양식 만듦·건너뜀·다름 → 개인 설정
   T->>H: project.toml 경로로 한 번

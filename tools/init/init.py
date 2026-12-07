@@ -17,7 +17,7 @@ try:
     from check import check
     from hosts import adapter_for, origin_url, split_remote
     from remote import STAGES, Context, Repo, plan
-except ImportError:  # This file copied alone (F-PL-24 AC17): choose_plugin stops before any use.
+except ImportError:  # This file copied alone (F-PL-24 AC17): plugin_root stops before any use.
     command = git = hooks_connected = check = adapter_for = origin_url = split_remote = STAGES = Context = Repo = plan = None
 
 PLUGIN = Path(__file__).resolve().parents[2]
@@ -69,21 +69,14 @@ def template(name: str) -> str:
     return (TEMPLATES / name).read_text(encoding="utf-8")
 
 
-def choose_plugin(workspace: Path, choice: str | None) -> Path:
-    def candidate(folder: Path) -> bool:
-        return (folder / "harness/install.py").is_file() and (folder / "STRUCTURE.md").is_file()
-
-    if choice is None:
-        candidates = sorted(folder.name for folder in workspace.iterdir() if candidate(folder))
-        if len(candidates) != 1:
-            raise StartError(f"Plugin 후보 {len(candidates)}개: --plugin 필요 ({', '.join(candidates)})")
-        choice = candidates[0]
-    if not folder_name(choice) or not candidate(workspace / choice):
-        raise StartError("Plugin 폴더 없음")
-    plugin = workspace / choice
-    if plugin.resolve() != PLUGIN:
-        raise StartError("도구와 Plugin 폴더가 다름")
-    return plugin
+def plugin_root() -> Path:
+    """#69: the Plugin is the clone this tool lives in, wherever it is (inside the workspace or not)."""
+    if git is None or not (PLUGIN / "harness/install.py").is_file() or not (PLUGIN / "STRUCTURE.md").is_file():
+        raise StartError("Plugin 폴더 아님: Plugin clone의 tools/init/init.py를 부름")
+    # A tool cache copy is not a git clone; hooks pointing there would break on the next plugin update.
+    if not is_git_repo(PLUGIN):
+        raise StartError("Plugin이 git clone 아님: 툴 캐시 사본이 아니라 Plugin clone의 도구를 부름")
+    return PLUGIN
 
 
 def report_path(requested: Path, workspace: Path, answers: Path) -> Path:
@@ -352,13 +345,17 @@ def same_as_template(report: list[str], display: str) -> bool:
     return report[-1] in (f"만듦 {display}", f"건너뜀 {display}")
 
 
-def plugin_version(plugin: Path) -> str:
+def plugin_source(plugin: Path) -> tuple[str, str]:
+    """(manifest name, "<version> @ <HEAD 12>") of the Plugin; the folder name or path is never used (#69)."""
     try:
-        version = json.loads((plugin / ".claude-plugin/plugin.json").read_text(encoding="utf-8")).get("version")
-    except (OSError, ValueError, AttributeError):
-        version = None
+        manifest = json.loads((plugin / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        manifest = {}
+    manifest = manifest if isinstance(manifest, dict) else {}
+    name, version = manifest.get("name"), manifest.get("version")
     head = git(plugin, "rev-parse", "--short=12", "HEAD").stdout.strip()
-    return f"{version if isinstance(version, str) else '판 미확인'} @ {head or '미확인'}"
+    return (name if isinstance(name, str) and name.isprintable() else "project",
+            f"{version if isinstance(version, str) else '판 미확인'} @ {head or '미확인'}")
 
 
 def copy_link(source: str, target: str, plugin: Path) -> str:
@@ -393,10 +390,10 @@ def copy_body(source: str, plugin: Path) -> str:
 
 def write_copies(docs: Path, plugin: Path, update: bool, report: list[str], created: list[str]) -> None:
     """#69: the work-method copy in the document repository, compared without its source line and replaced on request."""
-    version = plugin_version(plugin)
+    name_of_plugin, version = plugin_source(plugin)
     for source, name in COPY_FILES.items():
         body = copy_body(source, plugin)
-        marker = f"{COPY_MARKER}{plugin.name}/{source} ({version}). 고치지 않는다. 갱신은 /project:init -->\n"
+        marker = f"{COPY_MARKER}{name_of_plugin}/{source} ({version}). 고치지 않는다. 갱신은 /project:init -->\n"
         output = f"{COPY_DIR}/{name}"
         display = f"{docs.name}/{output}"
         path = docs / output
@@ -426,10 +423,11 @@ def replace_copy(root: Path, path: Path, text: str, display: str, report: list[s
 def write_forms(repos: list[Path], plugin: Path, forms: dict, report: list[str], candidates: dict) -> None:
     """3.2: the issue and MR forms in every write target repository."""
     head = git(plugin, "rev-parse", "HEAD").stdout.strip() or "미확인"
+    name = plugin_source(plugin)[0]
     for repo in repos:
         for source, output in forms.items():
             body = template(f"repo/forms/{source}")
-            marker = f"<!-- 원본: {plugin.name}/templates/repo/forms/{source} @ {head} -->\n"
+            marker = f"<!-- 원본: {name}/templates/repo/forms/{source} @ {head} -->\n"
             display = f"{repo.name}/{output}"
             if not compare_form(repo / output, body, display, report):
                 save_file(repo, repo / output, marker + body, display, report)
@@ -524,7 +522,6 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="답 파일로 새 과제를 셋팅하거나(--approve로 원격까지) 셋팅을 검사한다(--check).")
     for param in ("workspace", "answers", "report"):
         parser.add_argument(f"--{param}", type=Path)
-    parser.add_argument("--plugin")
     parser.add_argument("--approve")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--update-copy", action="store_true", help=f"견본과 다른 {COPY_DIR}/ 사본을 지금 Plugin 판으로 바꿈")
@@ -601,7 +598,7 @@ def prepare(args: argparse.Namespace) -> dict:
         raise StartError("workspace 폴더 없음")
     path = report_path(args.report, workspace, args.answers)
     answers = load_toml(args.answers, "답 파일")
-    plugin = choose_plugin(workspace, args.plugin)
+    plugin = plugin_root()
     docs = document_repo(workspace, answers, plugin)
     settings, project_text = load_settings(answers, docs)
     names = validate_settings(settings)

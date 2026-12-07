@@ -134,7 +134,8 @@ class InitTests(unittest.TestCase):
         self.home = self.root / "home"
         self.home.mkdir()
         self.personal = self.home / ".config/project"
-        self.plugin = self.ws / "project"
+        # #69: the Plugin clone lives outside the workspace; init finds it from its own location.
+        self.plugin = self.root / "plugin-clone"
         self.plugin.symlink_to(PLUGIN, target_is_directory=True)
         self.docs = self.ws / "docs"
         self.config = self.docs / "project.toml"
@@ -257,7 +258,6 @@ class InitTests(unittest.TestCase):
         nfd_workspace = self.ws.rename(self.root / unicodedata.normalize("NFD", nfc_workspace.name))
         # Git can return the on-disk NFD spelling when invoked with the NFC path.
         self.ws = nfc_workspace if nfc_workspace.is_dir() else nfd_workspace.rename(nfc_workspace)
-        self.plugin = self.ws / "project"
         result = self.invoke()
         self.assertNotIn("문서 저장소가 git 아님", result.stdout + result.stderr)
         self.assertCountEqual(self.file_rows(result.stdout, "만듦"), EXPECTED_FILES)
@@ -347,6 +347,7 @@ class InitTests(unittest.TestCase):
         self.check_start_failure("답 없음: git.ledger_repo")
 
     def test_f_pl_24_ac5_document_repo_validation(self):
+        (self.ws / "project").symlink_to(PLUGIN, target_is_directory=True)
         for name, message in (("zzmissing", "문서 저장소 폴더 없음"), ("project", "문서 저장소 = Plugin 폴더")):
             with self.subTest(name=name):
                 self.answers.write_text(ANSWERS.replace('docs = "docs"', f'docs = "{name}"'), encoding="utf-8")
@@ -694,7 +695,7 @@ class InitTests(unittest.TestCase):
         skill = (PLUGIN / "skills/init/SKILL.md").read_text(encoding="utf-8")
         expected = (
             "답 파일을 쓰고 그 경로를 `--answers`로 넘긴다. (표지 `S1`)",
-            "고른 Plugin 폴더 이름을 `--plugin`으로 넘긴다. (표지 `S2`)",
+            "Plugin clone 폴더의 도구를 부른다(`--plugin` 인자는 없다). (표지 `S2`)",
             "1회차 출력의 쓰기 계획 줄(`쓰기 계정:`부터 `승인 값:`까지)을 사용자에게 그대로 보이고 승인을 묻는다. (표지 `S3`)",
             "거절이면 2회차를 부르지 않고 끝낸다. (표지 `S4`)",
             "승인이면 `--approve <승인 값>`과 `--report <새 경로>`를 넘겨 2회차를 부른다. (표지 `S5`)",
@@ -711,7 +712,7 @@ class InitTests(unittest.TestCase):
             self.assertLessEqual(int(count), limit)
 
     def test_f_pl_24_ac16_plugin_in_repos_only_gets_hooks(self):
-        self.plugin.unlink()
+        self.plugin = self.ws / "project"
         self.plugin.mkdir()
         archive = subprocess.check_output(
             ["git", "-C", str(PLUGIN), "archive", "HEAD"],
@@ -733,19 +734,27 @@ class InitTests(unittest.TestCase):
         self.assertNotIn("사람 몫 저장소 project:", result.stdout)
         self.assertNotIn("사람 몫 project CI", result.stdout)
 
-    def test_f_pl_24_ac17_plugin_candidates_and_tool_identity(self):
-        other = self.ws / "zzplug"
-        (other / "harness").mkdir(parents=True)
-        (other / "tools/init").mkdir(parents=True)
-        for name in ("harness/install.py", "STRUCTURE.md", "tools/init/init.py"):
-            shutil.copy2(PLUGIN / name, other / name)
-        self.check_start_failure("Plugin 후보 2개: --plugin 필요 (project, zzplug)")
-        self.check_start_failure("도구와 Plugin 폴더가 다름", "--plugin", "project", tool=other / "tools/init/init.py")
-        result = self.invoke("--plugin", "project")
-        self.assertNotIn("zzplug", result.stdout)
-        self.assertEqual(self.read("docs/CLAUDE.md").count("@work-method/"), 2)
-        self.assertNotIn("zzplug", self.read("docs/CLAUDE.md"))
-        self.assertEqual(
-            Path(self.git(self.docs, "config", "--get", "core.hooksPath").stdout.strip()).resolve(),
-            PLUGIN / "harness/hooks",
-        )
+    def test_f_pl_24_ac17_plugin_from_tool_location(self):
+        # ① the tool copied alone ② a tool-cache copy (not a git clone) ③ the removed --plugin option
+        alone = self.root / "zzplug"
+        (alone / "tools/init").mkdir(parents=True)
+        shutil.copy2(PLUGIN / "tools/init/init.py", alone / "tools/init/init.py")
+        self.check_start_failure("Plugin 폴더 아님", tool=alone / "tools/init/init.py")
+        cache = self.root / "zzcache"
+        shutil.copytree(PLUGIN, cache, ignore=shutil.ignore_patterns(".git", "node_modules", "__pycache__"))
+        self.check_start_failure("Plugin이 git clone 아님", tool=cache / "tools/init/init.py")
+        self.assertIn("unrecognized arguments: --plugin", self.invoke("--plugin", "project", expected=2).stderr)
+        self.assertFalse((self.docs / "CLAUDE.md").exists())
+        # ④ a clone outside the workspace: hooks use its real location, committed files never name it
+        self.assertFalse(any((path / "STRUCTURE.md").exists() for path in self.ws.iterdir()))
+        result = self.invoke()
+        self.assertCountEqual(self.file_rows(result.stdout, "연결"), ["docs", "repo-a", "repo-b"])
+        for repo in ("docs", "repo-a", "repo-b"):
+            hooks = self.git(self.ws / repo, "config", "--get", "core.hooksPath").stdout.strip()
+            self.assertTrue(Path(hooks).is_absolute(), hooks)
+            self.assertEqual(Path(hooks).resolve(), PLUGIN / "harness/hooks")
+        for path in EXPECTED_FILES:
+            if not path.startswith("~/"):
+                text = self.read(path)
+                for spelling in (str(PLUGIN), str(self.plugin), str(self.root)):
+                    self.assertNotIn(spelling, text, path)
