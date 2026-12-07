@@ -1,4 +1,4 @@
-"""Initialize a workspace from answers, without prompting or committing."""
+"""Initialize a workspace from answers and, after plan approval, set up its repositories (F-PL-24, F-PL-26)."""
 
 from __future__ import annotations
 
@@ -6,11 +6,19 @@ import argparse
 import json
 import os
 import re
-import subprocess
 import sys
 import tomllib
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    from common import command, git, hooks_connected
+    from check import check
+    from hosts import adapter_for, origin_url, split_remote
+    from remote import STAGES, Context, Repo, plan
+except ImportError:  # This file copied alone (F-PL-24 AC17): choose_plugin stops before any use.
+    command = git = hooks_connected = check = adapter_for = origin_url = split_remote = STAGES = Context = Repo = plan = None
 
 PLUGIN = Path(__file__).resolve().parents[2]
 TEMPLATES = PLUGIN / "templates"
@@ -31,35 +39,12 @@ SITEMAP_FILE = "SITEMAP.md"
 DOC_FILES = ("CLAUDE.md", "AGENTS.md", SITEMAP_FILE, "operations/git-workflow.md")
 REPO_FILES = ("CLAUDE.md", "AGENTS.md")
 PERSONAL_FILES = ("user.toml", "models.toml")
-LABELS = {
-    "feature": "#1f75cb",
-    "bugfix": "#d73a4a",
-    "hotfix": "#b60205",
-    "docs": "#0075ca",
-    "chore": "#6e7781",
-}
 HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
 class StartError(ValueError):
     """An input error whose diagnostic contains no input file contents."""
-
-
-def command(*args: str, cwd: Path | None = None, env: dict | None = None) -> subprocess.CompletedProcess:
-    try:
-        return subprocess.run(
-            args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True,
-            encoding="utf-8", errors="replace", timeout=60, check=False,
-        )
-    except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(args, 124, "", "")
-    except OSError:
-        return subprocess.CompletedProcess(args, 127, "", "")
-
-
-def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
-    return command("git", "-c", "core.precomposeunicode=false", *args, cwd=repo)
 
 
 def folder_name(value: object) -> bool:
@@ -353,8 +338,40 @@ def save_document(
     if name != "CLAUDE.md":
         values = dict(replacements, docs=markdown_link(replacements["docs"]), plugin=markdown_link(replacements["plugin"]))
     text = template(f"{folder}/{name}").format_map(values)
-    if save_file(repo, repo / output, text, f"{repo.name}/{output}", report, compare=True):
+    save_file(repo, repo / output, text, f"{repo.name}/{output}", report, compare=True)
+    if same_as_template(report, f"{repo.name}/{output}"):
         created.append(output)
+
+
+def same_as_template(report: list[str], display: str) -> bool:
+    return report[-1] in (f"만듦 {display}", f"건너뜀 {display}")
+
+
+def write_forms(repos: list[Path], plugin: Path, forms: dict, report: list[str], candidates: dict) -> None:
+    """3.2: the issue and MR forms in every write target repository."""
+    head = git(plugin, "rev-parse", "HEAD").stdout.strip() or "미확인"
+    for repo in repos:
+        for source, output in forms.items():
+            body = template(f"repo/forms/{source}")
+            marker = f"<!-- 원본: {plugin.name}/templates/repo/forms/{source} @ {head} -->\n"
+            display = f"{repo.name}/{output}"
+            if not compare_form(repo / output, body, display, report):
+                save_file(repo, repo / output, marker + body, display, report)
+            if same_as_template(report, display):
+                candidates.setdefault(repo, []).append(output)
+
+
+def compare_form(path: Path, body: str, display: str, report: list[str]) -> bool:
+    """Report an existing form as 건너뜀 or 다름, ignoring its source marker line. False when there is none."""
+    if not path.is_file() or path.is_symlink():
+        return False
+    try:
+        existing = path.read_bytes().decode("utf-8")
+        changed = difference(body, existing.partition("\n")[2] if existing.startswith("<!-- 원본: ") else existing)
+    except UnicodeError:
+        changed = "(견본 절: 읽을 수 없음; 견본에 없는 절 0개)"
+    report.append(f"다름 {display} {changed}" if changed else f"건너뜀 {display}")
+    return True
 
 
 def git_repos(workspace: Path, names: list[str], report: list[str]) -> list[Path]:
@@ -370,6 +387,11 @@ def git_repos(workspace: Path, names: list[str], report: list[str]) -> list[Path
     return repos
 
 
+def write_targets(repos: list[Path], plugin: Path) -> list[Path]:
+    """3.3: the repositories init writes to; never the Plugin repository."""
+    return [repo for repo in repos if repo.resolve() != plugin.resolve()]
+
+
 def implementation_repos(repos: list[Path], docs: Path, plugin: Path) -> list[Path]:
     excluded = {docs.resolve(), plugin.resolve()}
     return [repo for repo in repos if repo.resolve() not in excluded]
@@ -379,138 +401,8 @@ def connect_hooks(plugin: Path, config: Path, repos: list[Path], report: list[st
     install = command(sys.executable, str(plugin / "harness/install.py"), str(config))
     if install.returncode:
         report.append(f"실패 install.py exit {install.returncode}")
-    expected = {"core.hooksPath": plugin / "harness/hooks", "project.config": config}
     for repo in repos:
-        matches = []
-        for key, path in expected.items():
-            actual = git(repo, "config", "--path", "--get", key)
-            matches.append(actual.returncode == 0 and same_file(repo / actual.stdout.rstrip("\n"), path))
-        report.append(f"{'연결' if all(matches) else '실패'} {repo.name}")
-
-
-def glab(*args: str) -> subprocess.CompletedProcess:
-    env = dict(os.environ)
-    # CP-29: Use the local glab login instead of a master-operation token.
-    for name in ("GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN"):
-        env.pop(name, None)
-    return command("glab", *args, env=env)
-
-
-def api(host: str, endpoint: str, *options: str) -> subprocess.CompletedProcess:
-    return glab("api", "--hostname", host, *options, endpoint)
-
-
-def response(result: subprocess.CompletedProcess) -> object:
-    if result.returncode == 0:
-        try:
-            return json.loads(result.stdout)
-        except ValueError:
-            pass
-    return None
-
-
-def missing_labels(host: str, endpoint: str) -> list[str] | None:
-    missing = []
-    failed = False
-    for label in LABELS:
-        data = response(api(host, f"{endpoint}?search={label}"))
-        if not isinstance(data, list) or not all(isinstance(item, dict) for item in data):
-            failed = True
-        elif not any(item.get("name") == label for item in data):
-            missing.append(label)
-    return None if failed else missing
-
-
-def approval_difference(args: argparse.Namespace, group: str, user: str, missing: list[str]) -> str | None:
-    approved_labels = {label.strip() for label in args.approve_labels.split(",") if label.strip()}
-    for dimension, actual, approved in (
-        ("그룹", group, args.approve_group),
-        ("계정", user, args.approve_account),
-        ("라벨", set(missing), approved_labels),
-    ):
-        if actual != approved:
-            return dimension
-    return None
-
-
-def apply_labels(
-    host: str, group: str, endpoint: str, missing: list[str], args: argparse.Namespace, report: list[str],
-) -> None:
-    if not missing:
-        return
-    data = response(api(host, "user"))
-    username = data.get("username") if isinstance(data, dict) else None
-    if not isinstance(username, str) or not username or not username.isprintable():
-        report.append("실패 GitLab 계정 조회")
-        return
-    target = f"{host}/{group}"
-    report.extend((
-        f"GitLab 쓰기 계정: {username}",
-        f"GitLab 쓰기 대상: {target}",
-        f"만들 라벨: {', '.join(missing)}",
-    ))
-    if not args.create_labels:
-        report.append("사람 몫 라벨: 승인 뒤 유형 라벨 생성")
-        return
-    mismatch = approval_difference(args, target, username, missing)
-    if mismatch:
-        report.append(f"승인과 다름: {mismatch}")
-        return
-    # CP-29: The only GitLab write, gated by the recalculated approval.
-    for label in missing:
-        result = api(host, endpoint, "-X", "POST", "-f", f"name={label}", "-f", f"color={LABELS[label]}")
-        report.append(f"{'실패' if result.returncode else '만듦'} 라벨 {label}")
-
-
-def gitlab(host: str, group: str, args: argparse.Namespace, report: list[str]) -> bool:
-    auth = glab("auth", "status", "--hostname", host)
-    if auth.returncode:
-        report.extend(("GitLab 조회 미확인 (glab 인증 없음)", "사람 몫 glab 인증 뒤 다시 부름"))
-        return False
-    endpoint = f"groups/{quote(group, safe='')}"
-    result = api(host, endpoint)
-    if result.returncode:
-        if result.stderr.rstrip().endswith("(HTTP 404)"):
-            report.extend(("GitLab 조회 미확인 (그룹 없음)", "사람 몫 그룹 확인 뒤 다시 부름"))
-        else:
-            report.append("실패 그룹 조회")
-        return False
-    missing = missing_labels(host, f"{endpoint}/labels")
-    if missing is None:
-        report.append("실패 라벨 조회")
-    else:
-        apply_labels(host, group, f"{endpoint}/labels", missing, args, report)
-    return True
-
-
-def default_branch(repo: Path, host: str, group: str) -> str:
-    remote = git(repo, "remote", "get-url", "origin").stdout.strip()
-    if "://" in remote:
-        try:
-            url = urlsplit(remote)
-            path = url.path.strip("/") if url.netloc.rsplit("@", 1)[-1] == host else ""
-        except ValueError:
-            path = ""
-    else:
-        match = re.fullmatch(r"(?:[^@]+@)?([^:]+):(.+)", remote)
-        path = match[2] if match and match[1] == host else ""
-    project = quote((path or f"{group}/{repo.name}").removesuffix(".git"), safe="")
-    data = response(api(host, f"projects/{project}"))
-    branch = data.get("default_branch") if isinstance(data, dict) else None
-    return f"origin/{branch}" if isinstance(branch, str) and branch and branch.isprintable() else "미확인"
-
-
-def report_repository(
-    repo: Path, created: list[str], host: str, group: str, authenticated: bool, report: list[str],
-) -> None:
-    if not created:
-        return
-    if git(repo, "rev-parse", "--verify", "HEAD").returncode:
-        next_step = "첫 커밋 예외 가능"
-    else:
-        branch = default_branch(repo, host, group) if authenticated else "미확인"
-        next_step = f"issue 1(유형 docs 또는 chore) → branch <유형>/<issue 번호>-<계정> ({branch}에서)"
-    report.append(f"사람 몫 저장소 {repo.name}: 만든 파일 {', '.join(created)} — {next_step}")
+        report.append(f"{'연결' if hooks_connected(repo, plugin, config) else '실패'} {repo.name}")
 
 
 def has_assignee() -> bool:
@@ -546,42 +438,97 @@ def handoff(docs: Path, plugin: Path, repos: list[Path], settings: dict, report:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="답 파일로 새 과제를 셋팅한다.")
+    parser = argparse.ArgumentParser(description="답 파일로 새 과제를 셋팅하거나(--approve로 원격까지) 셋팅을 검사한다(--check).")
     for param in ("workspace", "answers", "report"):
-        parser.add_argument(f"--{param}", required=True, type=Path)
+        parser.add_argument(f"--{param}", type=Path)
     parser.add_argument("--plugin")
-    parser.add_argument("--create-labels", action="store_true")
-    for param in ("group", "account", "labels"):
-        parser.add_argument(f"--approve-{param}")
-    return parser.parse_args()
+    parser.add_argument("--approve")
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    if args.workspace is None or not args.check and (args.answers is None or args.report is None):
+        parser.error("--workspace와 (--check 또는 --answers·--report)가 필요함")
+    return args
 
 
-def prepare(args: argparse.Namespace) -> tuple:
+def protected_branches(settings: dict) -> list[str]:
+    value = settings_table(settings, "git").get("protected_branches")
+    if value is None:
+        value = tomllib.loads(template("project.toml"))["git"]["protected_branches"]
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise StartError("설정 형식 오류: git.protected_branches")
+    if "dev" not in value:
+        raise StartError("protected_branches에 dev 없음")
+    return value
+
+
+def docs_allowed(docs: Path, settings: dict) -> set[str]:
+    allowed = {"project.toml", "AGENTS.md", "CLAUDE.md", SITEMAP_FILE, "README.md", ".gitignore", ".gitattributes",
+               ".gitlab", ".github", ".gitlab-ci.yml", *(name.split("/")[0] for name in DOC_FILES)}
+    for value in settings_table(settings, "docs").values():
+        if isinstance(value, str) and value:
+            allowed.add(value.removeprefix(f"{docs.name}/").split("/")[0])
+    return allowed
+
+
+def implementation_items(docs: Path, settings: dict) -> list[str]:
+    """Top-level tracked items of the document repository outside the allowed set (3.2)."""
+    if git(docs, "rev-parse", "--verify", "-q", "HEAD").returncode:
+        return []
+    tracked = git(docs, "ls-files", "-z").stdout.split("\0")
+    return sorted({path.split("/")[0] for path in tracked if path} - docs_allowed(docs, settings))
+
+
+def check_document_repo(docs: Path, settings: dict) -> None:
+    items = implementation_items(docs, settings)
+    if items:
+        more = f" 외 {len(items) - 5}개" if len(items) > 5 else ""
+        raise StartError(f"문서 저장소에 구현 파일: {', '.join(items[:5])}{more}")
+
+
+def detect_host(docs: Path, settings: dict) -> tuple[str, bool]:
+    """(host, whether the document repository has an origin). A different origin host stops the start."""
+    configured = settings["git"]["host"].lower()
+    url = origin_url(docs)
+    remote = split_remote(url) if url else None
+    if remote is None:
+        return configured, False
+    if remote[0] != configured:
+        raise StartError(f"호스트 다름: 설정 {settings['git']['host']}, origin {remote[0]}")
+    return remote[0], True
+
+
+def load_settings(answers: dict, docs: Path) -> tuple[dict, str]:
+    config = docs / "project.toml"
+    if config.exists() or config.is_symlink():
+        return load_toml(config, "project.toml"), ""
+    project_text = create_project(answers, docs.name)
+    return tomllib.loads(project_text), project_text
+
+
+def prepare(args: argparse.Namespace) -> dict:
     workspace = args.workspace.resolve()
     if not workspace.is_dir():
         raise StartError("workspace 폴더 없음")
     path = report_path(args.report, workspace, args.answers)
-    if args.create_labels and any(value is None for value in (args.approve_group, args.approve_account, args.approve_labels)):
-        raise StartError("승인 인자 셋 필요")
     answers = load_toml(args.answers, "답 파일")
     plugin = choose_plugin(workspace, args.plugin)
     docs = document_repo(workspace, answers, plugin)
-    config = docs / "project.toml"
-    if config.exists() or config.is_symlink():
-        project_text = ""
-        settings = load_toml(config, "project.toml")
-    else:
-        project_text = create_project(answers, docs.name)
-        settings = tomllib.loads(project_text)
+    settings, project_text = load_settings(answers, docs)
     names = validate_settings(settings)
     if docs.name not in names:
         raise StartError("문서 저장소가 repos에 없음")
     if not is_git_repo(docs):
         raise StartError("문서 저장소가 git 아님")
-    validate_paths(workspace, docs, plugin, config, names, settings)
+    validate_paths(workspace, docs, plugin, docs / "project.toml", names, settings)
     if not (PERSONAL / "user.toml").exists() and "assignee" in answers and not isinstance(answers["assignee"], str):
         raise StartError("답 형식 오류: assignee")
-    return path, workspace, plugin, docs, answers, names, settings, project_text
+    protected = protected_branches(settings)
+    host, has_origin = detect_host(docs, settings)
+    check_document_repo(docs, settings)
+    return {
+        "report": path, "workspace": workspace, "plugin": plugin, "docs": docs, "answers": answers, "names": names,
+        "settings": settings, "project_text": project_text, "protected": protected, "host": host, "origin": has_origin,
+    }
 
 
 def validate_paths(workspace: Path, docs: Path, plugin: Path, config: Path, names: list[str], settings: dict) -> None:
@@ -600,31 +547,143 @@ def validate_paths(workspace: Path, docs: Path, plugin: Path, config: Path, name
         raise StartError("설정 경로 오류: docs.sitemap")
 
 
-def initialize(args: argparse.Namespace, prepared: tuple, report: list[str]) -> None:
-    _, workspace, plugin, docs, answers, names, settings, project_text = prepared
+def remote_setup(args: argparse.Namespace, run: dict, targets: list[Path], candidates: dict, report: list[str]) -> None:
+    """3.3~3.6: plan the remote writes and, when approved, write them."""
+    if not run["origin"]:
+        for repo in targets:
+            if not origin_url(repo):
+                report.append(f"사람 몫 {repo.name}: origin 없음")
+            head = git(repo, "rev-parse", "--verify", "-q", "HEAD").returncode == 0
+            stages = [stage for stage, *_ in STAGES if not (head and stage == "첫 커밋")]
+            report.append(f"사람 몫 {repo.name}: {', '.join(stages)}")
+        return
+    host = adapter_for(run["host"])
+    if not host.authenticated():
+        report.extend((f"{host.name} 조회 미확인 ({host.cli} 인증 없음)", f"사람 몫 {host.cli} 인증 뒤 다시 부름"))
+        return
+    group = run["settings"]["git"]["group"]
+    if not host.group_ready(group, report):
+        return
+    account = host.account()
+    if account is None:
+        report.append(f"실패 {host.name} 계정 조회")
+        return
+    repos = []
+    for repo in targets:
+        url = origin_url(repo)
+        remote = split_remote(url) if url else None
+        if remote is None:
+            report.append(f"사람 몫 {repo.name}: origin 없음")
+        else:
+            repos.append(Repo(repo.name, repo, remote[1], candidates.get(repo, [])))
+    context = Context(host, account, group, run["protected"], TEMPLATES / "repo/forms", report)
+    plan(context, repos, args.approve)
+
+
+def initialize(args: argparse.Namespace, run: dict, report: list[str]) -> None:
+    docs, plugin, settings, project_text = run["docs"], run["plugin"], run["settings"], run["project_text"]
     config = docs / "project.toml"
-    config_created = save_file(docs, config, project_text, f"{docs.name}/project.toml", report)
+    save_file(docs, config, project_text, f"{docs.name}/project.toml", report)
+    config_created = report[-1] == f"만듦 {docs.name}/project.toml"
     if project_text and not config_created:
         report.append("실패 새 project.toml 확인")
         return
-    repos = git_repos(workspace, names, report)
-    created = write_documents(docs, repos, plugin, settings, report)
-    if config_created:
-        created[docs].insert(0, "project.toml")
-    write_personal(answers, report)
+    config_kept = config_created or report[-1] == f"건너뜀 {docs.name}/project.toml"
+    repos = git_repos(run["workspace"], run["names"], report)
+    targets = write_targets(repos, plugin)
+    candidates = write_documents(docs, repos, plugin, settings, report)
+    write_forms(targets, plugin, adapter_for(run["host"]).forms, report, candidates)
+    if config_kept:
+        candidates[docs].insert(0, "project.toml")
+    write_personal(run["answers"], report)
     connect_hooks(plugin, config, repos, report)
-    host, group = settings["git"]["host"], settings["git"]["group"]
-    authenticated = gitlab(host, group, args, report)
+    remote_setup(args, run, targets, candidates, report)
     handoff(docs, plugin, repos, settings, report)
-    for repo, files in created.items():
-        report_repository(repo, files, host, group, authenticated, report)
+
+
+def find_config(workspace: Path) -> Path:
+    found = []
+    for folder in sorted(workspace.iterdir()):
+        config = folder / "project.toml"
+        try:
+            repos = settings_table(load_toml(config, "project.toml"), "workspace").get("repos", []) if config.is_file() else []
+        except StartError:
+            continue
+        if isinstance(repos, list) and folder.name in repos:
+            found.append(config)
+    if len(found) != 1:
+        raise StartError("과제 설정 없음" if not found else f"과제 설정 {len(found)}개")
+    return found[0]
+
+
+def expected_files(docs: Path, repo: Path, settings: dict, forms: dict) -> list[str]:
+    if repo != docs:
+        return [*REPO_FILES, *forms.values()]
+    sitemap = sitemap_path(docs, settings)
+    names = ["project.toml", *(name for name in DOC_FILES if name != SITEMAP_FILE)]
+    if sitemap.resolve().is_relative_to(docs.resolve()):
+        names.insert(3, Path(os.path.relpath(sitemap, docs)).as_posix())
+    return [*names, *forms.values()]
+
+
+def setup_check(args: argparse.Namespace) -> int:
+    """3.8: exit 0 셋팅 됨, 3 셋팅 안 됨, 2 시작 못 함."""
+    workspace = args.workspace.resolve()
+    writes = [f"--{name}" for name in ("answers", "report", "approve") if getattr(args, name) is not None]
+    if writes:
+        raise StartError(f"--check는 쓰기 인자와 함께 쓸 수 없음: {', '.join(writes)}")
+    if not workspace.is_dir():
+        raise StartError("workspace 폴더 없음")
+    config = find_config(workspace)
+    docs = config.parent
+    settings = load_toml(config, "project.toml")
+    names = validate_settings(settings)
+    host, _ = detect_host(docs, settings)
+    forms = adapter_for(host).forms
+    targets, lines = {}, []
+    for name in names:
+        repo = workspace / name
+        if repo.resolve() == PLUGIN:
+            continue
+        if not is_git_repo(repo):
+            lines.append(f"셋팅 안 됨 {name}: 폴더 없음")
+            continue
+        targets[repo] = expected_files(docs, repo, settings, forms)
+    lines += check(not implementation_items(docs, settings), docs, targets, PLUGIN, config, host)
+    if lines != ["셋팅 됨"] and "셋팅 됨" in lines:
+        lines.remove("셋팅 됨")
+    sys.stdout.write("".join(f"{line}\n" for line in lines))
+    return 0 if lines == ["셋팅 됨"] else 3
+
+
+class Report(list):
+    """Report lines, each appended to the report file as soon as it exists (3.4)."""
+
+    def __init__(self, target):
+        super().__init__()
+        self.target = target
+
+    def append(self, line: str) -> None:
+        super().append(line)
+        self.target.write(f"{line}\n")
+        self.target.flush()
+
+    def extend(self, lines) -> None:
+        for line in lines:
+            self.append(line)
+
+
+def start(args: argparse.Namespace) -> tuple[dict, object]:
+    run = prepare(args)
+    return run, run["report"].open("x", encoding="utf-8", newline="")
 
 
 def main() -> int:
     args = parse_args()
     try:
-        prepared = prepare(args)
-        target = prepared[0].open("x", encoding="utf-8", newline="")
+        if args.check:
+            return setup_check(args)
+        run, target = start(args)
     except StartError as exc:
         print(str(exc))
         return 2
@@ -634,16 +693,14 @@ def main() -> int:
     except (OSError, ValueError, RuntimeError):
         print("시작 경로 또는 설정을 읽을 수 없음")
         return 2
-    report = []
     with target:
+        report = Report(target)
         try:
-            initialize(args, prepared, report)
+            initialize(args, run, report)
         except (OSError, ValueError, RuntimeError):
             report.append("실패 파일 처리")
-        result = "\n".join(report) + "\n"
-        target.write(result)
-    sys.stdout.write(result)
-    return int(any(line.startswith(("실패 ", "승인과 다름:")) for line in report))
+    sys.stdout.write("".join(f"{line}\n" for line in report))
+    return int(any(line.startswith("실패 ") or line == "승인과 다름" for line in report))
 
 
 if __name__ == "__main__":

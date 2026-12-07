@@ -67,7 +67,7 @@
 | `ui-mockup` | 화면 시안 HTML → PNG → 검토용 PPT |
 | `brief` | 대충 말한 요청을 현재 문서·코드에 근거한 설계 요청서로 바꿔 `[docs] briefs`에 저장. 요청서가 아닌 안건이면 `intake`가 부른다. 요청서는 `/project:intake <요청서 경로>`로 넘긴다 |
 | `plan` | 과제 계획 점검과 계획 파일·GitLab·로컬 PM 연결 |
-| `init` | 새 과제의 설정·문서·하네스·유형 라벨 셋팅 |
+| `init` | 새 과제의 설정·문서·양식·하네스 셋팅, 승인 뒤 원격 셋팅(라벨·`dev`·보호·셋팅 MR), `--check` 셋팅 검사 |
 | `integration-test` | 개발을 다 마친 뒤 사용자가 직접 불러 여러 영역을 함께 띄워 시험하고 결과를 `integration-tests.md`에 남긴다(워크 패키지는 부르지 않음) |
 
 툴별 plugin 형식은 자주 바뀐다. 설치할 때 각 툴 문서로 매니페스트 형식을 다시 확인한다(마지막 확인 2026-11-14, Codex 매니페스트는 미검증).
@@ -83,6 +83,7 @@
 | [커밋 신원 일치](rules/git-workflow.md#4-커밋-메시지) | K5 | `하네스` | pre-commit | `[git] identity` | 커밋 거부 메시지 |
 | [보호 데이터 파일(확장자·경로) stage 금지](rules/git-workflow.md#4-커밋-메시지) | K5 | `하네스` | pre-commit | `[data] protected_globs` | 커밋 거부 메시지 |
 | 큰 파일 커밋 금지 | K5 | `하네스` | pre-commit | `[data] max_file_mb` | 커밋 거부 메시지 |
+| [branch 이름 형식](rules/git-workflow.md#3-branch-이름) | K5 | `하네스` | pre-commit | - | 커밋 거부 메시지 |
 | [MR 설명의 영역 산출물 줄](milestone/stages/3-5-build.md#5-mr) | K3 | `CI` | MR 파이프라인 (`ci/mr-body.yml`을 불러 쓴 구현 저장소) | - | MR 파이프라인 실패 |
 | [테스트 AC마다 통과한 테스트](milestone/stages/3-5-build.md#4-검수) (`harness/checks/ac_ids.py`) | K4 | 스크립트 (손으로) | 4단계 실행자, merge 뒤 검증 | `[verify]` | AC ID 검사 exit 1·2 |
 | [Draft 게이트](milestone/draft-gate.md#draft-게이트) (`harness/checks/draft_gate.py`, 면제는 미확인·빈 판정만) | K4 | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 | `[git] host`·`group`·`ledger_repo` | 게이트 exit 1·2, 원장 Draft 게이트 줄의 스냅숏 sha256 |
