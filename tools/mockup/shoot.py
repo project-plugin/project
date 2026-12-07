@@ -1,7 +1,7 @@
 """시안 원본(HTML)을 화면별 PNG로 뽑는다.
 
 사용: python shoot.py [--raw] <시안 버전 폴더>
-  예: python ../project/tools/mockup/shoot.py docs/design/ax-ui/mockups/v0
+  예: python <Plugin 루트>/tools/mockup/shoot.py docs/design/ax-ui/mockups/v0
 
 <버전>/src/index.html?s=<화면 ID> 를 열어 <버전>/png/<화면 ID>.png 로 저장한다.
 화면 목록은 <버전>/src/deck.json 의 "screens" 또는 type이 "screen"인 슬라이드의 "image"다.

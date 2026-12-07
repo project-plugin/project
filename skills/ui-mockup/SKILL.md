@@ -5,7 +5,7 @@ description: 화면 시안을 HTML로 만들고 PNG와 검토용 PPT로 뽑는�
 
 # 화면 시안
 
-순서와 시안 규칙의 원본은 이 스킬, 점검 질문은 [UX 기준서](../../rules/ux-principles.md), 도구 설명은 `tools/mockup/README.md`다. 시안은 [디자이너](../../council/roles/designer.md)가 만든다(시안을 만들거나 고칠 때 부름). workspace에서는 보통 `../project/`에 있다.
+순서와 시안 규칙의 원본은 이 스킬, 점검 질문은 [UX 기준서](../../rules/ux-principles.md), 도구 설명은 `tools/mockup/README.md`다. 시안은 [디자이너](../../council/roles/designer.md)가 만든다(시안을 만들거나 고칠 때 부름). 모두 이 스킬 기준 폴더의 두 단계 위 Plugin 루트 `<P>` 아래에 있고, 디자이너를 부를 때 `Plugin 루트: <P>`를 프롬프트에 넣는다.
 
 ## 원칙
 

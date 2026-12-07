@@ -6,7 +6,7 @@
 
 1. 과제 설정의 `[plan] file`이 가리키는 문서 저장소 기본 branch 판을 읽는다. 키가 없으면 사용자에게 추가하자고 묻는다. 기본 branch에 지금 판이 없고 열린 계획 MR이 있으면 먼저 그 MR을 merge하거나 닫자고 묻는다.
 2. 사용자가 준 마스터 플랜에서 프로젝트 마일스톤, 외부 일정, 워크 패키지와 열린 항목을 다음 판 초안으로 적는다. 판을 1 올리고 바뀐 행 키를 이력에 적는다. 컨펌 문구는 비워 둔다. 계획 날짜가 밀리거나 당겨지면 `planned`를 두고 `adjusted`를 쓴다. 공식 계획 날짜가 바뀌면 `planned`를 고친다.
-3. `python3 project/tools/plan/plan.py check <초안> --draft --base <지금 판>`으로 검사하고 `python3 project/tools/plan/plan.py diff <지금 판> <초안>`의 변경 목록을 사용자에게 보여 컨펌받는다. 첫 판은 검사에서 `--base`를 빼고, 변경 목록은 `diff <초안>`으로 판 0부터 보여 준다.
+3. `python3 <P>/tools/plan/plan.py check <초안> --draft --base <지금 판>`으로 검사하고 `python3 <P>/tools/plan/plan.py diff <지금 판> <초안>`의 변경 목록을 사용자에게 보여 컨펌받는다. 첫 판은 검사에서 `--base`를 빼고, 변경 목록은 `diff <초안>`으로 판 0부터 보여 준다.
 4. 컨펌 문구를 마지막 이력의 `confirm`에 글자 그대로 넣는다. 같은 검사를 `--draft` 없이 실행해 통과한 판을 커밋하고 문서 MR을 올린다. 사람이 merge한다.
 5. merge 뒤 할 일을 보인다. WBS 새 판, GitLab 반영 안, PM 연결을 포함한다. `pm_milestone_id`가 있고 유효 날짜가 바뀐 마일스톤 id는 사람이 PM에서 날짜를 고칠 목록에 넣는다. 변경 목록에서 `워크 패키지 납품`이 나온 slug는 사람이 PM 서랍에서 연결을 고칠 목록에 넣는다.
 

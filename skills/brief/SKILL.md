@@ -23,7 +23,7 @@ description: 사용자가 대충 말한 요청(대화 문구, 붙여 넣은 메�
    - 제약사항(`[docs] constraints`), 작업 지도(`[docs] sitemap`)의 최소 경로
    - 관련 설계(`[docs] design`), 계약(`[docs] contracts`), 회의 리포트(`[docs] meetings`), 워크 패키지 기록(`[docs] plans`), 인수인계서(`[docs] handoff`), 이전 요청서(`[docs] briefs`)
    - 관련 구현 저장소(`[workspace] repos`)의 구조와 진입점. 파일 목록과 grep으로 찾고 필요한 부분만 연다
-   - 작업 방식 자체를 바꾸는 요청이면 작업 방식 저장소(`../project/`)의 해당 규칙·역할·스킬
+   - 작업 방식 자체를 바꾸는 요청이면 작업 방식 저장소(이 스킬 폴더의 두 단계 위)의 해당 규칙·역할·스킬
    - 화면이 있는 요청이면 이미 만든 시안(`[docs] design`/`<화면 저장소>/mockups/`, 사용자가 알려 준 경로)을 찾아 9절 "기존 시안"에 적는다. 워크 패키지 1단계가 이 경로를 연결 후보로 보여 준다
    - 고객 원본 데이터(`[data] protected_globs`에 걸리는 파일)는 열지 않는다. 필요하면 "확인할 것"에 적는다
 4. **쓰기.** [template.md](template.md)를 채운다. 아래 "쓰는 규칙"을 지킨다.

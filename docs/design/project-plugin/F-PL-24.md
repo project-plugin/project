@@ -22,11 +22,11 @@
 | --- | --- | --- | --- |
 | 입력 | `--workspace <경로>` | 폴더 | 스킬 질문(후보: 스킬을 부른 폴더) |
 | 입력 | `--answers <파일>` | TOML(2.1 끝 "답 파일 꼴"). 저장소 밖 임시 폴더, 커밋 안 함 | 스킬이 질문으로 받아 씀 |
-| 입력 | `--plugin <폴더 이름>` (선택) | workspace 자식 폴더 이름 | Plugin 후보가 0개나 2개 이상일 때 스킬이 질문으로 받아 넘김 |
+| 입력 | Plugin clone | 도구가 든 트리(`tools/init/init.py`의 두 단계 위). `--plugin` 인자는 없앴다(#69) | 스킬이 Plugin clone의 도구를 부름 |
 | 입력 | `--report <파일>` | 끝 보고 파일 경로. 부를 때마다 새 경로. 아직 없는 파일이고, 실제 경로가 이번 실행이 만들거나 읽는 경로(workspace 안, `~/.config/project/` 아래 개인 설정, 답 파일)와 겹치지 않아야 함 | 스킬(실행 폴더) |
 | 입력 | `--create-labels --approve-group <host>/<group> --approve-account <username> --approve-labels <이름,…>` (선택) | 승인한 대상(호스트+그룹)·계정·라벨 목록 | 스킬이 사람 승인 뒤 넘김(3.7) |
 | 입력 | 과제 설정 | `<workspace>/<답 docs>/project.toml` 한 경로만 본다 | 문서 저장소 |
-| 입력 | 견본 | `templates/project.toml`·`user.toml`·`models.toml`(있음), `templates/docs/`(docs 기본 문서, 새로), `templates/repo/`(구현 저장소 지시 파일, 새로). **도구와 같은 트리**에서 읽는다 | Plugin workspace clone |
+| 입력 | 견본 | `templates/project.toml`·`user.toml`·`models.toml`(있음), `templates/docs/`(docs 기본 문서, 새로), `templates/repo/`(구현 저장소 지시 파일, 새로). **도구와 같은 트리**에서 읽는다 | Plugin clone |
 | 입력 | GitLab 읽기 | 2.1 `GitLab 조회` 행 | glab GET |
 | 출력 | 만든 파일 | 2.2 | 작업 트리(커밋 안 함), 개인 설정 폴더 |
 | 출력 | hook 연결 | `install.py` 호출과 저장소마다 다시 읽은 git 설정 | 저장소 로컬 git 설정 |
@@ -43,7 +43,7 @@
 | 과제 id·이름 | `project.toml [project] name·title` | 질문 | 없음 | 답 없으면 exit 2 `답 없음: <키>` |
 | 문서 저장소 폴더 | `project.toml` 위치, `[docs]` 경로 앞머리 | 질문(답 `docs`, 늘 필요) | workspace에 `docs`가 있으면 `docs` | 답 없음·폴더 없음·Plugin 폴더와 같음 → exit 2 |
 | 저장소 목록 | `[workspace] repos` | 질문 | 위치: workspace 자식 중 `.git`이 있는 폴더 | 답 없으면 문서 저장소 하나 |
-| Plugin 폴더 | 지시 파일의 `@../<Plugin>/…`, `install.py`, 견본 | `--plugin` 또는 위치: workspace 자식 중 `harness/install.py`와 `STRUCTURE.md`가 둘 다 있는 폴더 | — | 후보 0개·2개 이상이고 `--plugin` 없음 → exit 2 `Plugin 후보 <n>개: --plugin 필요`(후보 폴더 이름 나열). 스킬은 이 줄을 보고 묻는다 |
+| Plugin 폴더 | 작업 방식 사본의 원본(2.2), `install.py`, 견본, hook 경로 | 위치: 도구가 든 Plugin clone(workspace 안이든 밖이든) | — | `harness/install.py`·`STRUCTURE.md`가 없거나 도구 모듈이 없음 → exit 2 `Plugin 폴더 아님: …`. git clone이 아님(툴 캐시 사본) → exit 2 `Plugin이 git clone 아님: …` |
 | GitLab 호스트·그룹 | `[git] host·group` | 질문 | 위치: 문서 저장소 `git remote get-url origin`(5.1) | 원격 없으면 후보 없이 질문 |
 | 그룹이 있는지 | 확인만 | GitLab 조회 `groups/<그룹>` | — | 3.7 |
 | 원장 저장소 | `[git] ledger_repo` | 질문 | 위치: 문서 저장소 원격 URL의 마지막 조각(폴더 이름과 다를 수 있음, 5.1) | 답 없으면 exit 2 |
@@ -79,19 +79,22 @@ ledger_repo = "<문서 저장소 이름>"
 
 ### 2.2 만드는 파일
 
-`<P>` = Plugin 폴더 이름, `<D>` = 문서 저장소 폴더 이름, `<S>` = `[docs] sitemap`을 문서 저장소 기준 상대 경로로 바꾼 것(새 설정이거나 있는 설정에 키가 없으면 `SITEMAP.md`).
+`<P>` = Plugin 폴더 이름, `<D>` = 문서 저장소 폴더 이름, `<W>` = 작업 방식 사본 폴더 `work-method`(#69), `<S>` = `[docs] sitemap`을 문서 저장소 기준 상대 경로로 바꾼 것(새 설정이거나 있는 설정에 키가 없으면 `SITEMAP.md`).
 
 | 파일 | 견본 | 내용 |
 | --- | --- | --- |
 | `<D>/project.toml` | `templates/project.toml` | 없을 때만. 2.1 값, 견본 주석 줄은 그대로 |
-| `<D>/CLAUDE.md` | `templates/docs/CLAUDE.md` | `@` 줄 다섯, 이 순서: `@../<P>/AGENTS.md`, `@../<P>/rules/git-workflow.md`, `@AGENTS.md`, `@<S>`, `@operations/git-workflow.md`. 단 `<S>`가 문서 저장소 밖이고 그 파일이 없으면 `@<S>` 줄을 넣지 않고(네 줄) 사람 몫 `작업 지도 없음: [docs] sitemap`. 규칙 문장 없음 |
-| `<D>/AGENTS.md` | `templates/docs/AGENTS.md` | 첫머리에 `../<P>/AGENTS.md`를 먼저 읽으라는 줄(Codex·Antigravity), `project.toml` 링크, 제약사항은 키 이름 `[docs] constraints`만(경로 링크 없음 — 새 과제에는 그 경로가 없고 키 값이 바뀌어도 어긋나지 않게), 작업 지도는 `CLAUDE.md`의 `@<S>`와 같은 조건으로 `<S>` 링크, `<사람이 채움>` 절 |
+| `<D>/CLAUDE.md` | `templates/docs/CLAUDE.md` | `@` 줄 다섯, 이 순서: `@<W>/AGENTS.md`, `@<W>/git-workflow.md`, `@AGENTS.md`, `@<S>`, `@operations/git-workflow.md`. 단 `<S>`가 문서 저장소 밖이고 그 파일이 없으면 `@<S>` 줄을 넣지 않고(네 줄) 사람 몫 `작업 지도 없음: [docs] sitemap`. 규칙 문장 없음 |
+| `<D>/AGENTS.md` | `templates/docs/AGENTS.md` | 첫머리에 `<W>/AGENTS.md`(작업 헌법 사본)를 먼저 읽으라는 줄(Codex·Antigravity), `project.toml` 링크, 제약사항은 키 이름 `[docs] constraints`만(경로 링크 없음 — 새 과제에는 그 경로가 없고 키 값이 바뀌어도 어긋나지 않게), 작업 지도는 `CLAUDE.md`의 `@<S>`와 같은 조건으로 `<S>` 링크, `<사람이 채움>` 절 |
 | `<D>/<S>` | `templates/docs/SITEMAP.md` | 표 머리와 `<사람이 채움>` 행. `<S>`가 문서 저장소 밖이면 만들지 않고 사람 몫 |
-| `<D>/operations/git-workflow.md` | `templates/docs/operations/git-workflow.md` | git 값 문서(경로는 고정, 키 없음 — D1). R2 네 작업마다 Plugin 규칙 절 링크(3.9) + 과제 값이 든 `project.toml` 키 **이름**. 값은 쓰지 않는다(I1). `branch 전략` 절은 `<사람이 채움>` |
-| `<저장소>/CLAUDE.md` | `templates/repo/CLAUDE.md` | `repos` 중 문서 저장소·Plugin 폴더를 뺀 git 저장소마다. `@` 줄 다섯, 이 순서: `@../<P>/AGENTS.md`, `@../<P>/rules/git-workflow.md`, `@AGENTS.md`, `@../<D>/AGENTS.md`, `@../<D>/operations/git-workflow.md` |
-| `<저장소>/AGENTS.md` | `templates/repo/AGENTS.md` | 첫머리에 `../<P>/AGENTS.md`·`../<D>/AGENTS.md`를 먼저 읽으라는 줄, `<이 저장소가 하는 일: 사람이 채움>` 절 |
+| `<D>/operations/git-workflow.md` | `templates/docs/operations/git-workflow.md` | git 값 문서(경로는 고정, 키 없음 — D1). R2 네 작업마다 사본 `../<W>/git-workflow.md`의 규칙 절 링크(3.9, Git 신원 원칙은 Plugin GitLab URL) + 과제 값이 든 `project.toml` 키 **이름**. 값은 쓰지 않는다(I1). `branch 전략` 절은 `<사람이 채움>` |
+| `<저장소>/CLAUDE.md` | `templates/repo/CLAUDE.md` | `repos` 중 문서 저장소·Plugin 폴더를 뺀 git 저장소마다. `@` 줄 다섯, 이 순서: `@../<D>/<W>/AGENTS.md`, `@../<D>/<W>/git-workflow.md`, `@AGENTS.md`, `@../<D>/AGENTS.md`, `@../<D>/operations/git-workflow.md` |
+| `<저장소>/AGENTS.md` | `templates/repo/AGENTS.md` | 첫머리에 `../<D>/<W>/AGENTS.md`·`../<D>/AGENTS.md`를 먼저 읽으라는 줄, `<이 저장소가 하는 일: 사람이 채움>` 절 |
+| `<D>/<W>/AGENTS.md`, `<D>/<W>/git-workflow.md` | `<P>/AGENTS.md`, `<P>/rules/git-workflow.md`(견본이 아니라 Plugin 원본) | 작업 방식 사본(#69). 첫 줄 `<!-- 원본: <P>/<원본 경로> (<plugin.json version> @ <Plugin HEAD 12자>). 고치지 않는다. 갱신은 /project:init -->`, 그 아래는 원본 본문. 본문의 상대 링크는 사본에 든 파일이면 사본 안 경로(`rules/git-workflow.md` → `git-workflow.md`), 그 밖은 Plugin GitLab URL(`https://gitlab.am.micube.dev/kimsj/project/-/blob/dev/<경로>`, 폴더는 `tree`)로 바꾼다. 앵커만 있는 링크·코드 블록은 그대로 |
 | `~/.config/project/user.toml`, `models.toml` | `templates/user.toml`·`models.toml` | 없을 때만. 담당자(답이 있을 때). 개인 폴더, 저장소 밖 |
 
+- **지시 파일은 Plugin 경로를 가리키지 않는다(#69).** Plugin은 workspace 밖에 있을 수 있으므로 저장소 `CLAUDE.md`·`AGENTS.md`는 커밋된 사본 `<D>/<W>/`만 불러온다. 동료는 clone만 해도 헌법이 읽히고 툴(Claude Code·Codex 등)에 상관없이 같은 파일을 읽는다. SessionStart hook·`CLAUDE.local.md`는 쓰지 않는다(사용자 결정 2026-12-07).
+- **사본 비교와 갱신:** 사본은 첫 줄(원본 판)을 빼고 지금 Plugin 원본으로 만든 본문과 비교한다. 판 줄만 다르면 `건너뜀`, 본문이 다르면 `다름 <D>/<W>/<파일> (견본 절: …)`(3.3과 같은 꼴)이다. 스킬은 이 줄을 보이고 사용자가 고르면 `--update-copy`로 다시 부른다. 그러면 다른 사본만 지금 판으로 덮고 `갱신 <D>/<W>/<파일>` 줄을 낸다(사본이 아닌 파일은 여전히 덮지 않음). 갱신한 사본은 원격에 이미 있으므로 셋팅 MR 대상이 아니고 보통 issue·MR로 올린다.
 - **Plugin 폴더에는 과제 파일을 하나도 만들지 않는다.** `repos`에 들어 있으면 hook만 건다(`install.py`).
 - 견본의 `<사람이 채움>`만 있는 절은 사람이 채운 뒤에도 차이로 세지 않는다(3.3).
 - `[docs]`가 가리키는데 없는 경로(`constraints/`, `design/` 등)는 만들지 않고 사람 몫 행에 적는다. 제약사항·설계는 과제 내용이라 견본이 없다.
@@ -102,8 +105,8 @@ ledger_repo = "<문서 저장소 이름>"
 
 - `project.toml`이 없어도 시작한다. 질문으로 답 파일을 만들고 `project.toml`부터 만든다(사용자 결정 A "project.toml부터 장치가").
 - 헌법 시작 순서 1번 항목 **줄 끝에 이어 붙인다**(새 줄·하위 목록 아님). 문구: **"단, 사용자가 초기 셋팅 스킬(`/project:init`)을 부르면 그 스킬의 셋팅 단계는 과제 설정·`[docs]` 문서가 없어도 진행한다."**(80자, 3.11). 문서 폴더 이름이 `docs`가 아니어서 hook 단계 전까지 시작 순서 1의 두 경로가 비어 있어도, 시작 순서 3의 제약사항이 아직 없어도 스킬은 끝까지 간다. 다른 스킬·단계는 그대로다.
-- 사람이 먼저 할 것: Plugin을 workspace에 clone하고 툴에 Plugin을 설치하는 것(README 1·툴 표). 그 뒤부터 장치 몫이다.
-- **스킬은 workspace clone의 도구를 부른다:** `python3 <workspace>/<P>/tools/init/init.py …`. 도구는 견본을 자기 트리(`<P>/templates/`)에서 읽고, 자기 트리의 실제 경로가 고른 Plugin 폴더의 실제 경로와 다르면(툴 캐시 사본에서 부름 등) 아무것도 만들지 않고 exit 2 `도구와 Plugin 폴더가 다름`. 그래서 도구·견본·`install.py`·`@` 경로가 늘 같은 판이다.
+- 사람이 먼저 할 것: Plugin을 이 PC 아무 곳(workspace 밖이어도 됨)에 clone하고 툴에 Plugin으로 설치하는 것(README 1·툴 표). 그 뒤부터 장치 몫이다.
+- **스킬은 Plugin clone의 도구를 부른다:** `python3 <P>/tools/init/init.py …`(`<P>` = Plugin clone 경로). 도구는 자기가 든 트리를 Plugin으로 쓴다(#69, 예전 workspace 자식 찾기·`--plugin`은 없앰). 견본·사본 원본·`install.py`가 그 트리에서 나오므로 늘 같은 판이다. 그 트리가 git clone이 아니면(툴 캐시 사본) hook이 Plugin 갱신 때 사라질 곳을 가리키므로 아무것도 만들지 않고 exit 2 `Plugin이 git clone 아님`. hook 경로(`core.hooksPath`)는 저장소 로컬 git 설정이라 이 PC의 Plugin 실제 절대 경로를 쓰고, 커밋되는 파일에는 Plugin 경로가 들어가지 않는다.
 - 시작 못 함(exit 2, 만듦 0, `install.py` 호출 0, GitLab 호출 0): 답 `docs` 없음 / 문서 저장소 폴더 없음 / 문서 폴더 = Plugin 폴더 / 문서 폴더가 `[workspace] repos`(있는 설정이면 그 값, 없으면 답)에 없음 → `문서 저장소가 repos에 없음`(hook·`project.config`가 문서 저장소에 걸리지 않아 셋팅 뒤 설정을 못 찾음) / 문서 폴더가 git 저장소가 아님 → `문서 저장소가 git 아님`(같은 이유, r4 반론자#53) / `--report` 파일이 이미 있음 → `보고 파일 있음`(그 파일 바이트 그대로) / `--report`의 실제 경로가 workspace 안이거나 `~/.config/project/` 아래(있든 없든 `user.toml`·`models.toml` 포함)이거나 답 파일과 같음 → `보고 경로 겹침` / `project.toml`을 읽을 수 없음 / 필수 키(`[project] name`, `[workspace] repos`, `[git] host·group·ledger_repo`)가 없음 → `필수 키 없음: <표>.<키>` / 필수 키 값이 견본 `<…>` 그대로 → `견본 값 그대로: <표>.<키>`(키 이름만) / `--create-labels`에 승인 인자 셋(`--approve-group`·`--approve-account`·`--approve-labels`) 중 하나라도 없음.
 
 ### 3.2 순서
@@ -113,7 +116,7 @@ flowchart TD
   S[/project:init/] --> Q0[질문: workspace·docs·Plugin 후보]
   Q0 --> C{project.toml 있음?}
   C -->|없음| Q[질문 → 답 파일] --> T
-  C -->|있음| T[도구 1회차: 답 파일·--plugin·--report]
+  C -->|있음| T[도구 1회차: 답 파일·--report]
   T --> V{시작 못 함? 3.1}
   V -->|예| X[exit 2, 만듦 0]
   V -->|아니오| R[project.toml 없으면 만듦 → 저장소마다 파일 만들기·건너뜀·다름]
@@ -137,7 +140,7 @@ flowchart TD
 - 도구는 **`--create-labels` 없이 부르면 GitLab 쓰기 호출을 하지 않는다.** 쓰기 호출 = glab에 `-X`/`--method`로 GET 밖 메서드를 주거나, `-f`·`-F`·`--field`·`--raw-field`·`--input`을 준 호출(glab은 필드가 있으면 POST가 기본). 도구의 읽기 호출은 이 인자를 하나도 쓰지 않는다. **도구가 하는 쓰기는 `POST groups/<그룹>/labels` 하나뿐이다**(`--create-labels`일 때, 3.7 판정을 통과한 라벨마다 한 번). 그 밖의 경로·메서드로 쓰지 않는다. 승인 뒤 2회차의 파일 단계는 두 번째 실행이라 모두 건너뜀이 된다(3.3).
 - `skills/init/SKILL.md`는 질문(workspace·`docs`·Plugin 후보·2.1 `질문` 행)과 아래 다섯 단계 문장을 **이 글자 그대로**(괄호 안 표지 포함) 담는다. 규칙 본문은 옮기지 않고 이 명세의 동작과 규칙 링크만 둔다.
   1. 답 파일을 쓰고 그 경로를 `--answers`로 넘긴다. (표지 `S1`)
-  2. 고른 Plugin 폴더 이름을 `--plugin`으로 넘긴다. (표지 `S2`)
+  2. Plugin clone 폴더의 도구를 부른다(`--plugin` 인자는 없다). (표지 `S2`)
   3. 1회차 출력의 승인 원문 세 줄(`GitLab 쓰기 계정:`·`GitLab 쓰기 대상:`·`만들 라벨:`)을 사용자에게 그대로 보이고 승인을 묻는다. (표지 `S3`)
   4. 거절이면 2회차를 부르지 않고 끝낸다. (표지 `S4`)
   5. 승인이면 `--create-labels`와 세 승인 인자를 승인 원문 줄의 값 그대로, `--report <새 경로>`와 함께 넘겨 2회차를 부른다. (표지 `S5`)
@@ -191,6 +194,7 @@ flowchart TD
 만듦 <workspace 기준 경로 또는 ~/.config/project/<파일>>
 건너뜀 <경로>
 다름 <경로> (견본 절: <절 이름>, …; 견본에 없는 절 <n>개)
+갱신 <작업 방식 사본 경로>
 만듦 라벨 <이름>
 연결 <저장소>
 실패 <저장소 | 그룹 조회 | 라벨 조회 | 라벨 <이름>>
@@ -206,7 +210,7 @@ flowchart TD
 
 ### 3.9 규칙은 링크로
 
-- 만든 문서에 Plugin 규칙 본문을 복사하지 않는다. docs `CLAUDE.md`가 Plugin 헌법·Git 절차와 과제 git 값 문서를 불러오고, git 값 문서는 R2 네 작업마다 원본 절 링크를 둔다: issue → `rules/git-workflow.md#1-issue-먼저`, branch → `#2-기준-branch`·`#3-branch-이름`, 커밋 → `#4-커밋-메시지`, issue 종료 → `#5-mr`(`Closes #`)와 `#merge는-사람이`(merge 뒤 issue 종료 확인) **두 링크 모두**.
+- 만든 문서에 Plugin 규칙 본문을 복사하지 않는다. 예외는 작업 방식 사본 `<D>/<W>/`(2.2, #69) 하나이고, 원본 판 줄과 `다름`·`--update-copy`로 어긋남을 드러낸다. docs `CLAUDE.md`가 사본(헌법·Git 절차)과 과제 git 값 문서를 불러오고, git 값 문서는 R2 네 작업마다 원본 절 링크를 둔다: issue → `rules/git-workflow.md#1-issue-먼저`, branch → `#2-기준-branch`·`#3-branch-이름`, 커밋 → `#4-커밋-메시지`, issue 종료 → `#5-mr`(`Closes #`)와 `#merge는-사람이`(merge 뒤 issue 종료 확인) **두 링크 모두**.
 - 흐름 코드 블록(`issue 생성 → default branch 확인 → …`)은 견본에 두지 않는다(원본은 `rules/git-workflow.md` 한 곳).
 
 ### 3.10 Plugin 쪽 정리
@@ -250,7 +254,7 @@ flowchart TD
 | --- | --- |
 | `project.toml` 없음 | 질문 → 생성(3.1) |
 | 시작 못 함(3.1 목록) | exit 2, 만듦 0, `install.py` 호출 0, GitLab 호출 0 |
-| Plugin 후보 2개 이상, `--plugin` 없음 | exit 2 `Plugin 후보 2개: --plugin 필요`, 스킬이 물어 `--plugin`으로 다시 부름 |
+| 툴 캐시 사본의 도구를 부름 | exit 2 `Plugin이 git clone 아님`, 스킬이 Plugin clone 경로를 물어 그 도구로 다시 부름 |
 | 도구가 Plugin 폴더 밖 사본에서 불림 | exit 2 `도구와 Plugin 폴더가 다름` |
 | `[workspace] repos`의 폴더 없음 | 그 저장소만 사람 몫 `폴더 없음 (clone 필요)`, 나머지 계속. exit 0 |
 | 폴더는 있는데 git 저장소 아님 | 파일은 만들지 않고 사람 몫(`install.py`도 건너뜀) |
@@ -277,8 +281,8 @@ flowchart TD
 
 | AC ID | 조건 | 기준 (수치·사례) | 증거 종류 | 측정 방법 |
 | --- | --- | --- | --- | --- |
-| `F-PL-24-AC1` | 새 workspace에 깔기 | 답 파일(필수 답 + 합성 계정 표식 `ZZACCT`) → exit 0, 만든 파일 = 2.2 표의 11개(`docs/project.toml`, `docs/CLAUDE.md`, `docs/AGENTS.md`, `docs/SITEMAP.md`, `docs/operations/git-workflow.md`, `repo-a`·`repo-b`의 `CLAUDE.md`·`AGENTS.md`, 가짜 HOME의 `user.toml`·`models.toml`)와 정확히 같음(11개 경로 목록 대조). `project` 링크 쪽 `git status --porcelain` 줄 수 실행 전후 같음 | 테스트 | `test_f_pl_24_ac1_*` |
-| `F-PL-24-AC2` | 두 번째 실행 | AC1 뒤 같은 입력(`--report` 경로만 새 것)으로 다시 → stdout와 `--report` 파일 각각에서 `만듦` 줄 0, `건너뜀` 줄 = AC1 `만듦` 줄 수(11), `다름` 줄 0, 만든 파일 sha256 전부 같음. `--create-labels` + 승인 인자 셋(승인 라벨 다섯, 가짜 glab이 다섯 라벨 있음으로 답할 때) → 3.7 판정 1번으로 쓰기 호출 0, exit 0, `승인과 다름` 0 | 테스트, 구동 측정 | `test_f_pl_24_ac2_*`. 구동: 가짜 workspace에서 `python3 <ws>/project/tools/init/init.py --workspace <ws> --answers <답> --report <ws 밖 파일>` 두 번, stdout과 보고 파일의 3.8 줄 수 |
+| `F-PL-24-AC1` | 새 workspace에 깔기 | 답 파일(필수 답 + 합성 계정 표식 `ZZACCT`) → exit 0, 만든 파일 = 2.2 표의 13개(`docs/project.toml`, `docs/CLAUDE.md`, `docs/AGENTS.md`, `docs/SITEMAP.md`, `docs/operations/git-workflow.md`, `docs/work-method/AGENTS.md`·`git-workflow.md`, `repo-a`·`repo-b`의 `CLAUDE.md`·`AGENTS.md`, 가짜 HOME의 `user.toml`·`models.toml`)와 정확히 같음(13개 경로 목록 대조, F-PL-26 양식 별도). `project` 링크 쪽 `git status --porcelain` 줄 수 실행 전후 같음 | 테스트 | `test_f_pl_24_ac1_*` |
+| `F-PL-24-AC2` | 두 번째 실행 | AC1 뒤 같은 입력(`--report` 경로만 새 것)으로 다시 → stdout와 `--report` 파일 각각에서 `만듦` 줄 0, `건너뜀` 줄 = AC1 `만듦` 줄 수(13), `다름` 줄 0, 만든 파일 sha256 전부 같음. `--create-labels` + 승인 인자 셋(승인 라벨 다섯, 가짜 glab이 다섯 라벨 있음으로 답할 때) → 3.7 판정 1번으로 쓰기 호출 0, exit 0, `승인과 다름` 0 | 테스트, 구동 측정 | `test_f_pl_24_ac2_*`. 구동: 가짜 workspace에서 `python3 <ws>/project/tools/init/init.py --workspace <ws> --answers <답> --report <ws 밖 파일>` 두 번, stdout과 보고 파일의 3.8 줄 수 |
 | `F-PL-24-AC3` | "다름" 보고에 값 원문 없음 | 실행 전 `docs/CLAUDE.md`·`docs/operations/git-workflow.md`에 합성 표식 `ZZMARK7Q`를 본문 한 줄과 절 제목 하나에 넣고 견본 절 하나를 지움 → 두 파일 `다름` 줄 각 1, 지운 견본 절 이름 1, `견본에 없는 절 1개` 1. stdout·stderr·`--report` 파일 **각각**에서 `ZZMARK7Q` 0. **대조:** 같은 파일을 `grep -c ZZMARK7Q` → 2, 두 파일 바이트 실행 전후 같음 | 테스트 | `test_f_pl_24_ac3_*` |
 | `F-PL-24-AC4` | `project.toml` 생성과 개인 값 | AC1의 `docs/project.toml`을 `tomllib`로 읽어 답 값과 같음, `merge = "human"`, `[git] identity` 키 없음, `[plan]` 값 `<`로 시작, `[docs] sitemap` = `docs/SITEMAP.md`. `ZZACCT`가 가짜 HOME `user.toml`에 1, workspace 전체(`grep -r`)에 0. 사람 몫에 `[plan]`·`identity`·`models.toml` 행 각 1 | 테스트 | `test_f_pl_24_ac4_*` |
 | `F-PL-24-AC5` | 시작 못 함 | 각각 exit 2, 만듦 0, 가짜 `install.py` 호출 0, 가짜 glab 호출 0, workspace 파일 수 전후 같음: ① `project.toml` `[git] host = "<git 호스트>"` → `견본 값 그대로: git.host` 1 ② `project.toml`에 `[git] host` 줄 없음 → `필수 키 없음: git.host` 1 ③ 답 파일에 `ledger_repo` 없음(설정 없음) → `답 없음:` 1 ④ 문서 저장소 폴더 없음 ⑤ 답 `docs = "project"`(Plugin 폴더) → `문서 저장소 = Plugin 폴더` 1 ⑥ `--report`가 workspace 안 ⑦ `--create-labels`에 승인 인자 셋 중 하나(각각 빼 봄)가 없음 ⑧ `--report`가 이미 있는 파일(가짜 HOME의 기존 `user.toml`) → `보고 파일 있음` 1, 그 파일 sha256 전후 같음. 빈 가짜 HOME에서 `--report`가 아직 없는 `~/.config/project/user.toml` → `보고 경로 겹침` 1, 그 경로에 파일 0. `--report`가 답 파일 경로(링크로 감싼 경로 포함) → `보고 경로 겹침` 1 ⑨ 답 `docs = "manual"`(폴더 있음), `repos = ["repo-a"]` → `문서 저장소가 repos에 없음` 1 ⑩ `docs = "manual"`, `repos = ["manual", "repo-a"]`, `manual`에 `.git` 없음 → `문서 저장소가 git 아님` 1 | 테스트 | `test_f_pl_24_ac5_*` |
@@ -288,12 +292,13 @@ flowchart TD
 | `F-PL-24-AC9` | 라벨 실측 | 시험 그룹 `ai-group/shared/plugin-init-test`(7절 D2)를 `[git] group`으로 둔 가짜 workspace에서: ① 측정 전 다섯 이름 GET이 모두 성공하고 있는 수 `k` = 0(상위 그룹 `ai-group/shared`·`ai-group`에 유형 라벨 없음, 5.1). `k` ≠ 0이면 만들기 경로 `미확인` ② 1회차 → `GitLab 쓰기 계정:` 줄 = `glab api user` username, `GitLab 쓰기 대상:` 줄 = `<host>/ai-group/shared/plugin-init-test`, `만들 라벨:` 서로 다른 이름 다섯, 실제 쓰기 0 ③ 사람 승인 뒤 2회차(승인 인자 셋을 원문 줄 그대로) → `만듦 라벨` 줄 5(서로 다른 다섯 이름), exit 0 ④ **바로 뒤** 다섯 이름 GET이 이름마다 성공하고 이름마다 있음 ⑤ 같은 승인 인자로 한 번 더 → 3.7 판정 1번으로 쓰기 0, exit 0. 측정 뒤 마스터는 **이번 측정에서 만든 라벨**(① 측정 전 GET에서 없던 이름 중 이번에 생긴 것)만 지운다. 측정 전부터 있던 라벨은 지우지 않고, 조회 실패가 하나라도 있었으면 아무것도 지우지 않고 사용자 몫으로 올린다(D2 해석, 다음 측정이 k=0에서 시작) | 구동 측정 | 마스터: 승인과 2·3회차(쓰기), 측정 뒤 라벨 삭제. 실행자: 전후 GET `glab api --hostname <host> "groups/<시험 그룹>/labels?search=<이름>"` 다섯 번(①·④) |
 | `F-PL-24-AC10` | hook 연결 | AC1 실행에서 `install.py` 호출 1(인자 `docs/project.toml`), `docs`·`repo-a`·`repo-b` 각 `git config --get core.hooksPath`를 실제 경로로 풀면 `<project>/harness/hooks`, `project.config`는 그 설정 경로, `연결 <저장소>` 줄 3(`project`가 링크라 글자는 달라도 연결). `repo-a/.git` 폴더를 `chmod 555`로 두면(5.1 실제 줄) → `실패 repo-a` 1, `연결 repo-a` 0, `연결 docs`·`연결 repo-b` 각 1, exit 1. 가짜 `install.py`가 exit 1이고 저장소 설정값은 이미 맞으면 → `연결` 줄 3, `실패 install.py exit 1` 1, exit 1 | 테스트 | `test_f_pl_24_ac10_*` |
 | `F-PL-24-AC11` | 커밋 안 함·저장소별 안내 | 커밋 있는 저장소: `git rev-parse HEAD`와 `git rev-list --all --count` 전후 같음. `docs`(커밋 0): `git rev-parse --verify HEAD`가 전후 모두 exit ≠ 0. 모든 저장소 `git status --porcelain`이 만든 파일의 `??` 줄뿐. 끝 보고: `사람 몫 저장소 repo-a:` 줄에 `CLAUDE.md`·`AGENTS.md`·`issue 1`·`branch <유형>/<issue 번호>-<계정>`·`origin/dev` 각 1, `repo-b` 같음, `사람 몫 저장소 docs:` 줄에 만든 파일 다섯 이름과 `첫 커밋 예외` 1. 가짜 glab `projects/…` 404 → 그 줄 `미확인` | 테스트 | `test_f_pl_24_ac11_*` |
-| `F-PL-24-AC12` | 규칙 원본 절까지 따라감 | AC1의 `docs/operations/git-workflow.md`에서 커밋·issue·branch·issue 종료 네 행마다 링크가 있고, 링크를 파일 위치 기준으로 풀면 `<head>` Plugin 파일이 있고 앵커가 그 파일 heading의 GitLab 슬러그와 같음. 이동한 절에 issue `대상 저장소마다`, branch `<작업 유형>/<issue 번호>-<GitLab 계정명>`, 커밋 `issue 번호 접두어` 각 1 이상. issue 종료 행은 링크 둘: 하나의 절에 `Closes #`, 다른 하나의 절(`merge는 사람이`)에 `issue 종료` 각 1 이상(둘 중 하나만 있으면 불통과). `docs/CLAUDE.md`와 `repo-a/CLAUDE.md`의 `@` 줄이 각각 2.2의 다섯 줄과 글자·순서 같고 모두 실제 파일로 풀림. **작업 지도 밖 사례:** 미리 둔 `docs/project.toml`(필수 키 채움)의 `[docs] sitemap`을 문서 저장소 밖의 없는 파일로 두면 → `docs/CLAUDE.md` `@` 줄 넷(`@<S>` 없음, 나머지 넷은 글자·순서 같고 모두 풀림), `docs/AGENTS.md`에 그 경로 링크 0, 사람 몫 `작업 지도 없음` 1, 문서 저장소 밖에 새 파일 0. 두 경우 모두 `docs/AGENTS.md`의 링크는 모두 풀리고 `[docs] constraints` 글자 1, `constraints/` 경로 링크 0 | 테스트 | `test_f_pl_24_ac12_*` |
-| `F-PL-24-AC13` | 규칙·값 복사 없음 | AC1이 만든 docs·저장소 파일과 `<head>` `rules/*.md`·`AGENTS.md`에서 공백 정리 뒤 30자 이상 같은 줄 0(링크·`@` 줄 제외). `issue 생성 → default branch 확인` 만든 파일 0·`templates/` 0·`rules/git-workflow.md` 1(대조). 답 파일의 host·group 값이 `project.toml` 밖 만든 파일에 0. 지금 과제 값(문서 저장소 `project.toml`의 `[project] name`, `[git] host`, `[git] group` 마지막 조각, `[git] identity` 계정 — 키가 있는 것만)마다 따로: `templates/` grep 0, 같은 값으로 지금 문서 저장소 `operations/git-workflow.md`·`AGENTS.md` grep 1 이상(값마다 대조, 없는 키는 `해당 없음`) | 테스트, QA 시나리오 | `test_f_pl_24_ac13_*`, `grep -rn -F` |
+| `F-PL-24-AC12` | 규칙 원본 절까지 따라감 | AC1의 `docs/operations/git-workflow.md`에서 커밋·issue·branch·issue 종료 네 행마다 링크가 있고, 링크를 파일 위치 기준으로 풀면 사본 `docs/work-method/git-workflow.md`가 있고 앵커가 그 파일 heading의 GitLab 슬러그와 같음. 이동한 절에 issue `대상 저장소마다`, branch `<작업 유형>/<issue 번호>-<GitLab 계정명>`, 커밋 `issue 번호 접두어` 각 1 이상. issue 종료 행은 링크 둘: 하나의 절에 `Closes #`, 다른 하나의 절(`merge는 사람이`)에 `issue 종료` 각 1 이상(둘 중 하나만 있으면 불통과). `docs/CLAUDE.md`와 `repo-a/CLAUDE.md`의 `@` 줄이 각각 2.2의 다섯 줄과 글자·순서 같고 모두 실제 파일로 풀림. **작업 지도 밖 사례:** 미리 둔 `docs/project.toml`(필수 키 채움)의 `[docs] sitemap`을 문서 저장소 밖의 없는 파일로 두면 → `docs/CLAUDE.md` `@` 줄 넷(`@<S>` 없음, 나머지 넷은 글자·순서 같고 모두 풀림), `docs/AGENTS.md`에 그 경로 링크 0, 사람 몫 `작업 지도 없음` 1, 문서 저장소 밖에 새 파일 0. 두 경우 모두 `docs/AGENTS.md`의 링크는 모두 풀리고 `[docs] constraints` 글자 1, `constraints/` 경로 링크 0 | 테스트 | `test_f_pl_24_ac12_*` |
+| `F-PL-24-AC13` | 규칙·값 복사 없음 | AC1이 만든 docs·저장소 파일(작업 방식 사본 `docs/work-method/` 제외 — AC18)과 `<head>` `rules/*.md`·`AGENTS.md`에서 공백 정리 뒤 30자 이상 같은 줄 0(링크·`@` 줄 제외). `issue 생성 → default branch 확인` 만든 파일 0·`templates/` 0·`rules/git-workflow.md` 1(대조). 답 파일의 host·group 값이 `project.toml` 밖 만든 파일에 0. 지금 과제 값(문서 저장소 `project.toml`의 `[project] name`, `[git] host`, `[git] group` 마지막 조각, `[git] identity` 계정 — 키가 있는 것만)마다 따로: `templates/` grep 0, 같은 값으로 지금 문서 저장소 `operations/git-workflow.md`·`AGENTS.md` grep 1 이상(값마다 대조, 없는 키는 `해당 없음`) | 테스트, QA 시나리오 | `test_f_pl_24_ac13_*`, `grep -rn -F` |
 | `F-PL-24-AC14` | CI는 안내만 | 사람 몫 CI 행: `repo-a` 1, `repo-b` 0, `docs` 0, `project` 0. `repo-b/.gitlab-ci.yml` sha256 전후 같음, `repo-a`에 `.gitlab-ci.yml` 0 | 테스트 | `test_f_pl_24_ac14_*` |
 | `F-PL-24-AC15` | Plugin 쪽 정리 | `<head>` `AGENTS.md` "시작 순서"의 `1. `로 시작하는 줄(예외를 그 줄 끝에 이어 붙임) 하나에 `project:init` 1, 시작 순서 절의 줄 수는 `<base>`와 같음(`<base>` `project:init` 0, 대조). README `## 새 과제에 붙이기` heading 1(앵커 유지), 그 절에 `/project:init` 1 이상·`project.toml)을 복사` 0(`<base>` 1 — 기준 판 41행 `[templates/project.toml](templates/project.toml)을 복사`, `git show ad148d5:README.md \| grep -c -F` 2026-12-01 확인). README 스킬 표 행의 스킬 이름 집합 = `skills/*/SKILL.md` 폴더 이름 집합(`plan`·`init` 포함). `STRUCTURE.md` L2 줄에 `셋팅 스킬` 1, `템플릿` 행에 `templates/docs` 1(`<base>` 둘 다 0). `rules/git-workflow.md` 95행과 `templates/user.toml` 9행이 가리키는 README 단계 번호의 항목에 `agent_token_item` 1. `skills/init/SKILL.md`에 3.2의 다섯 단계 문장 각각(표지 `S1`~`S5`가 든 줄마다 그 문장 글자 그대로) 1, `--report`·`--approve-group` 각 1 이상. 대화 흐름 자체는 재지 않음(3.2 정적 측정의 한계). `STRUCTURE.md` `템플릿` 행 `지킬 것` 칸 `I1`(`<base>`와 같음). `python3 harness/checks/stage_read.py --root .` exit 0, 늘 읽힘 ≤ 4,195, 마스터 0 ≤ 30,000(3.11). `[verify] project`(harness 시험 `harness/tests/test_f_pl_24.py` 포함) exit 0, `test_bugfix_install_help` 통과 줄 1 | QA 시나리오, 테스트 | `git -C project grep -c -F`, awk 절 자르기, `ls skills/*/SKILL.md`와 표 행 비교, `stage_read.py` 두 판 |
 | `F-PL-24-AC16` | Plugin 폴더가 `repos`에 있음 | 가짜 workspace의 `project`를 링크 대신 `git archive <head>`로 푼 **사본 + git init(커밋 1)**으로 두고 `repos = ["docs", "repo-a", "project"]` → 그 사본 도구로 실행: `project`의 `git status --porcelain` 줄 0(새 파일 0), `core.hooksPath`를 풀면 `<사본>/harness/hooks`, `연결 project` 1, 사람 몫 CI 행 중 `project` 0, `사람 몫 저장소 project:` 줄 0 | 테스트 | `test_f_pl_24_ac16_*` |
-| `F-PL-24-AC17` | 스킬 진입 경로·Plugin 후보 | ① workspace에 Plugin 꼴 폴더 둘(`project`, `zzplug` — 둘 다 `harness/install.py`·`STRUCTURE.md`), `--plugin` 없음 → exit 2, `Plugin 후보 2개: --plugin 필요` 1, 두 이름이 그 줄에 있음, 만듦 0 ② `--plugin project` → exit 0, 만든 `docs/CLAUDE.md` `@../project/` 줄 2, `zzplug` 글자 0, `core.hooksPath`가 `project` 쪽 ③ `zzplug`의 도구를 `--plugin project`로 부르면 → exit 2 `도구와 Plugin 폴더가 다름` | 테스트 | `test_f_pl_24_ac17_*` |
+| `F-PL-24-AC17` | Plugin은 도구 위치(#69) | 시험 workspace에는 Plugin 폴더가 없고 Plugin clone 링크는 workspace 밖에 둔다. ① `init.py`만 복사한 폴더의 도구 → exit 2 `Plugin 폴더 아님` ② `.git` 없이 복사한 Plugin(툴 캐시 사본 꼴)의 도구 → exit 2 `Plugin이 git clone 아님` ③ `--plugin project` → exit 2(stderr `unrecognized arguments: --plugin`), 만듦 0 ④ workspace 밖 clone의 도구 → exit 0, `연결` docs·repo-a·repo-b, 세 저장소 `core.hooksPath`가 절대 경로이고 풀면 `<Plugin>/harness/hooks`, 만든 저장소 파일 어디에도 Plugin 실제 경로·링크 경로·시험 루트 경로 0. ①②는 만듦 0·`install.py` 호출 0·glab 호출 0 | 테스트 | `test_f_pl_24_ac17_*` |
+| `F-PL-24-AC18` | 작업 방식 사본(#69) | AC1 뒤 `docs/work-method/AGENTS.md`·`git-workflow.md` 첫 줄이 `<!-- 원본: project/<원본 경로> (<plugin.json version> @ `로 시작하고 본문 줄 수 = 원본 줄 수, 본문의 상대 링크가 모두 풀리고 `https://` 링크는 모두 `https://gitlab.am.micube.dev/kimsj/project/-/`로 시작(`](git-workflow.md)`·`blob/dev/rules/git-identity.md)`·`tree/dev/council/)` 각 1 이상). 만든 `.md` 파일 전부에 `../project/` 0, `templates/**/*.md`에 `{plugin}` 0. 사본 첫 줄만 다른 판으로 바꾸면 → `건너뜀`. `## 원칙` 절 본문을 바꾸면 → `다름 docs/work-method/AGENTS.md (견본 절: 원칙;` 1, 파일 바이트 그대로 → `--update-copy` → `갱신 docs/work-method/AGENTS.md` 1, `건너뜀 docs/work-method/git-workflow.md` 1, 본문 = 새로 만든 본문 → 다시 돌리면 `건너뜀` | 테스트 | `test_f_pl_24_ac18_*` |
 
 ### 5.1 외부 도구 출력 줄
 
@@ -337,11 +342,12 @@ flowchart TD
 ## 8. 작성자가 정한 것
 
 - docs 문서에는 `project.toml` 값을 쓰지 않고 키 이름만 쓴다(테크 리드 L2 #2: 채우면 설정의 사본이 되어 I1과 부딪히고 설정이 바뀌면 어긋남). 만든 문서의 바이트는 폴더 위치와 `[docs] sitemap`(그 자리와 파일이 있는지)만으로 정해져 두 번째 실행·차이 비교가 결정적이다. 제약사항은 경로 대신 키 이름 `[docs] constraints`만 적어 이 성질을 지킨다(테크 리드 r2 #2).
-- `operations/git-identity.md` 견본은 만들지 않는다. hyunwoo 문서의 내용은 작업자 신원(개인 값)과 clone 목록이고, 착수안의 docs 기본 문서 목록(지시 파일·작업 지도·git 값 문서)에 없다. 신원 원칙은 git 값 문서가 Plugin `rules/git-identity.md`로 링크한다.
+- `operations/git-identity.md` 견본은 만들지 않는다. hyunwoo 문서의 내용은 작업자 신원(개인 값)과 clone 목록이고, 착수안의 docs 기본 문서 목록(지시 파일·작업 지도·git 값 문서)에 없다. 신원 원칙은 git 값 문서가 Plugin GitLab URL의 `rules/git-identity.md`로 링크한다(#69: 사본에 넣지 않음).
 - 구현 저장소 `CLAUDE.md`는 저장소 작업 지도를 불러오지 않는다(이 기능은 구현 저장소 `SITEMAP.md`를 만들지 않음). 과제 작업 지도는 docs `AGENTS.md`의 링크로 닿는다.
 - `다름` 보고는 견본 쪽 절 이름만 낸다. 있는 파일의 절 제목에도 값이 있을 수 있어서다.
 - 라벨 승인은 "2회차 + 승인한 대상(호스트+그룹)·계정·목록 인자"로 묶는다(테크 리드 r1 #8, 반론자 r1 #2·r2 #27·r3 #38 호스트 포함). 없는 라벨 0개 판정을 먼저 해 다시 돌림이 exit 0이 되게 했다(반론자 r2 #25). 도구가 묻지 않아 같은 입력이면 같은 결과이고, 두 번째 실행이 파일을 건드리지 않는 성질(AC2)을 그대로 쓴다.
-- Plugin 폴더는 workspace 안 clone으로 찾고, 도구가 그 clone 밖 사본에서 불리면 멈춘다. 툴 plugin 설치는 Plugin 사본을 툴 캐시에 둘 수 있어, hook·`@` 경로·견본 판이 갈리면 두 번째 실행의 "같은 바이트"가 깨진다.
+- 작업 방식 사본(#69)은 헌법 `AGENTS.md`와 `rules/git-workflow.md` 둘만 둔다. 헌법이 시작에 읽히고 Git 절차가 커밋·MR마다 쓰이기 때문이다. 나머지 규칙(`rules/git-identity.md`, `council/`, `milestone/` 등)은 사본 안 링크가 Plugin GitLab URL(`dev`)로 가리킨다. 링크를 SHA로 고정하지 않는 것은 Plugin 커밋마다 본문이 달라져 늘 `다름`이 되지 않게 하려는 것이고, 판은 사본 첫 줄에 남는다. 이미 셋팅된 과제에 새 사람이 합류할 때는 따로 길을 두지 않는다: 같은 답 파일로 init을 다시 돌리면 있는 파일은 `건너뜀`이고 hook·`project.config`만 그 사람 clone에 걸린다(원격 일은 이미 되어 계획 줄 0).
+- Plugin 폴더는 도구가 든 clone이다(#69, 예전에는 workspace 안 clone을 찾았다). 툴 plugin 설치는 Plugin 사본을 툴 캐시에 두므로, git clone이 아닌 트리에서 불리면 멈춘다. 지시 파일은 사본만 불러와 Plugin 위치에 기대지 않는다.
 - 과제 설정 있음 판정은 `<workspace>/<답 docs>/project.toml` 한 경로다(테크 리드 r1 #7). 헌법 찾는 순서는 다른 스킬의 시작 경로이고, 이 스킬은 셋팅 대상 폴더를 답으로 받는다.
 - 도구 exit 0/1/2는 하네스 검사들과 같은 뜻으로 맞췄다.
 - F-PL-25는 얕음이라 명세 파일 없이 README 행이 원본이다(착수안 "새 기능 명세 2개"와 다름, 1단계 사용자 결정).

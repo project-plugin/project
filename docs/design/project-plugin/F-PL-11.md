@@ -81,7 +81,7 @@
 ### 3.7 판 고정
 
 - 고정 판 = 회고 승인 뒤 merge commit의 태그 `plugin-fixed-<n>`, 이름은 과제 설정 `[plugin] fixed_tag`.
-- 0단계 첫머리에 workspace 루트에서 `bash project/harness/checks/fixed_tag.sh`. 본문은 [fixed_tag.sh](fixed_tag.sh)(시험함, 주석 줄 빼고 같은 글자, Python ≥ 3.11). 설치판(`installed_plugins.json` `plugins["project@project"]` 중 `scope`가 `user`인 항목의 `installPath`, 키는 2026-11-21 실제 파일로 확인)이 있으면 `skills`·`agents`를 태그 tree와 비교한다.
+- 0단계 첫머리에 과제 저장소(또는 workspace 루트)에서 `bash <Plugin clone>/harness/checks/fixed_tag.sh`(#69: Plugin clone은 스크립트 위치에서, 과제 설정은 지금 폴더의 `git config project.config`, 없으면 `docs/project.toml`). 본문은 [fixed_tag.sh](fixed_tag.sh)(1단계 설계 때 글자, 지금 본문의 원본은 `harness/checks/fixed_tag.sh`, Python ≥ 3.11). 설치판(`installed_plugins.json` `plugins["project@project"]` 중 `scope`가 `user`인 항목의 `installPath`, 키는 2026-11-21 실제 파일로 확인)이 있으면 `skills`·`agents`를 태그 tree와 비교한다.
 - exit 1(`다름`·`태그 없음`·`설치판 어긋남`·`설정 못 읽음`)이면 멈춤(예외), `없음`·`같음`은 0.
 - 고정 중엔 blocker(재현 명령이 있고 시험을 못 이어감)만 수정 MR 하나로 고치고 태그 번호를 올린다(같은 고정 기간).
 - 고정 끝 = 시험 마일스톤 2개 완료 또는 관찰 10건 중 먼저. 둘 다 고정 기간 첫 태그(`test-plan.md` `고정 판` 절) 이후로 세고 blocker 수정으로 0이 되지 않는다. 관찰은 새 행만(`옮김` 제외), 과제가 여럿이면 합.

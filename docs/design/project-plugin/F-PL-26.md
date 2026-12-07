@@ -67,9 +67,9 @@
 ### 3.2 문서 저장소 분리와 양식
 
 - **문서 저장소 판정(새 시작 못 함 조건):** 문서 저장소의 추적 파일(`git ls-files`, 커밋 0이면 빈 목록) 최상위 항목이 아래 허용 집합 밖이면 exit 2 `문서 저장소에 구현 파일: <항목, …>`(최대 5개, 이름 순, 넘으면 `외 <n>개`).
-  - 허용 집합: `project.toml`, `AGENTS.md`, `CLAUDE.md`, `SITEMAP.md`, `README.md`, `.gitignore`, `.gitattributes`, `.gitlab`, `.github`, `.gitlab-ci.yml`, 과제 설정 `[docs]` 값들의 최상위 폴더·파일 이름(`<docs>/` 앞머리를 뗀 첫 조각), 과제 설정의 다른 표 문자열 값 중 `<docs>/`로 시작하는 것(예: `[plan] file`)의 같은 조각, 새로 만들 때는 견본 `[docs]` 기본값의 같은 조각.
+  - 허용 집합: `project.toml`, `AGENTS.md`, `CLAUDE.md`, `SITEMAP.md`, `README.md`, `.gitignore`, `.gitattributes`, `.gitlab`, `.github`, `.gitlab-ci.yml`, `work-method`(작업 방식 사본, F-PL-24 2.2·#69), 과제 설정 `[docs]` 값들의 최상위 폴더·파일 이름(`<docs>/` 앞머리를 뗀 첫 조각), 과제 설정의 다른 표 문자열 값 중 `<docs>/`로 시작하는 것(예: `[plan] file`)의 같은 조각, 새로 만들 때는 견본 `[docs]` 기본값의 같은 조각.
   - 예: digital-world(문서 저장소 = 코드 저장소)는 `unity`, `tools` 등이 걸려 exit 2.
-- **양식:** 쓰기 대상 저장소(3.3)마다(문서 저장소 포함) 3.1 표의 양식 파일 4개를 F-PL-24 3.3 규칙(없으면 만듦, 있으면 `건너뜀`/`다름`)으로 둔다. 원본은 `<P>/templates/repo/forms/`(issue 3개, MR 1개, 호스트와 무관한 같은 본문)이다. 각 파일 첫 줄은 `<!-- 원본: <Plugin 폴더 이름>/templates/repo/forms/<파일> @ <Plugin HEAD 40자> -->`이고 비교에서 이 줄은 뺀다.
+- **양식:** 쓰기 대상 저장소(3.3)마다(문서 저장소 포함) 3.1 표의 양식 파일 4개를 F-PL-24 3.3 규칙(없으면 만듦, 있으면 `건너뜀`/`다름`)으로 둔다. 원본은 `<P>/templates/repo/forms/`(issue 3개, MR 1개, 호스트와 무관한 같은 본문)이다. 각 파일 첫 줄은 `<!-- 원본: <Plugin 이름(plugin.json name)>/templates/repo/forms/<파일> @ <Plugin HEAD 40자> -->`(#69: clone 폴더 이름·경로는 쓰지 않음)이고 비교에서 이 줄은 뺀다.
   - MR 양식 본문에는 `Closes #`, `영역 산출물:` 줄, `설계에 추가한 결정` 절이 있다(문장 원본은 `rules/git-workflow.md` 5절, 양식은 그 절을 링크하고 칸만 둔다).
   - issue 양식은 `milestone/templates/repo-issue.md`의 절 제목을 그대로 쓴다(feature). bugfix·chore는 그 부분집합이다.
 - `rules/git-workflow.md` 7절: 에이전트가 issue·MR 본문 파일을 만들 때 **그 저장소의 양식 파일을 복사해 시작**한다(양식이 없으면 지금처럼 템플릿에서).

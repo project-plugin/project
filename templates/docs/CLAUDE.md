@@ -2,7 +2,7 @@
 
 ## 불러오는 문서
 
-@../{plugin}/AGENTS.md
-@../{plugin}/rules/git-workflow.md
+@work-method/AGENTS.md
+@work-method/git-workflow.md
 @AGENTS.md
 {sitemap_import}@operations/git-workflow.md

@@ -2,8 +2,8 @@
 
 ## 불러오는 문서
 
-@../{plugin}/AGENTS.md
-@../{plugin}/rules/git-workflow.md
+@../{docs}/work-method/AGENTS.md
+@../{docs}/work-method/git-workflow.md
 @AGENTS.md
 @../{docs}/AGENTS.md
 @../{docs}/operations/git-workflow.md

@@ -39,19 +39,19 @@
 
 ## 새 과제에 붙이기
 
-1. `project/`를 workspace에 clone한다.
-2. 아래 표에 따라 사용하는 툴에 Plugin을 설치한다.
+1. `project/`를 이 PC 아무 곳에 clone한다(과제 workspace 안이 아니어도 된다. 과제 저장소에는 Plugin 경로가 들어가지 않는다).
+2. 아래 표에 따라 그 clone을 사용하는 툴에 Plugin으로 설치한다.
 3. [`/project:init`](skills/init/SKILL.md)을 부르고 셋팅이 끝나면 보고의 사람 몫을 확인한다.
 
 | 툴 | 규칙 | 스킬·역할 | 지시 파일 이름 | 출력 원문 위치 | 못 막음 | 격리 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Claude Code | 저장소 `CLAUDE.md`에 `@../project/AGENTS.md` | plugin 설치: `/plugin marketplace add <workspace>/project` → `/plugin install project@project` | `CLAUDE.md`, `CLAUDE.local.md`, `.claude/` (파일을 Read하면 그 폴더와 위쪽의 `CLAUDE.md`가 들어온다) | 하위 에이전트 대화 기록의 마지막 응답 | 환경 정보(작업 폴더 경로 등), MCP 서버 지시문 | 확인함(2.1.326 (Claude Code), 툴 확인 시험) |
-| Codex | 저장소 `AGENTS.md` 첫머리에 `../project/AGENTS.md`를 먼저 읽으라고 적음 | plugin 설치 (`.codex-plugin/plugin.json`) | `AGENTS.md` | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
-| Antigravity | 저장소 `AGENTS.md`(위와 같음) | 저장소 `.agents/skills`를 `../project/skills`로 연결(junction) | `AGENTS.md`, `GEMINI.md`, `.agents/` | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
+| Claude Code | 저장소 `CLAUDE.md`가 `/project:init`이 문서 저장소에 깐 사본 `work-method/AGENTS.md`를 `@`로 불러옴 | plugin 설치: `/plugin marketplace add <Plugin clone 경로>` → `/plugin install project@project` | `CLAUDE.md`, `CLAUDE.local.md`, `.claude/` (파일을 Read하면 그 폴더와 위쪽의 `CLAUDE.md`가 들어온다) | 하위 에이전트 대화 기록의 마지막 응답 | 환경 정보(작업 폴더 경로 등), MCP 서버 지시문 | 확인함(2.1.326 (Claude Code), 툴 확인 시험) |
+| Codex | 저장소 `AGENTS.md` 첫머리에 문서 저장소 사본 `work-method/AGENTS.md`를 먼저 읽으라고 적음 | plugin 설치 (`.codex-plugin/plugin.json`) | `AGENTS.md` | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
+| Antigravity | 저장소 `AGENTS.md`(위와 같음) | 저장소 `.agents/skills`를 `<Plugin clone 경로>/skills`로 연결(junction) | `AGENTS.md`, `GEMINI.md`, `.agents/` | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
 
 격리 수단과 호출 기록 위치는 [격리 호출](council/isolation.md#툴별-수단)에 있다. 격리 칸 값과 시험 방법은 [툴 확인 시험](council/tool-check.md)을 따른다(통과면 `확인함(<버전>, 툴 확인 시험)`, 시험 안 함이면 `미확인`).
 
-4. 화면 시안·QA 도구는 Plugin 쪽에서 `pip install playwright`로 준비한다. 시안은 `cd project/tools/mockup && npm install`도 돌리고([시안 도구](tools/mockup/README.md)), 화면 QA는 설치된 Chrome을 쓴다([screen-qa](milestone/screen-qa.md)).
+4. 화면 시안·QA 도구는 Plugin 쪽에서 `pip install playwright`로 준비한다. 시안은 `cd <Plugin clone 경로>/tools/mockup && npm install`도 돌리고([시안 도구](tools/mockup/README.md)), 화면 QA는 설치된 Chrome을 쓴다([screen-qa](milestone/screen-qa.md)).
 5. (선택, macOS) 마스터의 GitLab 쓰기·push를 봇(Developer) 토큰으로 보내려면 키체인에 토큰을 한 번 넣고 항목 이름만 `user.toml`의 `agent_token_item`에 적는다. 아래 명령은 **Claude Code `!`가 아니라 별도 터미널 앱에서** 실행한다(`!`에는 TTY가 없어 값을 물을 수 없고 빈 값이 저장된다). `-w`를 맨 끝에 값 없이 두면 `security`가 값을 두 번 물어 셸 기록에 남지 않는다. 확인은 값 없이 접두사 일치(1/0)와 길이만 본다: `security find-generic-password -s <항목 이름> -w | awk '{print (substr($0,1,6)=="glpat-"), length($0)}'`. 쓰는 법은 [Git 절차](rules/git-workflow.md#마스터의-gitlab-쓰기-자격-증명) 6절이다.
 
    ```bash

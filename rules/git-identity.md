@@ -27,7 +27,7 @@ git -C <repo> config --local credential.helper ''
 git -C <repo> config --local --add credential.helper '!glab auth git-credential'
 ```
 
-clone한 뒤에는 하네스를 건다: `python project/harness/install.py <project.toml>`.
+clone한 뒤에는 하네스를 건다: `python <Plugin clone>/harness/install.py <project.toml>`.
 
 ## 커밋·push 전후 확인
 

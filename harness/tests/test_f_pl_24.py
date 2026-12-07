@@ -44,6 +44,8 @@ EXPECTED_FILES = {
     "docs/project.toml", "docs/CLAUDE.md", "docs/AGENTS.md", "docs/SITEMAP.md",
     "docs/operations/git-workflow.md", "repo-a/CLAUDE.md", "repo-a/AGENTS.md",
     "repo-b/CLAUDE.md", "repo-b/AGENTS.md",
+    # #69: the work-method copy that every CLAUDE.md imports instead of a plugin path.
+    "docs/work-method/AGENTS.md", "docs/work-method/git-workflow.md",
     "~/.config/project/user.toml", "~/.config/project/models.toml",
     # F-PL-26 3.2: the GitLab issue and MR forms in every write target repository.
     *(f"{repo}/.gitlab/{form}" for repo in ("docs", "repo-a", "repo-b") for form in (
@@ -132,7 +134,8 @@ class InitTests(unittest.TestCase):
         self.home = self.root / "home"
         self.home.mkdir()
         self.personal = self.home / ".config/project"
-        self.plugin = self.ws / "project"
+        # #69: the Plugin clone lives outside the workspace; init finds it from its own location.
+        self.plugin = self.root / "plugin-clone"
         self.plugin.symlink_to(PLUGIN, target_is_directory=True)
         self.docs = self.ws / "docs"
         self.config = self.docs / "project.toml"
@@ -255,7 +258,6 @@ class InitTests(unittest.TestCase):
         nfd_workspace = self.ws.rename(self.root / unicodedata.normalize("NFD", nfc_workspace.name))
         # Git can return the on-disk NFD spelling when invoked with the NFC path.
         self.ws = nfc_workspace if nfc_workspace.is_dir() else nfd_workspace.rename(nfc_workspace)
-        self.plugin = self.ws / "project"
         result = self.invoke()
         self.assertNotIn("문서 저장소가 git 아님", result.stdout + result.stderr)
         self.assertCountEqual(self.file_rows(result.stdout, "만듦"), EXPECTED_FILES)
@@ -345,6 +347,7 @@ class InitTests(unittest.TestCase):
         self.check_start_failure("답 없음: git.ledger_repo")
 
     def test_f_pl_24_ac5_document_repo_validation(self):
+        (self.ws / "project").symlink_to(PLUGIN, target_is_directory=True)
         for name, message in (("zzmissing", "문서 저장소 폴더 없음"), ("project", "문서 저장소 = Plugin 폴더")):
             with self.subTest(name=name):
                 self.answers.write_text(ANSWERS.replace('docs = "docs"', f'docs = "{name}"'), encoding="utf-8")
@@ -521,6 +524,8 @@ class InitTests(unittest.TestCase):
     def assert_links_resolve(self, path, *, allow_anchors=False):
         text = path.read_text(encoding="utf-8")
         for link in re.findall(r"\]\(([^)]+)\)", text):
+            if link.startswith(("https://", "#")):
+                continue
             target, _, anchor = link.partition("#")
             resolved = (path.parent / unquote(target)).resolve()
             self.assertTrue(resolved.is_file(), link)
@@ -539,19 +544,18 @@ class InitTests(unittest.TestCase):
     def test_f_pl_24_ac12_linked_rules_and_imports(self):
         self.invoke()
         for path, imports in {
-            "docs/CLAUDE.md": ["@AGENTS.md", "@SITEMAP.md", "@operations/git-workflow.md"],
-            "repo-a/CLAUDE.md": ["@AGENTS.md", "@../docs/AGENTS.md", "@../docs/operations/git-workflow.md"],
+            "docs/CLAUDE.md": ["@work-method/AGENTS.md", "@work-method/git-workflow.md",
+                               "@AGENTS.md", "@SITEMAP.md", "@operations/git-workflow.md"],
+            "repo-a/CLAUDE.md": ["@../docs/work-method/AGENTS.md", "@../docs/work-method/git-workflow.md",
+                                 "@AGENTS.md", "@../docs/AGENTS.md", "@../docs/operations/git-workflow.md"],
         }.items():
-            self.assertEqual(
-                self.imports(path),
-                ["@../project/AGENTS.md", "@../project/rules/git-workflow.md", *imports],
-            )
+            self.assertEqual(self.imports(path), imports)
             self.assert_links_resolve(self.ws / path)
         self.assert_docs_agent_links()
         workflow = self.docs / "operations/git-workflow.md"
         self.assert_links_resolve(workflow, allow_anchors=True)
         text = workflow.read_text(encoding="utf-8")
-        sections = self.sections(PLUGIN / "rules/git-workflow.md")
+        sections = self.sections(self.docs / "work-method/git-workflow.md")
         witnesses = {
             "issue": {"1-issue-먼저": "대상 저장소마다"},
             "branch": {"3-branch-이름": "<작업 유형>/<issue 번호>-<GitLab 계정명>"},
@@ -577,7 +581,7 @@ class InitTests(unittest.TestCase):
         self.write_config(sitemap="zzoutside/SITEMAP.md")
         result = self.invoke()
         self.assertEqual(self.imports("docs/CLAUDE.md"), [
-            "@../project/AGENTS.md", "@../project/rules/git-workflow.md", "@AGENTS.md",
+            "@work-method/AGENTS.md", "@work-method/git-workflow.md", "@AGENTS.md",
             "@operations/git-workflow.md",
         ])
         self.assert_links_resolve(self.docs / "CLAUDE.md")
@@ -606,7 +610,7 @@ class InitTests(unittest.TestCase):
         rules = [PLUGIN / "AGENTS.md", *sorted((PLUGIN / "rules").glob("*.md"))]
         rule_lines = set().union(*(substantial_lines(rule) for rule in rules))
         for path in EXPECTED_FILES:
-            if path.startswith("~/"):
+            if path.startswith(("~/", "docs/work-method/")):
                 continue
             text = self.read(path)
             self.assertNotIn(pattern, text)
@@ -617,6 +621,46 @@ class InitTests(unittest.TestCase):
         for path in (PLUGIN / "templates").rglob("*.md"):
             self.assertNotIn(pattern, path.read_text(encoding="utf-8"))
         self.assertEqual((PLUGIN / "rules/git-workflow.md").read_text(encoding="utf-8").count(pattern), 1)
+
+    def test_f_pl_24_ac18_work_method_copy_replaces_plugin_imports(self):
+        result = self.invoke()
+        version = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+        for source, name in (("AGENTS.md", "AGENTS.md"), ("rules/git-workflow.md", "git-workflow.md")):
+            first, _, body = self.read(f"docs/work-method/{name}").partition("\n")
+            self.assertTrue(first.startswith(f"<!-- 원본: project/{source} ({version} @ "), first)
+            plugin_text = (PLUGIN / source).read_text(encoding="utf-8")
+            self.assertEqual(body.count("\n"), plugin_text.count("\n"))
+            self.assert_links_resolve(self.docs / "work-method" / name)
+            for link in re.findall(r"\]\(([^)]+)\)", body):
+                if link.startswith("https://"):
+                    self.assertTrue(link.startswith("https://gitlab.am.micube.dev/kimsj/project/-/"), link)
+        self.assertIn("](git-workflow.md)", self.read("docs/work-method/AGENTS.md"))
+        self.assertIn("/-/blob/dev/rules/git-identity.md)", self.read("docs/work-method/git-workflow.md"))
+        self.assertIn("/-/tree/dev/council/)", self.read("docs/work-method/AGENTS.md"))
+        for path in EXPECTED_FILES:
+            if not path.startswith("~/") and path.endswith(".md"):
+                self.assertNotIn("../project/", self.read(path), path)
+        for path in (PLUGIN / "templates").rglob("*.md"):
+            self.assertNotIn("{plugin}", path.read_text(encoding="utf-8"), path)
+        self.assertIn("docs/work-method/AGENTS.md", self.file_rows(result.stdout, "만듦"))
+        # A different source line alone (another plugin commit) is not a difference.
+        copy = self.docs / "work-method/AGENTS.md"
+        copy.write_text("<!-- 원본: project/AGENTS.md (0.0.1 @ zz) -->\n" + copy.read_text(encoding="utf-8").partition("\n")[2])
+        self.assertIn("건너뜀 docs/work-method/AGENTS.md", self.invoke().stdout.splitlines())
+        # An older copy is reported by section and replaced only with --update-copy.
+        fresh = copy.read_text(encoding="utf-8").partition("\n")[2]
+        copy.write_text(copy.read_text(encoding="utf-8").replace("## 원칙", "## 원칙\n\nZZOLD", 1), encoding="utf-8")
+        old = copy.read_text(encoding="utf-8")
+        rows = [line for line in self.invoke().stdout.splitlines() if "docs/work-method/AGENTS.md" in line]
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0].startswith("다름 docs/work-method/AGENTS.md (견본 절: 원칙;"), rows[0])
+        self.assertEqual(copy.read_text(encoding="utf-8"), old)
+        result = self.invoke("--update-copy")
+        rows = [line for line in result.stdout.splitlines() if "docs/work-method/AGENTS.md" in line]
+        self.assertEqual(rows, ["갱신 docs/work-method/AGENTS.md"])
+        self.assertIn("건너뜀 docs/work-method/git-workflow.md", result.stdout.splitlines())
+        self.assertEqual(copy.read_text(encoding="utf-8").partition("\n")[2], fresh)
+        self.assertIn("건너뜀 docs/work-method/AGENTS.md", self.invoke().stdout.splitlines())
 
     def test_f_pl_24_ac14_ci_is_advice_only(self):
         before = self.digest("repo-b/.gitlab-ci.yml")
@@ -651,7 +695,7 @@ class InitTests(unittest.TestCase):
         skill = (PLUGIN / "skills/init/SKILL.md").read_text(encoding="utf-8")
         expected = (
             "답 파일을 쓰고 그 경로를 `--answers`로 넘긴다. (표지 `S1`)",
-            "고른 Plugin 폴더 이름을 `--plugin`으로 넘긴다. (표지 `S2`)",
+            "Plugin clone 폴더의 도구를 부른다(`--plugin` 인자는 없다). (표지 `S2`)",
             "1회차 출력의 쓰기 계획 줄(`쓰기 계정:`부터 `승인 값:`까지)을 사용자에게 그대로 보이고 승인을 묻는다. (표지 `S3`)",
             "거절이면 2회차를 부르지 않고 끝낸다. (표지 `S4`)",
             "승인이면 `--approve <승인 값>`과 `--report <새 경로>`를 넘겨 2회차를 부른다. (표지 `S5`)",
@@ -668,7 +712,7 @@ class InitTests(unittest.TestCase):
             self.assertLessEqual(int(count), limit)
 
     def test_f_pl_24_ac16_plugin_in_repos_only_gets_hooks(self):
-        self.plugin.unlink()
+        self.plugin = self.ws / "project"
         self.plugin.mkdir()
         archive = subprocess.check_output(
             ["git", "-C", str(PLUGIN), "archive", "HEAD"],
@@ -690,19 +734,27 @@ class InitTests(unittest.TestCase):
         self.assertNotIn("사람 몫 저장소 project:", result.stdout)
         self.assertNotIn("사람 몫 project CI", result.stdout)
 
-    def test_f_pl_24_ac17_plugin_candidates_and_tool_identity(self):
-        other = self.ws / "zzplug"
-        (other / "harness").mkdir(parents=True)
-        (other / "tools/init").mkdir(parents=True)
-        for name in ("harness/install.py", "STRUCTURE.md", "tools/init/init.py"):
-            shutil.copy2(PLUGIN / name, other / name)
-        self.check_start_failure("Plugin 후보 2개: --plugin 필요 (project, zzplug)")
-        self.check_start_failure("도구와 Plugin 폴더가 다름", "--plugin", "project", tool=other / "tools/init/init.py")
-        result = self.invoke("--plugin", "project")
-        self.assertNotIn("zzplug", result.stdout)
-        self.assertEqual(self.read("docs/CLAUDE.md").count("@../project/"), 2)
-        self.assertNotIn("zzplug", self.read("docs/CLAUDE.md"))
-        self.assertEqual(
-            Path(self.git(self.docs, "config", "--get", "core.hooksPath").stdout.strip()).resolve(),
-            PLUGIN / "harness/hooks",
-        )
+    def test_f_pl_24_ac17_plugin_from_tool_location(self):
+        # ① the tool copied alone ② a tool-cache copy (not a git clone) ③ the removed --plugin option
+        alone = self.root / "zzplug"
+        (alone / "tools/init").mkdir(parents=True)
+        shutil.copy2(PLUGIN / "tools/init/init.py", alone / "tools/init/init.py")
+        self.check_start_failure("Plugin 폴더 아님", tool=alone / "tools/init/init.py")
+        cache = self.root / "zzcache"
+        shutil.copytree(PLUGIN, cache, ignore=shutil.ignore_patterns(".git", "node_modules", "__pycache__"))
+        self.check_start_failure("Plugin이 git clone 아님", tool=cache / "tools/init/init.py")
+        self.assertIn("unrecognized arguments: --plugin", self.invoke("--plugin", "project", expected=2).stderr)
+        self.assertFalse((self.docs / "CLAUDE.md").exists())
+        # ④ a clone outside the workspace: hooks use its real location, committed files never name it
+        self.assertFalse(any((path / "STRUCTURE.md").exists() for path in self.ws.iterdir()))
+        result = self.invoke()
+        self.assertCountEqual(self.file_rows(result.stdout, "연결"), ["docs", "repo-a", "repo-b"])
+        for repo in ("docs", "repo-a", "repo-b"):
+            hooks = self.git(self.ws / repo, "config", "--get", "core.hooksPath").stdout.strip()
+            self.assertTrue(Path(hooks).is_absolute(), hooks)
+            self.assertEqual(Path(hooks).resolve(), PLUGIN / "harness/hooks")
+        for path in EXPECTED_FILES:
+            if not path.startswith("~/"):
+                text = self.read(path)
+                for spelling in (str(PLUGIN), str(self.plugin), str(self.root)):
+                    self.assertNotIn(spelling, text, path)

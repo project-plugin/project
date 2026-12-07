@@ -2,7 +2,7 @@
 // 시안 PNG와 내용 파일(deck.json)로 검토용 PPT를 만든다.
 //
 // 사용: node build-deck.js <시안 버전 폴더>
-//   예: node ../project/tools/mockup/build-deck.js docs/design/ax-ui/mockups/v0
+//   예: node <Plugin 루트>/tools/mockup/build-deck.js docs/design/ax-ui/mockups/v0
 //
 // 읽는 것: <버전>/src/deck.json, <버전>/png/*.png
 // 쓰는 것: <버전>/<deck.json의 output>

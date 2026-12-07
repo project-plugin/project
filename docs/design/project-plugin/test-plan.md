@@ -19,10 +19,10 @@
 
 ## 시작 대조
 
-- 마일스톤 0단계 첫머리에 workspace 루트에서 돌린다.
+- 마일스톤 0단계 첫머리에 과제 저장소(또는 workspace 루트)에서 Plugin clone의 스크립트를 돌린다(#69).
 
 ```bash
-bash project/harness/checks/fixed_tag.sh
+bash <Plugin clone>/harness/checks/fixed_tag.sh
 ```
 
 | 결과 | exit | 동작 |

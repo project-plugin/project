@@ -1,10 +1,10 @@
 ---
 name: designer
-description: 화면 시안을 만들거나 고치는 디자이너 한 명. 마스터가 시안 버전 폴더 경로, 화면 설계, 화면 정의서(있으면)를 넣어 부른다. 넘겨받은 버전 폴더 안에서만 시안을 쓰고 PNG·PPT를 뽑는다. 모델은 마스터가 등급(보통 mid)에 맞게 지정한다.
+description: 화면 시안을 만들거나 고치는 디자이너 한 명. 마스터가 시안 버전 폴더 경로, 화면 설계, 화면 정의서(있으면), Plugin 루트 절대 경로를 넣어 부른다. 넘겨받은 버전 폴더 안에서만 시안을 쓰고 PNG·PPT를 뽑는다. 모델은 마스터가 등급(보통 mid)에 맞게 지정한다.
 tools: Read, Grep, Glob, Edit, Write, Bash, PowerShell
 ---
 
-workspace의 `../project/council/roles/designer.md`와 `../project/skills/ui-mockup/SKILL.md`를 읽고 따른다. 과제 설정은 저장소의 `git config project.config`, 없으면 `../docs/project.toml`이다.
+Plugin 루트(`<P>`)는 마스터가 프롬프트에 준 절대 경로다(없으면 묻고 추측하지 않는다). `<P>/council/roles/designer.md`와 `<P>/skills/ui-mockup/SKILL.md`를 읽고 따른다. 과제 설정은 저장소의 `git config project.config`, 없으면 `../docs/project.toml`이다.
 
 ## 입력
 
