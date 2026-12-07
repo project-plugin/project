@@ -729,7 +729,9 @@ class HookTests(Base):
         ):
             self.assertEqual(skill.count(sentence), 1)
         self.assertNotIn("--approve-group", skill)
-        files = {path: path.read_text(encoding="utf-8") for path in PLUGIN.rglob("*.md") if ".git" not in path.parts}
+        # docs/ is the plugin's own design record; specs there quote rule sentences on purpose.
+        files = {path: path.read_text(encoding="utf-8") for path in PLUGIN.rglob("*.md")
+                 if ".git" not in path.parts and path.relative_to(PLUGIN).parts[0] != "docs"}
         holders = [path.relative_to(PLUGIN).as_posix() for path, text in files.items() if C1 in text]
         self.assertEqual(holders, ["milestone/README.md"])
         self.assertEqual(files[PLUGIN / "milestone/README.md"].count(C1), 1)

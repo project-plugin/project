@@ -1,0 +1,45 @@
+# Plugin 자신의 과제 설정. 이 저장소의 hook·verify가 읽는다(git config project.config = docs/project.toml).
+# 고객 과제의 설정이 아니다. 고객 과제는 자기 문서 저장소에 project.toml을 둔다(견본 templates/project.toml).
+# Plugin에는 마일스톤·워크 패키지가 없다. 원장([git] ledger_repo)·계획([plan])·판 고정([plugin])은 두지 않는다.
+
+[project]
+name = "project"
+title = "project Plugin (들고 다니는 작업 방식)"
+
+[workspace]
+# workspace(이 파일이 든 docs/의 상위 폴더인 저장소 폴더의 상위 폴더) 기준 저장소 폴더 이름
+repos = ["project"]
+
+[docs]
+# workspace 기준 경로. 문서는 이 저장소 안 docs/에 있다
+sitemap = "project/docs/SITEMAP.md"
+design = "project/docs/design/"
+contracts = "project/docs/contracts/"
+plans = "project/docs/plans/"
+meetings = "project/docs/meetings/"
+adr = "project/docs/adr/"
+briefs = "project/docs/briefs/"
+# 관찰 파일: 어긴 지시문·한 번 실수를 한 행씩 남긴다(양식 milestone/templates/observation.md, 헌법 원칙 6)
+observations = "project/docs/design/project-plugin/observations.md"
+
+[design]
+# 화면이 없다
+system = "none"
+
+[git]
+host = "gitlab.am.micube.dev"
+group = "kimsj"
+merge = "human"
+protected_branches = ["main", "dev"]
+identity = "kimsj <kimsj@micube.co.kr>"
+commit_pattern = '^\[#\d+\] (feat|fix|docs|chore|refactor|test): .+'
+
+[data]
+# 커밋을 막을 파일. 고객 원본과 파생 파일이 Plugin에 들어오지 않게 한다
+protected_globs = ["*.xlsx", "*.xls", "*.csv", "*.parquet", "*.hwp", "*.hwpx"]
+allow_globs = []
+max_file_mb = 5
+
+[verify]
+# lint(ruff C901 ≤ 10, ruff.toml) + harness 단위 테스트 + 계획 도구 테스트(tools/plan·tools/wbs)
+project = "uvx --offline ruff@0.17.5 check --no-cache harness tools && python3 -m unittest discover -s harness/tests -v && { [ ! -d tools/plan/tests ] || python3 -m unittest discover -s tools/plan/tests -v; } && { [ ! -d tools/wbs/tests ] || uvx --offline --with openpyxl==3.1.5 python -m unittest discover -s tools/wbs/tests -v; }"
