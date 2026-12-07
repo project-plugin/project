@@ -88,7 +88,7 @@ GITLAB_TOKEN="$(security find-generic-password -s <항목 이름> -w)" git -c cr
 ### 3.4 구현자 관점 체크리스트
 
 - 2단계에 마스터가 저장소 issue `## 실행`에 `관점: <역할>` 한 줄. 값: `backend` / `frontend` / `infra` / `ai-modeler` / `data-analyst` 중 하나 또는 `없음`. `qa`·`challenger`·`reviewer`(와 목록 밖 역할)는 넣지 않는다. `repo-issue.md`와 `2-ledger.md`에 문장.
-- 구현자([implementer](../../../agents/implementer.md))는 `관점:`이 역할이면 `../project/council/roles/<역할>.md`의 **체크리스트 행만** 읽고 구현 전에 항목마다 이 issue에 해당하는지 점검한다. 역할 파일의 책임·막을 수 있는 범위·출력은 따르지 않는다.
+- 구현자([implementer](../../../agents/implementer.md))는 `관점:`이 역할이면 `<Plugin 루트>/council/roles/<역할>.md`(#69: 마스터가 준 Plugin 루트)의 **체크리스트 행만** 읽고 구현 전에 항목마다 이 issue에 해당하는지 점검한다. 역할 파일의 책임·막을 수 있는 범위·출력은 따르지 않는다.
 - 구현 보고 고정 형식(`3-5-build.md`)에 `관점 점검` 행: 항목마다 `해당 — <한 일>` / `해당 없음`.
 - 역할 파일에는 `관점`·구현 지시 문구를 더하지 않는다. `council/roles/`의 이번 변경은 [F-PL-06](F-PL-06.md) 8.1의 `qa.md` 체크리스트 한 항목뿐이다. 그 항목은 기존 체크리스트 행에 더해지므로 검사는 더한 낱말 단위(AC10).
 - 스택 지식은 [common.md](../../../council/roles/common.md) "스택 지식" 그대로(마스터가 스킬을 함께 넘김).

@@ -1,6 +1,6 @@
 """fixed_tag.sh 판 고정 대조 테스트 (F-PL-11 3.7). 실행: python -m unittest discover -s harness/tests -v
 
-임시 workspace(`project/` git 저장소 + `docs/project.toml`)와 임시 HOME으로 돌린다. 실제 설치판·설정은 읽지 않는다. 값은 모두 합성이다.
+임시 workspace(`docs/project.toml`), 그 밖의 임시 Plugin clone(git 저장소, 스크립트 사본 포함), 임시 HOME으로 돌린다(#69: Plugin은 workspace 옆이 아니어도 됨). 실제 설치판·설정은 읽지 않는다. 값은 모두 합성이다.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "checks" / "fixed_tag.sh"
+HARNESS = Path(__file__).resolve().parents[1]
 KEY = '[plugin]\nfixed_tag = "plugin-fixed-1"\n'
 
 
@@ -21,10 +21,15 @@ class FixedTagTest(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.ws = Path(tmp.name)
-        self.home = self.ws / "home"
-        self.project = self.ws / "project"
+        root = Path(tmp.name)
+        self.ws = root / "ws"
+        self.ws.mkdir()
+        self.home = root / "home"
+        self.project = root / "plugin-clone"
         (self.project / "skills" / "a").mkdir(parents=True)
+        (self.project / "harness" / "checks").mkdir(parents=True)
+        shutil.copy2(HARNESS / "checks" / "fixed_tag.sh", self.project / "harness" / "checks" / "fixed_tag.sh")
+        shutil.copy2(HARNESS / "py", self.project / "harness" / "py")
         (self.project / "agents").mkdir()
         self.home.mkdir()
         (self.ws / "docs").mkdir()
@@ -57,7 +62,7 @@ class FixedTagTest(unittest.TestCase):
         return inst
 
     def run_script(self) -> tuple[int, str]:
-        result = subprocess.run(["bash", str(SCRIPT)], cwd=self.ws, capture_output=True, text=True,
+        result = subprocess.run(["bash", str(self.project / "harness" / "checks" / "fixed_tag.sh")], cwd=self.ws, capture_output=True, text=True,
                                 env=os.environ | {"HOME": str(self.home), "GIT_CONFIG_NOSYSTEM": "1"})
         return result.returncode, result.stdout + result.stderr
 

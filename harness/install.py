@@ -1,7 +1,7 @@
 """과제 설정에 적힌 저장소마다 하네스를 건다.
 
-    python project/harness/install.py docs/project.toml          # 걸기
-    python project/harness/install.py docs/project.toml --remove # 풀기
+    python <Plugin clone>/harness/install.py docs/project.toml          # 걸기
+    python <Plugin clone>/harness/install.py docs/project.toml --remove # 풀기
 
 workspace는 project.toml이 든 폴더의 상위 폴더다. 저장소 로컬 git 설정만 바꾸고
 작업 트리는 건드리지 않는다.

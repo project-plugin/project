@@ -50,4 +50,4 @@ sequenceDiagram
 | 제약과 미결 사항 | |
 | 설계 색인 | |
 | 저장소 사이 계약 | |
-| 작업 방식 | `../project/AGENTS.md` |
+| 작업 방식 | 문서 저장소 `work-method/AGENTS.md`(원본 Plugin `AGENTS.md`) |

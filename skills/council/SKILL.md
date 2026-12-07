@@ -5,7 +5,7 @@ description: 마스터 AI로서 검토 단계(L0 실행·L1 검토·L2 검증·L
 
 # 검토 단계와 회의 진행 (마스터)
 
-원본은 작업 방식 폴더의 `council/`이다(workspace에서는 보통 `../project/council/`). 먼저 `council/README.md`("단계 고르기")와 `council/meeting.md`를 읽는다. 근거 형식은 `council/evidence.md`, 반론자 호출은 `council/isolation.md`, 기록은 `council/minutes.md`다.
+원본은 작업 방식 폴더의 `council/`이다(이 스킬 폴더의 두 단계 위 Plugin 루트). 먼저 `council/README.md`("단계 고르기")와 `council/meeting.md`를 읽는다. 근거 형식은 `council/evidence.md`, 반론자 호출은 `council/isolation.md`, 기록은 `council/minutes.md`다.
 
 1. **단계 판단**: 고르는 순서와 판단 신호로 단계(L0~L3)와 표시(확인 먼저·긴급·⚠)를 정하고, 이유와 함께 한 줄로 밝힌 뒤 **답을 기다리지 않고** 진행한다. 저장소 수만으로 올리지 않는다. 애매하면 낮게 시작하고 조건이 드러나면 올린다. ⚠와 계약 변경은 낮추지 않는다. 사용자가 지정하면 따른다.
    - L0: 혼자 한다. L1: 역할 1~2명에게 결과물 검토만 받는다. 확인 먼저: 물어볼 것 목록을 올리고 멈춘다. ⚠: 영향 목록을 보여 주고 승인받은 뒤 실행한다.
