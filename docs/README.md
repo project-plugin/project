@@ -9,6 +9,7 @@ Plugin 자신의 설계·결정·기록을 둔다. 고객 과제 문서는 여�
 - Plugin 자신을 고칠 때 hook과 verify는 [project.toml](project.toml)을 읽는다(`git config project.config` = `docs/project.toml`).
 - Plugin에는 마일스톤·워크 패키지가 없다. 워크 패키지는 Plugin을 쓰는 고객 과제 안에만 있다. 그래서 원장·계획 파일·판 고정 키를 두지 않는다.
 - 변경은 issue → branch → MR 순서다([Git 절차](../rules/git-workflow.md)). MR은 사람이 merge한다.
+- 규칙 파일을 바꾸면 MR 전에 `[verify]`와 [강제 장치 표](../README.md#강제-장치)의 `stage_read.py` 검사를 돌려 결과를 MR 설명에 적는다. 어디서 시작할지는 [README](../README.md)의 입구 표를 본다.
 - 고객 과제의 설정 견본은 [templates/project.toml](../templates/project.toml)이다. 이 파일과 섞지 않는다.
 
 ## 폴더

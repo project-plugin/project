@@ -1,7 +1,7 @@
 # 설계 요청서: <제목>
 
 - 작성: <YYYY-MM-DD>, <작성자>
-- 넘기는 법: `/project:milestone <이 파일 경로>`
+- 넘기는 법: <SKILL.md 진행 7에서 고른 경로. 예: `/project:intake <이 파일 경로>` / `/project:council <이 파일 경로>`>
 - 과제 설정: <project.toml 경로>
 
 ## 0. 요청 원문

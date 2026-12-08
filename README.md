@@ -35,6 +35,17 @@
 | 새로 정할 것이 있는데 사람이 안을 만들어 왔다 | **council L2 검증** |
 | 결과가 merge돼야 한다 (기능·모델 구현) | **milestone** (0단계에서 council 단계 판단, 승인된 안이면 L1) |
 
+들어갈 때는 가진 것에 맞는 입구를 고른다. 들어간 뒤의 단계 안내는 `run`·`milestone`이 한다.
+
+| 가진 것·원하는 것 | 시작 | 건너뛰는 것 |
+| --- | --- | --- |
+| 막연한 요청 | `brief` → merge가 필요하면 `/project:intake <요청서>`, 결정만 필요하면 `/project:council <요청서>` | - |
+| 설계 문서·안이 이미 있고 merge까지 간다 | `/project:intake <설계 문서>` (brief를 "그냥 진행"으로 거부) | brief |
+| 회의·검증만 열고 싶다 | `/project:council <안건>` (워크 패키지·init 검사 없이 돎) | brief, 워크 패키지 |
+| 화면 시안만 | `ui-mockup` | 워크 패키지 |
+| 워크 패키지 없이 구현 저장소 수정 하나를 merge 전 리뷰·QA까지 | [짧은 경로](milestone/short-path.md) (고치기 전에 시나리오를 올림. 이미 연 MR은 새 MR로 옮김) | 워크 패키지 |
+| 멈춘 워크 패키지 | `/project:milestone 이어서 <slug>` | - |
+
 되돌리기 어렵거나 비용이 큰 일(데이터·파일 삭제, 인프라 변경, 고객에게 나가는 산출물)은 어느 단계든 **⚠ 사람 승인**을 한 번 받는다. 단계 기준의 원본은 [단계 고르기](council/README.md#단계-고르기)다. 방향이 열려 있으면 council(L3)로 먼저 정하고 그 결론으로 milestone을 시작한다.
 
 ## 새 과제에 붙이기
@@ -67,7 +78,7 @@
 | `milestone` | 멈춘 워크 패키지를 `이어서 <slug>`로 복원해 입구 스킬로 넘김. 새 안건은 `intake`로 넘김 |
 | `council` | 검토 단계 판단과 L2 검증·L3 회의 |
 | `ui-mockup` | 화면 시안 HTML → PNG → 검토용 PPT |
-| `brief` | 대충 말한 요청을 현재 문서·코드에 근거한 설계 요청서로 바꿔 `[docs] briefs`에 저장. 요청서가 아닌 안건이면 `intake`가 부른다. 요청서는 `/project:intake <요청서 경로>`로 넘긴다 |
+| `brief` | 대충 말한 요청을 현재 문서·코드에 근거한 설계 요청서로 바꿔 `[docs] briefs`에 저장. 요청서가 아닌 안건이면 `intake`가 부른다. 요청서는 merge가 필요하면 `/project:intake`, 결정만 필요하면 `/project:council`로 넘긴다 |
 | `plan` | 과제 계획 점검과 계획 파일·GitLab·로컬 PM 연결 |
 | `init` | 새 과제의 설정·문서·양식·하네스 셋팅, 승인 뒤 원격 셋팅(라벨·`dev`·보호·셋팅 MR), `--check` 셋팅 검사 |
 | `integration-test` | 개발을 다 마친 뒤 사용자가 직접 불러 여러 영역을 함께 띄워 시험하고 결과를 `integration-tests.md`에 남긴다(워크 패키지는 부르지 않음) |
