@@ -285,7 +285,11 @@ class HostAndStartTests(Base):
         path.write_text("## zz\n\nzz\n", encoding="utf-8")
         before = path.read_bytes()
         result = self.invoke()
-        self.assertFalse(any(FORMS["glab"][0] in line for line in self.lines(result)))
+        self.assertFalse(any(".gitlab/" in line or ".github/" in line for line in self.lines(result)))
+        self.assertEqual(path.read_bytes(), before)
+        # 3.2: an untracked old form is not a setup file, so 3.5 counts it as outside the targets.
+        result = self.approve()
+        self.assertIn("사람 몫 repo-a: 작업 트리 정리 뒤 다시 부름 (1건)", self.lines(result))
         self.assertEqual(path.read_bytes(), before)
 
 
