@@ -157,7 +157,7 @@ flowchart LR
 | 짧은 경로 | 워크 패키지 밖에서 마스터가 연 구현 저장소 MR의 merge 전 QA 절차. 시나리오 먼저 → 실행 → 코드 리뷰·QA 판정(격리 호출) → MR 본문 블록 → `draft_gate.py --short-path`. hotfix는 merge 뒤 사후 QA | Markdown | `milestone/short-path.md`, `council/isolation.md` |
 | 화면 시안 도구 | 시안 HTML → PNG(256색으로 줄이되 시안 CSS의 토큰 색은 그대로 둠) → 검토용 PPT. PPT를 쓴 직후 과제 설정의 파일 크기 상한과 견줌 | Playwright(Python), Pillow, Node.js | `tools/mockup/` (`shoot.py`, `shrink.py`, `build-deck.js`, `size_check.py`) |
 | 견본 | `project.toml`(`[plugin] fixed_tag`, `[docs] observations`, `[plan]` 자리 포함, `[git] protected_branches` 기본 `main`·`dev`), 개인 설정 `user.toml`(담당자, 봇 토큰 키체인 항목 이름, PM 로그인 키체인 항목 이름·사용자 이름)·`models.toml`, 톤앤매너, 시안 틀(사용자·과업, 흐름, 장면 표, 과업 워크스루 절), ModuOps 디자인 시스템, 과제 문서 견본 `templates/docs/`(지시 파일 `CLAUDE.md`·`AGENTS.md`, 작업 지도 `SITEMAP.md`, git 값 문서 `operations/git-workflow.md`)·`templates/repo/`(구현 저장소 `CLAUDE.md`·`AGENTS.md`, `forms/`의 이슈 양식 셋·MR 양식은 마스터가 issue·MR 본문과 셋팅 MR 본문의 원본으로 씀, 저장소에는 복사하지 않음(ADR-021)). 과제 문서 견본에는 값 없이 키 이름·Plugin 규칙 절 링크·`<사람이 채움>` 절만 있다 | TOML, Markdown, HTML·CSS | `templates/` |
-| plugin 매니페스트 | 툴이 plugin으로 읽는 이름·버전(0.11.0). Codex 매니페스트는 `skills/`만 가리킨다 | JSON | `.claude-plugin/`, `.codex-plugin/` |
+| plugin 매니페스트 | 툴이 plugin으로 읽는 이름·버전(0.12.0). Codex 매니페스트는 `skills/`만 가리킨다 | JSON | `.claude-plugin/`, `.codex-plugin/` |
 
 ## 3. 외부와 주고받는 것
 
@@ -183,6 +183,7 @@ flowchart LR
 
 | 날짜 | 변경 | 고친 절 | MR |
 | --- | --- | --- | --- |
+| 2026-12-09 | 매니페스트 0.12.0 | 2 | project#72 |
 | 2026-12-07 | 셋팅 도구 문서 저장소 판정이 `[docs]` 밖 설정 경로(`[plan] file` 등)도 허용, 매니페스트 0.11.0 | 2 | project!54 (판정 head e410250) |
 | 2026-12-07 | 셋팅 도구가 호스트(GitHub·GitLab)를 `origin`으로 자동 판정하고 승인 값 하나로 원격 쓰기(라벨·첫 커밋·`dev`·기본 branch·보호·셋팅 MR)를 하며 `--check`를 더함(`tools/init`이 한 파일에서 모듈 여섯으로), 이슈·MR 양식 견본, pre-commit branch 이름 검사, Python 실행기 `harness/py`, Git 절차 호스트 공통, 입구 스킬의 셋팅 검사 문장, 견본 `protected_branches`에 `dev`, 구성도·외부 상대(GitHub 추가) | 기준, 1, 2, 3 | project!51 (판정 head 301dde2) |
 | 2026-12-02 | 셋팅 스킬 `init`과 초기 셋팅 도구 `tools/init/init.py`, 과제 문서 견본 `templates/docs`·`repo`, 헌법 시작 순서 예외, 구조 문서 L2·`템플릿` 행, 하네스 설치의 이전 hook 경로 보존·복원과 실패 exit, 외부 상대(셋팅 답·보고, GitLab 라벨 쓰기, 과제 설정·개인 설정 만들기), 용어, 매니페스트 0.10.0. 산출물 리뷰 r1 반영(승인은 스킬 절차·도구는 인자 비교만, 라벨 검색 첫 페이지 한계, 작업 지도 조건) | 기준, 1, 2, 3 | project!49, !50 (판정 head 29059d4, !49는 갈음) |
