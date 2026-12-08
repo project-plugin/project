@@ -7,7 +7,7 @@
 - 영역 설계: [project Plugin 설계](README.md)
 - 요구사항: 채우지 않음 — 작업 방식(Plugin) 영역 요청
 - 읽는 계약: 과제 설정 `project.toml`(키 이름만, 새 키 없음), GitLab API(`user`, `groups/<그룹>`, `groups/<그룹>/labels`, `projects/<경로>`, `projects/<id>/protected_branches`, `projects/<id>/repository/branches`, `projects/<id>/issues`, `projects/<id>/merge_requests`), GitHub REST(`user`, `repos/<o>/<r>`, `repos/<o>/<r>/labels`, `repos/<o>/<r>/branches/<b>/protection`, `repos/<o>/<r>/git/refs`, `repos/<o>/<r>/issues`, `repos/<o>/<r>/pulls`)
-- 변경 예상 지점: CP-30(새), CP-31(새), CP-29(뜻 바뀜: "안내만"에서 셋팅 커밋·원격 설정이 빠짐), CP-28(견본 목록에 양식 추가), CP-17(그대로)
+- 변경 예상 지점: CP-30(새), CP-31(새), CP-29(뜻 바뀜: "안내만"에서 셋팅 커밋·원격 설정이 빠짐), CP-28(견본 목록에 양식 추가, ADR-021로 되돌림), CP-17(그대로)
 - ADR: [ADR-020](../../adr/ADR-020-plugin-host-adapter-and-setup-writes.md), [ADR-021](../../adr/ADR-021-plugin-group-docs-repo.md)(2026-12-08: 저장소별 양식 제거, issue #71)
 - 근거: [요청서](../../briefs/2026-12-05-plugin-init-layout.md) R1~R5, [L2 리포트](../../meetings/2026-12-05-plugin-init-layout/report.md) 지적 묶음 A~K·5절 사용자 결정
 - 고치는 기존 명세: [F-PL-24](F-PL-24.md)의 다음 결정은 이 명세가 갈음한다. 그 밖의 F-PL-24 동작(질문·답 파일, 있는 파일 비교 3.3, `install.py` 호출 3.5, 끝 보고 줄 형식 3.8, 토큰 미출력)은 그대로다.
@@ -68,7 +68,7 @@
 - **문서 저장소 판정(새 시작 못 함 조건):** 문서 저장소의 추적 파일(`git ls-files`, 커밋 0이면 빈 목록) 최상위 항목이 아래 허용 집합 밖이면 exit 2 `문서 저장소에 구현 파일: <항목, …>`(최대 5개, 이름 순, 넘으면 `외 <n>개`).
   - 허용 집합: `project.toml`, `AGENTS.md`, `CLAUDE.md`, `SITEMAP.md`, `README.md`, `.gitignore`, `.gitattributes`, `.gitlab`, `.github`, `.gitlab-ci.yml`, `work-method`(작업 방식 사본, F-PL-24 2.2·#69), 과제 설정 `[docs]` 값들의 최상위 폴더·파일 이름(`<docs>/` 앞머리를 뗀 첫 조각), 과제 설정의 다른 표 문자열 값 중 `<docs>/`로 시작하는 것(예: `[plan] file`)의 같은 조각, 새로 만들 때는 견본 `[docs]` 기본값의 같은 조각.
   - 예: digital-world(문서 저장소 = 코드 저장소)는 `unity`, `tools` 등이 걸려 exit 2.
-- **양식:** init은 저장소에 issue·MR 양식 파일을 쓰지 않는다([ADR-021](../../adr/ADR-021-plugin-group-docs-repo.md), R10). issue·MR은 마스터가 Plugin 원본 `<P>/templates/repo/forms/`(issue 3개, MR 1개, 호스트와 무관한 같은 본문)에서 본문을 만든다(`rules/git-workflow.md` 7절). 셋팅 issue·MR 본문(3.5)도 이 원본을 쓴다. 저장소에 예전 양식이 있어도 init은 읽지도 보고하지도 않는다(`.gitlab`·`.github`는 문서 저장소 허용 집합에 그대로 둔다).
+- **양식:** init은 저장소에 issue·MR 양식 파일을 쓰지 않는다([ADR-021](../../adr/ADR-021-plugin-group-docs-repo.md), R10). issue·MR은 마스터가 Plugin 원본 `<P>/templates/repo/forms/`(issue 3개, MR 1개, 호스트와 무관한 같은 본문)에서 본문을 만든다(`rules/git-workflow.md` 7절). 셋팅 issue·MR 본문(3.5)도 이 원본을 쓴다. 저장소에 커밋된 예전 양식은 init이 읽지도 보고하지도 않는다(`.gitlab`·`.github`는 문서 저장소 허용 집합에 그대로 둔다). 커밋되지 않은 예전 양식은 셋팅 대상이 아니라 3.5 작업 트리 조건대로 대상 밖 변경으로 세어 `사람 몫 <저장소>: 작업 트리 정리 뒤 다시 부름 (<n>건)`이 된다.
   - MR 양식 본문에는 `Closes #`, `영역 산출물:` 줄, `설계에 추가한 결정` 절이 있다(문장 원본은 `rules/git-workflow.md` 5절, 양식은 그 절을 링크하고 칸만 둔다).
   - issue 양식은 `milestone/templates/repo-issue.md`의 절 제목을 그대로 쓴다(feature). bugfix·chore는 그 부분집합이다.
 
@@ -227,7 +227,7 @@ F-PL-24 3.8 줄 형식에 다음을 더한다. `만듦`·`건너뜀` 낱말은 �
 ### 3.12 기존 과제 적용 순서
 
 - 이 기능이 든 Plugin으로 갱신하면 C1 때문에 셋팅이 덜 된 과제(예: `dev`·보호가 없는 저장소)는 입구 스킬이 멈춘다. 이것은 의도한 동작이다(R3).
-- 기존 과제의 순서: Plugin 갱신 → `/project:init`(파일은 `건너뜀`, dev·보호만 계획) → 승인 → 셋팅 MR merge(사람) → `--check` exit 0 → 워크 패키지 시작. hyunwoo는 이 워크 패키지 8단계 merge 뒤 이 순서를 밟는다(기록 할 일).
+- 기존 과제의 순서: Plugin 갱신 → `/project:init`(파일은 `건너뜀`, dev·보호만 계획) → 승인 → 셋팅 MR merge(사람) → `--check` exit 0 → 워크 패키지 시작. 이미 깔린 예전 양식은 저장소별 MR로 지운다(ADR-021, 이 순서와 무관하게 셋팅을 막지 않음). hyunwoo는 이 워크 패키지 8단계 merge 뒤 이 순서를 밟는다(기록 할 일).
 
 ## 4. 경계와 예외
 
@@ -273,7 +273,7 @@ F-PL-24 3.8 줄 형식에 다음을 더한다. `만듦`·`건너뜀` 낱말은 �
 | `F-PL-26-AC16` | 규칙 문장 | SKILL.md에 S3·S5 새 문장(글자 그대로), `--approve-group` 0. `milestone/README.md`에 C1 문장 1회, 다른 파일에 C1 문장 0. git-workflow에 `호스트 명령` 절·`GitHub에서 지원하지 않는 것` 절, "GitLab 기준이다" 0. README 강제 장치 표에 branch 이름 형식 행. `sh harness/py harness/checks/stage_read.py --root .` exit 0, `중복:` 줄 0 | 테스트 | `test_f_pl_26_ac16_*` |
 | `F-PL-26-AC17` | 실제 호스트 | 호스트마다 새 저장소 2개(문서용 커밋 0, 구현용 README 커밋 1개). GitLab은 시험 그룹, GitHub은 사용자 무료 계정 private. 저장소 만들기·지우기·merge는 사용자 승인 뒤 마스터(GitHub 쓰기 포함 — 승인 문구를 기록). 1회차 → 승인 → 2회차 → `--check` exit 3(`셋팅 MR merge 전`) → 셋팅 MR merge → `--check` exit 0 → 다시 돌림 원격 쓰기 0. GitHub 보호는 `사람 몫 보호 … (403)`. 원격 쓰기는 PATH 앞 기록용 래퍼(실행자가 `$RUN`에 만듦, 인자를 로그에 남기고 실제 CLI로 넘김) 로그로 잰다 | QA 시나리오 | `F-PL-26-qa.md` |
 | `F-PL-26-AC18` | 4절 경계 | (a) `origin` 없음: 원격 쓰기 0, `사람 몫 <저장소>: origin 없음`, exit 0. (b) 가짜 `auth status` exit 1: `조회 미확인 (<gh\|glab> 인증 없음)`, 원격 쓰기 0, exit 0. (c) `protected_branches = ["main"]`: exit 2 `protected_branches에 dev 없음`. (d) `--check --approve x`: exit 2. (e) 기본 branch 쓰기 403: `실패 기본 branch`, 그 저장소 보호·셋팅 MR 0, exit 1. (f) Plugin 저장소가 `repos`에 있음: Plugin 저장소로 가는 원격 쓰기 0, 그 저장소 커밋·ref 쓰기 0, 양식 만듦 0 | 테스트 | `test_f_pl_26_ac18_*` |
-| `F-PL-26-AC19` | F-PL-24 회귀 | `sh harness/py -m unittest harness.tests.test_f_pl_24` exit 0. 갈음된 F-PL-24 AC11("커밋 안 함")·AC15(S3·S5 옛 문장) 테스트는 이 명세 AC4·AC16 기준으로 바뀌고, 그 밖의 F-PL-24 테스트는 고치지 않음(`git diff -W <dev merge-base> -- harness/tests/test_f_pl_24.py`에서 바뀐 줄(`+`·`-`)을 담은 `def test_*` 이름 집합 ⊆ 허용 목록: `test_f_pl_24_ac2_repeat_and_all_labels_present`, `test_f_pl_24_ac5_reject_incomplete_approval`, `test_f_pl_24_ac7_label_read_error_does_not_propose_writes`, `test_f_pl_24_ac8_approval_and_posts`, `test_f_pl_24_ac8_reject_changed_approval_inputs`, `test_f_pl_24_ac11_no_commits_and_repo_specific_advice`, `test_f_pl_24_ac11_default_branch_uses_origin_repository_path`, `test_f_pl_24_ac15_plugin_documentation_and_budgets`. 승인 인자를 만드는 도우미 함수(`approvals`), 모듈 상수 `EXPECTED_FILES`(3.2 양식 경로 추가), 새 도우미 `bare_origin`, `harness/tests/.gitattributes`(`*.py diff=python`)도 바꿀 수 있다). 테스트 결과 줄은 `test_f_pl_26_ac19_*`(F-PL-24 묶음을 `sh harness/py`로 돌림) | 테스트 | `test_f_pl_24` 전체, 4단계 리뷰어가 diff 확인 |
+| `F-PL-26-AC19` | F-PL-24 회귀 | `sh harness/py -m unittest harness.tests.test_f_pl_24` exit 0. 갈음된 F-PL-24 AC11("커밋 안 함")·AC15(S3·S5 옛 문장) 테스트는 이 명세 AC4·AC16 기준으로 바뀌고, 그 밖의 F-PL-24 테스트는 고치지 않음(`git diff -W <dev merge-base> -- harness/tests/test_f_pl_24.py`에서 바뀐 줄(`+`·`-`)을 담은 `def test_*` 이름 집합 ⊆ 허용 목록: `test_f_pl_24_ac2_repeat_and_all_labels_present`, `test_f_pl_24_ac5_reject_incomplete_approval`, `test_f_pl_24_ac7_label_read_error_does_not_propose_writes`, `test_f_pl_24_ac8_approval_and_posts`, `test_f_pl_24_ac8_reject_changed_approval_inputs`, `test_f_pl_24_ac11_no_commits_and_repo_specific_advice`, `test_f_pl_24_ac11_default_branch_uses_origin_repository_path`, `test_f_pl_24_ac15_plugin_documentation_and_budgets`. 승인 인자를 만드는 도우미 함수(`approvals`), 모듈 상수 `EXPECTED_FILES`(3.2 양식 경로 추가 뒤 ADR-021로 제거), 새 도우미 `bare_origin`, `harness/tests/.gitattributes`(`*.py diff=python`)도 바꿀 수 있다). 테스트 결과 줄은 `test_f_pl_26_ac19_*`(F-PL-24 묶음을 `sh harness/py`로 돌림) | 테스트 | `test_f_pl_24` 전체, 4단계 리뷰어가 diff 확인 |
 
 ### 5.1 외부 도구 출력 줄
 

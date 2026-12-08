@@ -28,7 +28,6 @@ FORMS = {
     "gh": [".github/ISSUE_TEMPLATE/feature.md", ".github/ISSUE_TEMPLATE/bugfix.md",
            ".github/ISSUE_TEMPLATE/chore.md", ".github/pull_request_template.md"],
 }
-SOURCES = ["feature.md", "bugfix.md", "chore.md", "merge_request.md"]
 C1 = ("워크 패키지 입구 스킬은 시작할 때 `sh <P>/harness/py <P>/tools/init/init.py --workspace <workspace> --check`를 "
       "돌리고, exit 0이 아니면 그 줄과 `/project:init`을 안내하고 멈춘다. (표지 `C1`)")
 HOOK_LINE = "branch 이름이 규칙과 다름: {} (형식 <유형>/<issue 번호>-<계정>)"
