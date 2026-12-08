@@ -42,7 +42,7 @@ REPO_FILES = ("CLAUDE.md", "AGENTS.md")
 COPY_DIR = "work-method"
 COPY_FILES = {"AGENTS.md": "AGENTS.md", "rules/git-workflow.md": "git-workflow.md"}
 COPY_MARKER = "<!-- 원본: "
-PLUGIN_URL = "https://gitlab.am.micube.dev/kimsj/project/-/"
+PLUGIN_URL = "https://gitlab.am.micube.dev/project-plugin/project/-/"
 LINK = re.compile(r"(\]\()([^)\s]+)(\))")
 PERSONAL_FILES = ("user.toml", "models.toml")
 HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$")
@@ -420,21 +420,6 @@ def replace_copy(root: Path, path: Path, text: str, display: str, report: list[s
     report.append(f"실패 {display}")
 
 
-def write_forms(repos: list[Path], plugin: Path, forms: dict, report: list[str], candidates: dict) -> None:
-    """3.2: the issue and MR forms in every write target repository."""
-    head = git(plugin, "rev-parse", "HEAD").stdout.strip() or "미확인"
-    name = plugin_source(plugin)[0]
-    for repo in repos:
-        for source, output in forms.items():
-            body = template(f"repo/forms/{source}")
-            marker = f"<!-- 원본: {name}/templates/repo/forms/{source} @ {head} -->\n"
-            display = f"{repo.name}/{output}"
-            if not compare_form(repo / output, body, display, report):
-                save_file(repo, repo / output, marker + body, display, report)
-            if same_as_template(report, display):
-                candidates.setdefault(repo, []).append(output)
-
-
 def existing_difference(path: Path, body: str) -> str | None:
     """None when there is no regular file, "" when it equals `body` ignoring its source marker line, else the 다름 note."""
     if not path.is_file() or path.is_symlink():
@@ -444,15 +429,6 @@ def existing_difference(path: Path, body: str) -> str | None:
         return difference(body, existing.partition("\n")[2] if existing.startswith(COPY_MARKER) else existing) or ""
     except UnicodeError:
         return "(견본 절: 읽을 수 없음; 견본에 없는 절 0개)"
-
-
-def compare_form(path: Path, body: str, display: str, report: list[str]) -> bool:
-    """Report an existing form as 건너뜀 or 다름, ignoring its source marker line. False when there is none."""
-    changed = existing_difference(path, body)
-    if changed is None:
-        return False
-    report.append(f"다름 {display} {changed}" if changed else f"건너뜀 {display}")
-    return True
 
 
 def git_repos(workspace: Path, names: list[str], report: list[str]) -> list[Path]:
@@ -681,7 +657,6 @@ def initialize(args: argparse.Namespace, run: dict, report: list[str]) -> None:
     targets = write_targets(repos, plugin)
     candidates = write_documents(docs, repos, plugin, settings, report)
     write_copies(docs, plugin, args.update_copy, report, candidates[docs])
-    write_forms(targets, plugin, adapter_for(run["host"]).forms, report, candidates)
     if config_kept:
         candidates[docs].insert(0, "project.toml")
     write_personal(run["answers"], report)
@@ -705,14 +680,14 @@ def find_config(workspace: Path) -> Path:
     return found[0]
 
 
-def expected_files(docs: Path, repo: Path, settings: dict, forms: dict) -> list[str]:
+def expected_files(docs: Path, repo: Path, settings: dict) -> list[str]:
     if repo != docs:
-        return [*REPO_FILES, *forms.values()]
+        return list(REPO_FILES)
     sitemap = sitemap_path(docs, settings)
     names = ["project.toml", *(name for name in DOC_FILES if name != SITEMAP_FILE)]
     if sitemap.resolve().is_relative_to(docs.resolve()):
         names.insert(3, Path(os.path.relpath(sitemap, docs)).as_posix())
-    return [*names, *(f"{COPY_DIR}/{name}" for name in COPY_FILES.values()), *forms.values()]
+    return [*names, *(f"{COPY_DIR}/{name}" for name in COPY_FILES.values())]
 
 
 def setup_check(args: argparse.Namespace) -> int:
@@ -729,7 +704,6 @@ def setup_check(args: argparse.Namespace) -> int:
     settings = load_toml(config, "project.toml")
     names = validate_settings(settings)
     host, _ = detect_host(docs, settings)
-    forms = adapter_for(host).forms
     targets, lines = {}, []
     for name in names:
         repo = workspace / name
@@ -738,7 +712,7 @@ def setup_check(args: argparse.Namespace) -> int:
         if not is_git_repo(repo):
             lines.append(f"셋팅 안 됨 {name}: 폴더 없음")
             continue
-        targets[repo] = expected_files(docs, repo, settings, forms)
+        targets[repo] = expected_files(docs, repo, settings)
     lines += check(not implementation_items(docs, settings), docs, targets, PLUGIN, config, host)
     if lines != ["셋팅 됨"] and "셋팅 됨" in lines:
         lines.remove("셋팅 됨")

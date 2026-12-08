@@ -1,6 +1,6 @@
 ---
 name: init
-description: 새 과제 초기 셋팅(설정·docs 기본 문서·지시 파일·양식·hook·원격 셋팅). "/project:init" 요청에 쓴다.
+description: 새 과제 초기 셋팅(설정·docs 기본 문서·지시 파일·hook·원격 셋팅). "/project:init" 요청에 쓴다.
 ---
 
 # 새 과제 초기 셋팅
