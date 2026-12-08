@@ -271,31 +271,22 @@ class HostAndStartTests(Base):
         (self.ws / "docs/unity/a.cs").write_text("zz\n", encoding="utf-8")
         self.assertNotEqual(self.invoke(expected=None).returncode, 2)
 
-    def test_f_pl_26_ac3_forms_per_host(self):
-        head = self.git(PLUGIN, "rev-parse", "HEAD").stdout.strip()
+    def test_f_pl_26_ac3_no_forms(self):
+        # ADR-021: init writes no issue or MR forms and leaves an existing one alone, unreported.
         for cli in ("gh", "glab"):
             with self.subTest(cli=cli):
                 self.workspace(cli)
                 result = self.invoke()
                 for repo in ("docs", "repo-a"):
-                    for source, output in zip(SOURCES, FORMS[cli]):
-                        self.assertIn(f"만듦 {repo}/{output}", self.lines(result))
-                        text = (self.ws / repo / output).read_bytes().decode("utf-8")
-                        first, _, body = text.partition("\n")
-                        self.assertEqual(first, f"<!-- 원본: project/templates/repo/forms/{source} @ {head} -->")
-                        self.assertEqual(body.encode(), (PLUGIN / "templates/repo/forms" / source).read_bytes())
-                mr = (self.ws / "docs" / FORMS[cli][3]).read_text(encoding="utf-8")
-                self.assertIn("Closes #", mr)
-                self.assertIn("영역 산출물:", mr)
-                other = {"gh": "glab", "glab": "gh"}[cli]
-                self.assertFalse(any((self.ws / "docs" / path).exists() for path in FORMS[other]))
+                    self.assertFalse(any((self.ws / repo / path).exists() for forms in FORMS.values() for path in forms))
+                self.assertFalse(any(".gitlab/" in line or ".github/" in line for line in self.lines(result)))
         self.workspace("glab")
         path = self.ws / "repo-a" / FORMS["glab"][0]
         path.parent.mkdir(parents=True)
         path.write_text("## zz\n\nzz\n", encoding="utf-8")
         before = path.read_bytes()
         result = self.invoke()
-        self.assertEqual(sum(line.startswith(f"다름 repo-a/{FORMS['glab'][0]} ") for line in self.lines(result)), 1)
+        self.assertFalse(any(FORMS["glab"][0] in line for line in self.lines(result)))
         self.assertEqual(path.read_bytes(), before)
 
 
@@ -383,7 +374,7 @@ class PlanTests(Base):
         self.assertEqual(self.git(repo, "log", "-1", "--format=%s").stdout.strip(), f"[#{issue}] chore: 과제 체계 셋팅 (init)")
         self.assertEqual(self.git(repo, "branch", "--show-current").stdout.strip(), f"chore/{issue}-{ACCOUNT}")
         files = self.git(repo, "show", "--name-only", "--format=", "HEAD").stdout.split()
-        self.assertCountEqual(files, ["CLAUDE.md", "AGENTS.md", *FORMS["glab"]])
+        self.assertCountEqual(files, ["CLAUDE.md", "AGENTS.md"])
         self.workspace("glab")
         hooks = self.root / f"block-{self.ws.name}"
         hooks.mkdir()
@@ -443,21 +434,19 @@ class PlanTests(Base):
             self.assertTrue(any(kind in line for line in joined), kind)
         self.assertTrue(any(line.startswith("만듦 MR repo-b !") for line in self.lines(result)))
         self.assertTrue(any(line.startswith("만듦 커밋 repo-b ") for line in self.lines(result)))
-        # gh: a clean repository whose only change is the new .github/ folder is committed
+        # gh: a clean repository whose only change is one new setup file is committed
         self.workspace("gh", repos=("docs", "repo-a"))
         repo = self.ws / "repo-a"
         self.invoke()
-        self.git(repo, "add", "AGENTS.md", "CLAUDE.md")
+        self.git(repo, "add", "AGENTS.md")
         # Fixture state from before init: written without the hooks init just connected.
         self.git(repo, "-c", "core.hooksPath=", "commit", "-q", "-m", "zz agent files")
         self.git(repo, "push", "-q", "origin", "main")
-        self.assertEqual({p.split("/")[0] for p in self.git(repo, "status", "--porcelain", "--untracked-files=all").stdout.split()[1::2]},
-                         {".github"})
+        self.assertEqual(self.git(repo, "status", "--porcelain", "--untracked-files=all").stdout.split()[1::2], ["CLAUDE.md"])
         result = self.approve()
         self.assertTrue(any(line.startswith("만듦 커밋 repo-a ") for line in self.lines(result)))
         committed = self.git(repo, "show", "--name-only", "--format=", "HEAD").stdout.split()
-        self.assertIn(".github/pull_request_template.md", committed)
-        self.assertTrue(all(path.startswith(".github/") for path in committed), committed)
+        self.assertEqual(committed, ["CLAUDE.md"])
         self.assertEqual(self.git(repo, "status", "--porcelain", "--untracked-files=all").stdout, "")
         self.assertTrue(any(line.startswith("만듦 PR repo-a #") for line in self.lines(result)))
 
@@ -626,7 +615,7 @@ class CheckTests(Base):
             (lambda: self.git(self.bare("repo-a"), "symbolic-ref", "HEAD", "refs/heads/main"), "셋팅 안 됨 repo-a: 기본 branch main",
              lambda: self.git(self.bare("repo-a"), "symbolic-ref", "HEAD", "refs/heads/dev")),
             (lambda: self.git(self.bare("repo-a"), "update-ref", "refs/heads/dev", "main"),
-             f"셋팅 안 됨 repo-a: dev에 없음 CLAUDE.md, AGENTS.md, {', '.join(FORMS['glab'])}", None),
+             "셋팅 안 됨 repo-a: dev에 없음 CLAUDE.md, AGENTS.md", None),
         ]
         for change, line, undo in cases:
             with self.subTest(line=line):

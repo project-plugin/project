@@ -46,7 +46,6 @@ class Host:
 
     name = cli = mr_word = mr_mark = ""
     token_names: tuple[str, ...] = ()
-    forms: dict[str, str] = {}
 
     def __init__(self, host: str):
         self.host = host.lower()
@@ -110,14 +109,6 @@ class GitLab(Host):
     name, cli, mr_word, mr_mark = "GitLab", "glab", "MR", "!"
     token_names = ("GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN")
     number_key = "iid"
-    # CP-28: the form folder is a host value; templates/repo/forms holds the one source.
-    forms = {
-        "feature.md": ".gitlab/issue_templates/feature.md",
-        "bugfix.md": ".gitlab/issue_templates/bugfix.md",
-        "chore.md": ".gitlab/issue_templates/chore.md",
-        "merge_request.md": ".gitlab/merge_request_templates/default.md",
-    }
-
     @staticmethod
     def project(path: str) -> str:
         return f"projects/{quote(path, safe='')}"
@@ -219,14 +210,6 @@ class GitHub(Host):
     name, cli, mr_word, mr_mark = "GitHub", "gh", "PR", "#"
     token_names = ("GH_TOKEN", "GITHUB_TOKEN")
     number_key = "number"
-    # CP-28: the form folder is a host value; templates/repo/forms holds the one source.
-    forms = {
-        "feature.md": ".github/ISSUE_TEMPLATE/feature.md",
-        "bugfix.md": ".github/ISSUE_TEMPLATE/bugfix.md",
-        "chore.md": ".github/ISSUE_TEMPLATE/chore.md",
-        "merge_request.md": ".github/pull_request_template.md",
-    }
-
     def git_data(self, endpoint: str) -> tuple[int, object]:
         # A repository with no commits answers git/ref and git/trees reads with 409: same as not there.
         status, data = self.get(endpoint)

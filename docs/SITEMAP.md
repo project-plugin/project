@@ -22,7 +22,7 @@
 | 에이전트 토큰 | [F-PL-10](design/project-plugin/F-PL-10.md) → [ADR-011](adr/ADR-011-project-plugin-agent-token.md) | `rules/git-workflow.md` 6절 |
 | 계획 층 (계획 파일·WBS·GitLab·PM 연결) | [F-PL-14](design/project-plugin/F-PL-14.md) ~ [F-PL-19](design/project-plugin/F-PL-19.md) → [계획 파일 계약](contracts/plan.md) · [PM 연결 계약](contracts/pm-link.md) → [ADR-016](adr/ADR-016-project-plugin-planning-layer.md) | `tools/plan/`, `tools/wbs/`, `skills/plan/` |
 | 화면 QA | [F-PL-20](design/project-plugin/F-PL-20.md) | `milestone/screen-qa.md` |
-| 새 과제 초기 셋팅 | [F-PL-24](design/project-plugin/F-PL-24.md) · [F-PL-26](design/project-plugin/F-PL-26.md) → [ADR-020](adr/ADR-020-plugin-host-adapter-and-setup-writes.md) | `tools/init/`, `skills/init/` |
+| 새 과제 초기 셋팅 | [F-PL-24](design/project-plugin/F-PL-24.md) · [F-PL-26](design/project-plugin/F-PL-26.md) → [ADR-020](adr/ADR-020-plugin-host-adapter-and-setup-writes.md) · [ADR-021](adr/ADR-021-plugin-group-docs-repo.md) | `tools/init/`, `skills/init/` |
 | 지금 코드가 하는 일 | [산출물 6종](design/project-plugin/deliverables/architecture.md) → [프로그램](design/project-plugin/deliverables/programs.md) · [매뉴얼](design/project-plugin/deliverables/manual.md) | `docs/design/project-plugin/deliverables/` |
 | 어긴 지시문·실수 남기기 | [관찰](design/project-plugin/observations.md) | 한 행 더하기 |
 | 설계 요청서 쓰기 | [briefs/](briefs/) | `docs/briefs/<YYYY-MM-DD>-<slug>.md` |

@@ -47,11 +47,7 @@ EXPECTED_FILES = {
     # #69: the work-method copy that every CLAUDE.md imports instead of a plugin path.
     "docs/work-method/AGENTS.md", "docs/work-method/git-workflow.md",
     "~/.config/project/user.toml", "~/.config/project/models.toml",
-    # F-PL-26 3.2: the GitLab issue and MR forms in every write target repository.
-    *(f"{repo}/.gitlab/{form}" for repo in ("docs", "repo-a", "repo-b") for form in (
-        "issue_templates/feature.md", "issue_templates/bugfix.md", "issue_templates/chore.md",
-        "merge_request_templates/default.md",
-    )),
+    # ADR-021: no issue or MR forms in the repositories; the master writes bodies from the plugin forms.
 }
 FAKE_GLAB = r'''
 import json
@@ -633,7 +629,7 @@ class InitTests(unittest.TestCase):
             self.assert_links_resolve(self.docs / "work-method" / name)
             for link in re.findall(r"\]\(([^)]+)\)", body):
                 if link.startswith("https://"):
-                    self.assertTrue(link.startswith("https://gitlab.am.micube.dev/kimsj/project/-/"), link)
+                    self.assertTrue(link.startswith("https://gitlab.am.micube.dev/project-plugin/project/-/"), link)
         self.assertIn("](git-workflow.md)", self.read("docs/work-method/AGENTS.md"))
         self.assertIn("/-/blob/dev/rules/git-identity.md)", self.read("docs/work-method/git-workflow.md"))
         self.assertIn("/-/tree/dev/council/)", self.read("docs/work-method/AGENTS.md"))

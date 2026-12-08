@@ -119,7 +119,7 @@ GITLAB_TOKEN="$t" GIT_TERMINAL_PROMPT=0 git -c credential.helper= \
 
 ## 7. issue·MR 본문 입력
 
-Markdown 본문을 셸 인자로 직접 넣지 않는다. backtick, `$()`, 따옴표, 줄바꿈이 셸에서 바뀔 수 있다. 본문 파일은 그 저장소의 양식 파일(표의 "양식 폴더")을 복사해 시작한다. 양식이 없으면 템플릿에서 시작한다. 등록은 표의 "issue 만들기"·"MR 만들기"에 `-f "title=<제목>"`과 본문 파일 `-F "<본문 칸>=@issue.md"`(GitLab `description`, GitHub `body`)를 넘긴다.
+Markdown 본문을 셸 인자로 직접 넣지 않는다. backtick, `$()`, 따옴표, 줄바꿈이 셸에서 바뀔 수 있다. 본문 파일은 Plugin 원본 양식(`templates/repo/forms/`: issue `feature.md`·`bugfix.md`·`chore.md`, MR `merge_request.md`)을 복사해 시작한다. 저장소에는 양식 파일을 두지 않고, 예전 양식이 남아 있어도 쓰지 않는다. 등록은 표의 "issue 만들기"·"MR 만들기"에 `-f "title=<제목>"`과 본문 파일 `-F "<본문 칸>=@issue.md"`(GitLab `description`, GitHub `body`)를 넘긴다.
 
 제목은 `-f`(문자열 그대로)로 넘긴다. `-F`는 값을 JSON으로 해석하므로 `[#1] ...`처럼 `[`로 시작하는 제목이 오류가 난다. 본문 파일(`@file`)과 `true` 같은 값만 `-F`로 넘긴다.
 
@@ -138,7 +138,6 @@ Markdown 본문을 셸 인자로 직접 넣지 않는다. backtick, `$()`, 따�
 | 기본 branch 읽기 | `glab api --hostname <h> projects/<p>` → `default_branch` | `gh api repos/<o>/<r>` → `default_branch` |
 | issue 만들기 | `glab api --hostname <h> -X POST projects/<p>/issues` | `gh api -X POST repos/<o>/<r>/issues` |
 | MR 만들기 | `glab api --hostname <h> -X POST projects/<p>/merge_requests` | `gh api -X POST repos/<o>/<r>/pulls` (PR) |
-| 양식 폴더 | `.gitlab/issue_templates/`, `.gitlab/merge_request_templates/` | `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md` |
 | 쓰기 대상(승인 줄) | `<h>/<g>` | `github.com/<g>`(소유자) |
 | 트리 읽기 | `glab api --hostname <h> --paginate "projects/<p>/repository/tree?ref=<b>&recursive=true"` | `gh api "repos/<o>/<r>/git/trees/<b>?recursive=1"` |
 | dev 만들기 | `glab api --hostname <h> -X POST projects/<p>/repository/branches -f branch=dev -f ref=<SHA>` | `gh api -X POST repos/<o>/<r>/git/refs -f ref=refs/heads/dev -f sha=<SHA>` |
