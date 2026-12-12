@@ -190,3 +190,23 @@ class Sessions(unittest.TestCase):
 
     def test_ac08_writer_must_be_canonical(self):
         self.call("review", dict(self.review, writer="a "), 2)
+
+    def test_ac03_pending_review_keeps_paths_until_merge(self):
+        ledger = self.ledger
+        for stage, status in [
+            (4, "검수"),
+            (5, "MR"),
+            (6, "구동"),
+            (7, "QA"),
+            (8, "Ready"),
+        ]:
+            self.ledger = ledger.replace("2 | 대기", f"{stage} | {status}", 1)
+            self.b["paths"] = ["ui/form"]
+            self.assertEqual(self.actions()[1], "경로·자원 대기")
+            self.b["paths"] = ["export"]
+            self.assertEqual(self.actions()[1], "시작")
+        self.ledger = ledger.replace("2 | 대기 | |", "3 | 구현 | 버림 — 승인 |", 1)
+        self.assertEqual(self.actions()[:2], ["종료", "시작"])
+
+    def test_ac07_metric_typo(self):
+        self.assertIn("지표 이름", self.call("compare", {"B": {"minute": 10}}, 2))

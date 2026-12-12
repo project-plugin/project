@@ -110,11 +110,14 @@ def delta(a, b):
 def compare(data):
     pairs = [("A", "B"), ("B", "C"), ("C", "Cprime"), ("Cprime", "D")]
     require(data.keys() <= {"A", "B", "C", "Cprime", "D"}, "실험군 오류")
+    metrics = ("minutes", "tokens", "retries", "interventions", "defects")
+    for row in data.values():
+        require(isinstance(row, dict) and row.keys() <= set(metrics), "지표 이름 오류")
     result = {}
     for a, b in pairs:
         result[b + "-" + a] = {
             key: delta(data.get(a, {}).get(key), data.get(b, {}).get(key))
-            for key in ("minutes", "tokens", "retries", "interventions", "defects")
+            for key in metrics
         }
     return result
 

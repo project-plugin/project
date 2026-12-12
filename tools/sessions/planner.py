@@ -150,14 +150,14 @@ def readiness(row, info, tasks):
 MAX_ACTIVE = 2
 
 
-def blocked(name, inputs, active, failed, reserved, uncertain, recovering, limit):
+def blocked(name, inputs, active, held, reserved, uncertain, recovering, limit):
     if uncertain:
         return "소유 확인"
     if recovering and inputs[name]["state"] != "interrupted":
         return "복구 대기"
     if len(active) >= limit or len(reserved | {name}) > MAX_ACTIVE:
         return "상한 대기"
-    if any(conflict(inputs[name], other) for other in active + failed):
+    if any(conflict(inputs[name], other) for other in active + held):
         return "경로·자원 대기"
     return ""
 
@@ -165,21 +165,32 @@ def blocked(name, inputs, active, failed, reserved, uncertain, recovering, limit
 def schedule(tasks, inputs, parallel):
     running = [k for k, v in inputs.items() if v["state"] == "running"]
     occupied = [inputs[k] for k in running]
+    unfinished = {k for k, row in tasks.items() if not row["결과"]}
+    implementing = {k for k in unfinished if tasks[k]["단계"] == "3"}
     uncertain = any(
-        v["state"] == "unknown" or (tasks[k]["단계"] == "3" and v["state"] == "idle")
+        v["state"] == "unknown" or (k in implementing and v["state"] == "idle")
         for k, v in inputs.items()
     )
-    failed = [v for v in inputs.values() if v["state"] == "failed"]
+    # Work under review still owns its paths but is not an active implementation.
+    held = [
+        inputs[k]
+        for k in unfinished
+        if inputs[k]["state"] == "failed"
+        or (
+            tasks[k]["단계"] in {"4", "5", "6", "7", "8"}
+            and tasks[k]["상태"] != "merge"
+        )
+    ]
     recovering = any(v["state"] == "interrupted" for v in inputs.values())
     limit = MAX_ACTIVE if parallel and not recovering else 1
-    reserved = {k for k, row in tasks.items() if row["단계"] == "3"} | set(running)
+    reserved = implementing | set(running)
     output = []
     for name, row in tasks.items():
         data = inputs[name]
         reason = readiness(row, data, tasks)
         if not reason:
             reason = blocked(
-                name, inputs, occupied, failed, reserved, uncertain, recovering, limit
+                name, inputs, occupied, held, reserved, uncertain, recovering, limit
             )
         if not reason:
             occupied.append(data)
