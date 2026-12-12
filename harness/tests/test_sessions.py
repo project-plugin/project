@@ -178,3 +178,15 @@ class Sessions(unittest.TestCase):
 
     def test_ac07_invalid_metric(self):
         self.call("compare", {"B": {"minutes": -1}}, 2)
+
+    def test_ac06_interrupted_before_new_and_failed_reserves_path(self):
+        self.ledger = self.ledger.replace(
+            "demo#2 | 없음 | 2 | 대기", "demo#2 | 없음 | 3 | 구현"
+        )
+        self.b.update(state="interrupted", paths=["ui/form"])
+        self.assertEqual(self.actions()[:2], ["복구 대기", "시작"])
+        self.b["state"] = "failed"
+        self.assertEqual(self.actions()[:2], ["경로·자원 대기", "검증 실패"])
+
+    def test_ac08_writer_must_be_canonical(self):
+        self.call("review", dict(self.review, writer="a "), 2)

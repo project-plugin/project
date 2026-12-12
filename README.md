@@ -71,7 +71,7 @@ python3 tools/sessions/cli.py plan tools/sessions/tasks.json --ledger tools/sess
 | review | 아래 예시에서 작성 모델을 제외한 허용 후보를 고른다. 호출 후 같은 입력에 evidence를 추가해 판정 대상과 대조한다. |
 | compare | 과제 하나의 `{"B":{"minutes":10},"C":{"minutes":13},"Cprime":{"minutes":14},"D":{"minutes":8}}` → 독립 판정 +3분, 세션 분리 +1분, 병렬화 −6분. 누락값은 미측정이다. |
 
-**plan**에서 각 issue의 `paths`는 저장소 기준 상대 경로다. `resources`에는 원장 실행 메모의 공유 자원 식별자를 그대로 쓴다. 같은 DB·포트는 저장소가 달라도 같은 이름을 사용한다. 빈 배열은 공유 자원이 없다는 확인, 생략은 직렬 실행이다. `approval`은 승인 원문 또는 기존 근거의 참조로, 없으면 대기한다. `risk`는 normal 또는 high다. `state`는 idle(미실행·종료), running(활성), unknown(소유 불명), interrupted(환경 중단 후 종료 확인), failed(검증 실패)다. 첫 패키지와 복구는 `parallel:false`로 실행한다. 순환·누락은 입력을 고친 뒤 다시 계산한다.
+**plan**에서 각 issue의 `paths`는 저장소 기준 상대 경로다. `resources`에는 원장 실행 메모의 공유 자원 식별자를 그대로 쓴다. 같은 DB·포트는 저장소가 달라도 같은 이름을 사용한다. 빈 배열은 공유 자원이 없다는 확인, 생략은 직렬 실행이다. `approval`은 승인 원문 또는 기존 근거의 참조로, 없으면 대기한다. `risk`는 normal 또는 high다. `state`는 idle(미실행·종료), running(활성), unknown(소유 불명), interrupted(환경 중단 후 종료 확인), failed(검증 실패)다. 첫 패키지와 복구는 `parallel:false`로 실행한다. 중단된 일감부터 복구하며 검증 실패 일감과 겹치는 경로·자원은 계속 대기한다. 순환·누락은 입력을 고친 뒤 다시 계산한다.
 
 **review**의 예시는 합성 이름을 쓴다. 실제로는 개인 설정에서 허용한 모델과 사용 가능한 모델을 각각 넣는다. `exclude`는 none, model, family 중 하나이며 family는 `families`에 모델별 계열 이름이 필요하다. `isolated`는 [격리 호출](council/isolation.md)의 자료·호출 경로를 확인해 기입한다. JSON 입력 자체는 격리나 증거의 진위를 보장하지 않는다.
 

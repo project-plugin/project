@@ -147,25 +147,40 @@ def readiness(row, info, tasks):
     return "" if (row["단계"], row["상태"]) == ("2", "대기") else "단계 확인"
 
 
-def schedule(tasks, inputs, serial):
+MAX_ACTIVE = 2
+
+
+def blocked(name, inputs, active, failed, reserved, uncertain, recovering, limit):
+    if uncertain:
+        return "소유 확인"
+    if recovering and inputs[name]["state"] != "interrupted":
+        return "복구 대기"
+    if len(active) >= limit or len(reserved | {name}) > MAX_ACTIVE:
+        return "상한 대기"
+    if any(conflict(inputs[name], other) for other in active + failed):
+        return "경로·자원 대기"
+    return ""
+
+
+def schedule(tasks, inputs, parallel):
     running = [k for k, v in inputs.items() if v["state"] == "running"]
     occupied = [inputs[k] for k in running]
     uncertain = any(
         v["state"] == "unknown" or (tasks[k]["단계"] == "3" and v["state"] == "idle")
         for k, v in inputs.items()
     )
-    limit = 1 if serial else 2
+    failed = [v for v in inputs.values() if v["state"] == "failed"]
+    recovering = any(v["state"] == "interrupted" for v in inputs.values())
+    limit = MAX_ACTIVE if parallel and not recovering else 1
     reserved = {k for k, row in tasks.items() if row["단계"] == "3"} | set(running)
     output = []
     for name, row in tasks.items():
         data = inputs[name]
         reason = readiness(row, data, tasks)
-        if not reason and (
-            uncertain or len(occupied) >= limit or len(reserved | {name}) > 2
-        ):
-            reason = "소유 확인" if uncertain else "상한 대기"
-        if not reason and any(conflict(data, other) for other in occupied):
-            reason = "경로·자원 대기"
+        if not reason:
+            reason = blocked(
+                name, inputs, occupied, failed, reserved, uncertain, recovering, limit
+            )
         if not reason:
             occupied.append(data)
             reserved.add(name)
@@ -193,5 +208,4 @@ def plan(text, snapshot):
     )
     inputs = {k: details(k, snapshot["tasks"][k]) for k in tasks}
     reconcile(tasks, inputs)
-    recovery = any(v["state"] == "interrupted" for v in inputs.values())
-    return schedule(tasks, inputs, recovery or not snapshot["parallel"])
+    return schedule(tasks, inputs, snapshot["parallel"])
