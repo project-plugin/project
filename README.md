@@ -14,6 +14,81 @@ Plugin 자신의 설계·결정 기록은 문서 저장소 [project-plugin/docs]
 
 에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 워크 패키지(안건 검토부터 merge·회고까지)는 [milestone/README.md](milestone/README.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다. 설계·구현·리뷰·검증·QA가 함께 쓰는 구조 기준(추상화 조건, 변경 예상 지점, 공통 질문 8개, ADR)은 [rules/engineering-principles.md](rules/engineering-principles.md)에, 데이터 분석·모델링·평가가 함께 쓰는 신뢰 기준(누수·분할·베이스라인, 정답 없는 평가, 같은 조건 비교, 모델 결정 기록)은 [rules/data-ai-principles.md](rules/data-ai-principles.md)에 있다.
 
+## 1.0 실행 흐름
+
+처음이라면 [설치와 초기 설정](#새-과제에-붙이기)부터 한다. **1.0.0-rc.1**은 작업별 세션을 사용하는 후보판이다. 진행 중인 워크 패키지는 시작할 때 고정한 판본으로 마친다. 설치한 툴에서 `sessions`가 보이지 않으면 설치판과 clone의 두 plugin.json 버전을 먼저 비교한다.
+
+```mermaid
+flowchart TD
+    A[목표 또는 이어받을 일감] --> B{새로운 결정인가}
+    B -->|예| C[영향과 대안 보고 · 사람 승인]
+    B -->|기존 승인| D[필요한 관점과 검증 강도 선택]
+    C --> D
+    D --> E{실행 방식}
+    E -->|정해진 검사| F[도구 실행]
+    E -->|연속 작업| G[같은 세션에서 Skill 사용]
+    E -->|독립 작업| H[원장 대조 · 별도 worktree]
+    F --> I[결과 SHA와 증거 확인]
+    G --> I
+    H --> I
+    I --> J[새 컨텍스트에서 필수 리뷰와 QA]
+    J -->|실패 또는 미확인| K[증거 보완 · 수정 후 재검증]
+    K --> I
+    J -->|통과| L[Draft 게이트 · 사람이 merge]
+```
+
+### 목표로 시작하기
+
+Claude Code에서는 아래처럼 요청한다. 슬래시 명령을 쓰지 않는 도구에서는 같은 이름의 Skill을 선택하고 뒤의 문장을 전달한다.
+
+```text
+/project:sessions 목록과 다운로드 파일의 필터 차이를 조사해 줘. 코드는 아직 고치지 마.
+/project:intake 빈 값 처리 규칙을 통일하고 목록과 파일의 ID가 같은지 검증해 줘.
+/project:run 승인된 설계로 진행해. 화면과 파일 출력 경로가 독립적일 때만 병렬로 처리해.
+/project:milestone 이어서 <slug>
+```
+
+첫 요청은 API·화면 체크리스트를 같은 세션에서 읽는다. 이후 구현에서는 빈 값의 의미를 새로 정해야 하면 그 부분만 승인 대기한다. 공용 필터가 준비된 뒤 화면과 파일 출력을 분리하고, 최종 SHA에서 두 결과의 ID를 다시 비교한다. 중단 뒤에는 원장과 실제 작업 공간을 대조하고 미완료분만 이어 간다.
+
+### 로컬에서 계획 확인하기
+
+Python 3.11 이상으로 Plugin 루트에서 실행한다. 샘플은 의존 관계가 있는 합성 일감 세 개다. 실제 원장의 전체 형식 검사는 기존 Draft 게이트에서 한다.
+
+```sh
+python3 tools/sessions/cli.py plan tools/sessions/tasks.json --ledger tools/sessions/ledger.md
+```
+
+`demo#1`과 `demo#2`는 시작, `demo#3`은 선행 대기다. 두 번째 일감은 기승인된 고위험 변경이라 강화 검증이 붙는다. 두 번째 경로를 `ui/export/`로 바꾼 사본을 넣으면 첫 번째와 겹쳐 대기한다.
+
+### 세션 도구 입력
+
+`python3 tools/sessions/cli.py <모드> <입력.json>`은 읽기 전용이다. CLI는 계획과 판정 근거를 대조하고, 실제 도구 호출·worktree 준비·원장 갱신은 [sessions Skill](skills/sessions/SKILL.md)을 따르는 주 세션이 수행한다. 계산 성공(exit 0)이 모든 작업의 승인이나 테스트 통과를 뜻하지 않는다. review 미통과는 1, 잘못된 입력은 2다.
+
+| 모드 | 입력과 확인할 결과 |
+| --- | --- |
+| route | `{"purpose":"work","needs":["backend","frontend"]}` → inline, 두 체크리스트. 대안 탐색의 Fork는 `alternative`와 `copy_allowed:true`일 때만 허용한다. |
+| plan | `--ledger <원장.md>`와 [실행 시점 입력](tools/sessions/tasks.json). 원장의 `## 일감` 표에서 단계·상태·결과·의존성을 읽고 이번에 시작할 행만 계산한다. |
+| review | 아래 예시에서 작성 모델을 제외한 허용 후보를 고른다. 호출 후 같은 입력에 evidence를 추가해 판정 대상과 대조한다. |
+| compare | 과제 하나의 `{"B":{"minutes":10},"C":{"minutes":13},"Cprime":{"minutes":14},"D":{"minutes":8}}` → 독립 판정 +3분, 세션 분리 +1분, 병렬화 −6분. 누락값은 미측정이다. |
+
+**plan**에서 각 issue의 `paths`는 저장소 기준 상대 경로다. `resources`에는 원장 실행 메모의 공유 자원 식별자를 그대로 쓴다. 같은 DB·포트는 저장소가 달라도 같은 이름을 사용한다. 빈 배열은 공유 자원이 없다는 확인, 생략은 직렬 실행이다. `approval`은 승인 원문 또는 기존 근거의 참조로, 없으면 대기한다. `risk`는 normal 또는 high다. `state`는 idle(미실행·종료), running(활성), unknown(소유 불명), interrupted(환경 중단 후 종료 확인), failed(검증 실패)다. 첫 패키지와 복구는 `parallel:false`로 실행한다. 순환·누락은 입력을 고친 뒤 다시 계산한다.
+
+**review**의 예시는 합성 이름을 쓴다. 실제로는 개인 설정에서 허용한 모델과 사용 가능한 모델을 각각 넣는다. `exclude`는 none, model, family 중 하나이며 family는 `families`에 모델별 계열 이름이 필요하다. `isolated`는 [격리 호출](council/isolation.md)의 자료·호출 경로를 확인해 기입한다. JSON 입력 자체는 격리나 증거의 진위를 보장하지 않는다.
+
+```json
+{
+  "writer": "author", "allowed": ["author", "reviewer"], "available": ["reviewer"],
+  "exclude": "model", "context": "fresh", "isolated": true,
+  "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "evidence": {
+    "model": "reviewer", "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "status": "통과", "source": "review.log"
+  }
+}
+```
+
+**compare**에서는 동일 기준 커밋·요구사항·모델·예산으로 A(현행 재실행), B(단일 세션), C(B에 독립 검증), Cprime(일감별 세션 직렬), D(같은 일감 병렬)를 대조한다. minutes, tokens, retries, interventions, defects의 차이는 뒤 군에서 앞 군을 뺀 값이다. 실제 판정에는 AC와 중대 결함 누락도 따로 확인한다. B는 폐쇄 실험 전용이며 운영 게이트를 생략할 수 없다.
+
 ## council과 milestone
 
 한 줄로: **council은 정하고, milestone은 만든다.** milestone이 진행 중에 council을 불러 쓴다.
@@ -73,6 +148,7 @@ Plugin 자신의 설계·결정 기록은 문서 저장소 [project-plugin/docs]
 | --- | --- |
 | `intake` | 워크 패키지 0단계: 안건 검토와 착수안 컨펌(요청서가 아니면 먼저 `brief`) |
 | `design` | 워크 패키지 1단계: 기능 명세·AC 표·QA 시나리오, 1단계 끝 승인 |
+| `sessions` | 작업별 관점·세션·동시 실행·독립 판정과 복구 |
 | `run` | 워크 패키지 2~7단계: 원장 → 구현 → 검수 → MR → 구동·검증 → QA, 멈춤 조건에서만 멈춤 |
 | `close` | 워크 패키지 8~9단계: merge(결과 데모 포함)·인수인계서 → 회고 |
 | `milestone` | 멈춘 워크 패키지를 `이어서 <slug>`로 복원해 입구 스킬로 넘김. 새 안건은 `intake`로 넘김 |

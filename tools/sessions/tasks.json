@@ -1,0 +1,8 @@
+{
+  "parallel": true,
+  "tasks": {
+    "demo#1": {"state":"idle", "approval":"AC01", "risk":"normal", "paths":["ui/"], "resources":[]},
+    "demo#2": {"state":"idle", "approval":"AC02", "risk":"high", "paths":["export/"], "resources":["port/3000"]},
+    "demo#3": {"state":"idle", "approval":"AC03", "risk":"normal", "paths":["tests/"], "resources":[]}
+  }
+}
