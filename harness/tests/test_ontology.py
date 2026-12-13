@@ -1,6 +1,7 @@
 """F-PL-27 against synthetic Git repositories and controlled resource boundaries."""
 
 from contextlib import redirect_stderr, redirect_stdout
+import hashlib
 import io
 import json
 import os
@@ -80,7 +81,7 @@ def git_call(arguments):
             and "core.fsmonitor=false" in command):
         raise AssertionError("Git guard missing")
     action = command[len(GIT_FLAGS) + 1]
-    if action not in {"rev-parse", "config", "ls-tree", "ls-files", "blame"}:
+    if action not in {"rev-parse", "config", "ls-tree", "ls-files", "check-ignore", "blame"}:
         raise AssertionError("unexpected Git command")
     if action == "blame" and "--no-textconv" not in command:
         raise AssertionError("text conversion not disabled")
@@ -143,6 +144,10 @@ print(json.dumps(dict(controls=controls, counts=counts, sinks=sink_false_positiv
 
 
 class Ontology(unittest.TestCase):
+    def evidence(self, message):
+        # Preserve the runner's single-line test IDs for ac_ids and trace.
+        self.addClassCleanup(print, message, file=sys.stderr)
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -237,6 +242,38 @@ class Ontology(unittest.TestCase):
             '    return data.get("flag")\n', encoding="utf-8")
         self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
 
+    def test_f_pl_27_ac1_unrelated_method_keeps_parameter(self):
+        self.source.write_text(
+            'def read(cfg, log):\n'
+            '    log.debug("sample")\n'
+            '    section = cfg.get("data", {})\n'
+            '    return section.get("flag")\n', encoding="utf-8")
+        row, = self.run_cli()["relations"]
+        self.assertEqual((row["usage"]["line"], row["confidence"]), (4, "candidate"))
+
+    def test_f_pl_27_ac2_method_sees_outer_reassignment(self):
+        method = DIRECT.split("flag =")[0] + (
+            'class A:\n'
+            '    def read(self):\n'
+            '        return cfg["data"]["flag"]\n')
+        self.source.write_text(method, encoding="utf-8")
+        row, = self.run_cli()["relations"]
+        self.assertEqual(row["usage"]["function"], "read")
+        self.source.write_text(method + 'cfg = {"data": {"flag": False}}\n', encoding="utf-8")
+        self.commit(self.app, "[#14] feat: different source")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+
+    def test_f_pl_27_ac3_ledger_location_does_not_change_source_repository(self):
+        self.config.write_text(CONFIG + '\n[git]\nledger_repo = "app"\n', encoding="utf-8")
+        self.commit(self.docs, "[#14] docs: ledger")
+        row, = self.run_cli("history", "--issue", "app#12",
+                            config="../docs/project.toml")["relations"]
+        self.assertEqual((row["declaration"]["repo"], row["usage"]["repo"]), ("docs", "app"))
+
+    def test_f_pl_27_ac6_parse_line_in_both_formats(self):
+        result = dict(status="unknown", reason="parse_error", stage="input", line=3, relations=[])
+        self.assertIn("line=3", cli.human(result))
+
     def test_f_pl_27_ac1_toml_ignores_values_and_dotted_declarations(self):
         settings = CONFIG.replace('flag = true', '''snippet = """
 [ghost]
@@ -301,6 +338,38 @@ nested.flag = true''')
         self.assertTrue(result["working_excluded"])
         self.assertEqual([row["usage"]["path"] for row in result["relations"]], ["main.py"])
 
+    def test_f_pl_27_ac5_history_stops_at_rename(self):
+        private = self.app / "private"
+        private.mkdir()
+        self.source.rename(private / "ref.py")
+        self.commit(self.app, "[#13] feat: move")
+        (private / "ref.py").write_text(DIRECT_GET, encoding="utf-8")
+        self.commit(self.app, "[#14] feat: internal")
+        (private / "ref.py").rename(self.source)
+        moved = self.commit(self.app, "[#15] feat: publish")
+        self.assertEqual(self.run_cli("history", "--issue", "app#14", expected=1)["reason"],
+                         "no_match")
+        row, = self.run_cli()["relations"]
+        self.assertEqual((row["change_sha"], row["issue"]["id"]), (moved, "app#15"))
+
+    def test_f_pl_27_ac5_restricted_ignore_rules_are_not_consulted(self):
+        (self.app / "probe.py").write_text(DIRECT, encoding="utf-8")
+        ignore = self.app / ".gitignore"
+        ignore.write_text("probe.py\n", encoding="utf-8")
+        row, = self.run_cli()["relations"]
+        self.assertEqual(row["usage"]["path"], "main.py")
+        self.config.write_text(CONFIG.replace('"protected.py"', '".gitignore"'), encoding="utf-8")
+        for contents in ("", "probe.py\n"):
+            ignore.write_text(contents, encoding="utf-8")
+            self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+
+    def test_f_pl_27_ac6_toml_conversion_error(self):
+        if sys.get_int_max_str_digits() == 0:
+            self.skipTest("integer conversion limit disabled")
+        self.config.write_text(CONFIG + "extra = " + "1" * (sys.get_int_max_str_digits() + 1),
+                               encoding="utf-8")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "parse_error")
+
     def test_f_pl_27_ac5_uses_explicit_config_and_excludes_protected_links_nested_repos(self):
         alternate = self.docs / "alternate.toml"
         alternate.write_text(CONFIG.replace("flag =", "alternate ="), encoding="utf-8")
@@ -325,6 +394,18 @@ nested.flag = true''')
         self.config.write_text(CONFIG.replace('"docs", "app"', '"docs"'), encoding="utf-8")
         self.assertEqual(self.run_cli(expected=1)["reason"], "empty")
 
+    def test_f_pl_27_ac5_repository_content_stays_identical(self):
+        def snapshot():
+            return {p.relative_to(self.base): hashlib.sha256(p.read_bytes()).digest()
+                    for p in self.base.rglob("*") if p.is_file()}
+
+        before = snapshot()
+        self.run_cli()
+        self.run_cli("history", "--issue", "app#99", expected=1)
+        self.assertEqual(snapshot(), before)
+        (self.app / ".git" / "control").write_text("probe", encoding="utf-8")
+        self.assertNotEqual(snapshot(), before)
+
     def test_f_pl_27_ac5_audits_socket_process_writes_and_git_locks(self):
         result = subprocess.run(
             [sys.executable, "-B", "-c", AUDIT, str(TOOLS), str(self.config),
@@ -340,8 +421,8 @@ nested.flag = true''')
         self.assertGreater(audit["counts"]["git"], 0)
         self.assertEqual({**audit["counts"], "git": 0},
                          dict(socket=0, process=0, locks=0, git=0, writes=0))
-        print(f"AC5 controls={audit['controls']} scan_and_failure={audit['counts']} "
-              f"null_pipe_false_positives={audit['sinks']}", file=sys.stderr)
+        self.evidence(f"AC5 controls={audit['controls']} scan_and_failure={audit['counts']} "
+              f"null_pipe_false_positives={audit['sinks']}")
 
     def test_f_pl_27_ac5_monitor_and_text_conversion_controls(self):
         commands = self.base / "bin"
@@ -365,8 +446,8 @@ nested.flag = true''')
         self.run_cli(expected=1)
         after = [len(item.read_text().splitlines()) for item in logs]
         self.assertEqual(after, before)
-        print(f"AC5 monitor_control={before[0]} textconv_control={before[1]} "
-              "monitor_query=0 textconv_query=0", file=sys.stderr)
+        self.evidence(f"AC5 monitor_control={before[0]} textconv_control={before[1]} "
+              "monitor_query=0 textconv_query=0")
 
     def test_f_pl_27_ac5_invalid_policies(self):
         for policy in ("", 'protected_globs = "bad"', 'protected_globs = ["private", 1]'):
@@ -415,7 +496,7 @@ nested.flag = true''')
             self.assertNotIn("SYNTHETIC_SENTINEL", json.dumps(data))
             self.assertNotIn("path", data)
             self.assertNotIn(filename, json.dumps(data))
-            print(f"AC6 unavailable stage={stage} repo={repo} path=omitted", file=sys.stderr)
+            self.evidence(f"AC6 unavailable stage={stage} repo={repo} path=omitted")
 
     def test_f_pl_27_ac9_exact_file_and_byte_boundaries(self):
         budget = Budget()
@@ -465,5 +546,5 @@ nested.flag = true''')
                 Repository("app", self.app, budget).git("ls-files")
         self.assertEqual((run.call_args.kwargs["timeout"], error.exception.details),
                          (5, {"limit": "time"}))
-        print("AC9 limits=files,single_bytes,total_bytes,time partial_relations=0 "
-              "exact=2000,5MiB,64MiB time_cutoff=60s git_remaining=5s", file=sys.stderr)
+        self.evidence("AC9 limits=files,single_bytes,total_bytes,time partial_relations=0 "
+              "exact=2000,5MiB,64MiB time_cutoff=60s git_remaining=5s")

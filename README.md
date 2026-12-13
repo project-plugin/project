@@ -73,15 +73,23 @@ flowchart TD
 
 “`data.protected_globs`는 어디서 읽고 검사에 어떻게 쓰여?” 또는 “`app#12`의 코드와 테스트 근거를 찾아줘”라고 말한다. 명시 호출은 `/project:ontology data.protected_globs 사용처를 찾아줘`다. [ontology 스킬](skills/ontology/SKILL.md)이 과제 설정을 찾아 조회하고 근거 수준을 설명한다.
 
-직접 조회하려면 Plugin 루트에서 Python 3.11 이상으로 실행한다. `CFG`는 과제 문서 저장소의 `project.toml` 경로다. 형제 디렉터리 밖의 저장소는 등록된 이름과 절대 경로를 매 호출에 같은 `--repo NAME=절대경로`로 넘긴다.
+1. 처음에는 `/project:init`으로 과제를 준비하고 `docs/project.toml`의 `workspace.repos`에 함께 볼 저장소가 있는지 확인한다.
+2. 코드를 고친 뒤 “이 설정을 읽는 저장소와 바뀐 행을 찾아줘”라고 요청한다. 조회할 때마다 현재 파일을 다시 읽는다. 별도 색인이나 백그라운드 감시는 없다.
+3. “`app#12`를 닫은 MR과 수정 전후 테스트를 대조해 줘”라고 요청한다. 스킬이 현재 GitLab 읽기 권한을 확인한 뒤 커밋, MR, 이슈, 완료 조건과 테스트를 대조한다. 과거 통과 기록과 지금 재실행한 결과를 구분한다.
+4. 남겨 둘 근거가 있으면 “확인한 관계와 미확인 항목을 기존 설계 문서에 기록해 줘”라고 요청한다. 기록 전에는 쓰기 승인과 문서의 독자 범위를 확인한다.
+
+직접 조회하려면 Plugin 루트에서 Python 3.11 이상으로 실행한다. 아래 예시는 위 폴더 구성을 사용한다. 형제 디렉터리 밖의 저장소는 등록된 이름과 절대 경로를 매 호출에 같은 `--repo NAME=절대경로`로 넘긴다.
 
 ```sh
+CFG="$(cd ../docs && pwd -P)/project.toml"
 python3 tools/ontology/cli.py scan --config "$CFG" --json
 python3 tools/ontology/cli.py impact --config "$CFG" --key data.protected_globs --json
 python3 tools/ontology/cli.py history --config "$CFG" --issue 'app#12' --json
 ```
 
-조회는 현재 작업 파일을 다시 읽는다. 확인된 정적 사용처는 confirmed, 직접 접근의 작업 중 사용처는 provisional, 인자에서 시작한 사용처는 candidate로 표시한다. 결과에서 선언과 사용처의 HEAD, 사용 행의 변경 커밋과 이슈 후보를 볼 수 있다. 상대 경로 해석은 저장소 루트 기준이며 실행 시 작업 위치는 미확인이다. 이슈 번호와 실행 시 효과는 별도 근거로 대조한다. 기존 AC 검증은 [추적표](milestone/deliverables.md)를 따른다.
+예를 들어 `docs/project.toml`의 `data.flag`를 `app/main.py`와 `lib/local.py`에서 읽으면 `impact --key data.flag`에 두 사용처가 나온다. 두 저장소에 모두 12번 이슈가 있어도 `history --issue 'app#12'`는 app에서 현재 남은 행만 보여 준다. 보호된 이전 경로의 근거가 섞이지 않도록 파일명 변경 전으로 거슬러 올라가지 않는다.
+
+설정 파일을 직접 연 Python 코드의 정적 참조는 `confirmed`, 해당 파일이나 설정이 작업 중이면 `provisional`, 함수 인자처럼 출처를 더 확인해야 하는 참조는 `candidate`다. 결과에는 선언과 사용처의 HEAD가 있다. 작업 중인 참조에는 과거 커밋과 이슈를 붙이지 않는다. 상대 경로는 저장소 루트 기준이며 실행 시 작업 위치는 미확인이다. CLI의 이슈 후보와 실제 실행 효과는 별도로 대조한다. 기존 AC 검증은 [추적표](milestone/deliverables.md)를 따른다.
 
 ### 로컬에서 계획 확인하기
 
@@ -183,6 +191,7 @@ python3 tools/sessions/cli.py plan tools/sessions/tasks.json --ledger tools/sess
 | `intake` | 워크 패키지 0단계: 안건 검토와 착수안 컨펌(요청서가 아니면 먼저 `brief`) |
 | `design` | 워크 패키지 1단계: 기능 명세·AC 표·QA 시나리오, 1단계 끝 승인 |
 | `sessions` | 자연어 요청으로 다음 스킬 선택, 작업별 관점·세션·동시 실행·독립 판정과 복구 |
+| `ontology` | 설정 키의 Python 사용처와 저장소별 이슈 근거를 로컬에서 조회 |
 | `run` | 워크 패키지 2~7단계: 원장 → 구현 → 검수 → MR → 구동·검증 → QA, 멈춤 조건에서만 멈춤 |
 | `close` | 워크 패키지 8~9단계: merge(결과 데모 포함)·인수인계서 → 회고 |
 | `milestone` | 멈춘 워크 패키지를 `이어서 <slug>`로 복원해 입구 스킬로 넘김. 새 안건은 `intake`로 넘김 |

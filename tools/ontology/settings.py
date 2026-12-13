@@ -67,7 +67,7 @@ def read_settings(path, budget):
     try:
         source = snapshot[0].decode("utf-8")
         config = tomllib.loads(source)
-    except (UnicodeError, tomllib.TOMLDecodeError) as exc:
+    except (ValueError, RecursionError, OverflowError) as exc:
         location = {"stage": "input"}
         line = getattr(exc, "lineno", None)
         if line is not None:
@@ -91,12 +91,6 @@ def registered_repositories(config):
     return names
 
 
-def config_owner(path, config):
-    git = config.get("git")
-    owner = git.get("ledger_repo") if isinstance(git, dict) else None
-    return owner if valid_name(owner) else path.parent.name
-
-
 def overrides(specs, names):
     result = {}
     for spec in specs:
@@ -114,7 +108,7 @@ def repositories(config_path, config, specs, budget):
     names = registered_repositories(config)
     replacements = overrides(specs, names)
     docs_root = config_path.parent
-    owner = config_owner(config_path, config)
+    owner = next((name for name, path in replacements.items() if path == docs_root), docs_root.name)
     paths = {name: replacements.get(name, docs_root if name == owner else docs_root.parent / name)
              for name in names}
     if len(set(paths.values())) != len(paths):

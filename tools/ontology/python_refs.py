@@ -14,6 +14,7 @@ from local import physical_path
 class Origin:
     kind: str
     section: str | None = None
+    source: ast.AST | None = None
 
 
 BUILTIN = {"open": Origin("open")}
@@ -143,7 +144,7 @@ class Analyzer(ast.NodeVisitor):
         if isinstance(value, ast.Name) and key is not None:
             base = self.env.get(value.id)
             if base and base.kind in ("config", "parameter"):
-                return Origin(f"{base.kind}_section", key)
+                return Origin(f"{base.kind}_section", key, base.source)
         if isinstance(node, ast.Call):
             return self.call_origin(node)
         return None
@@ -155,7 +156,7 @@ class Analyzer(ast.NodeVisitor):
             return None
         if (node.func.attr == "load" and self.origin(node.func.value) == Origin("tomllib")
                 and self.origin(node.args[0]) == Origin("file")):
-            return Origin("config")
+            return Origin("config", source=node)
         return None
 
     def record(self, node):
@@ -181,7 +182,7 @@ class Analyzer(ast.NodeVisitor):
     def invalidate_object(self, node):
         origin = self.origin(node)
         if origin and origin.kind in TRACKED:
-            self.env = {key: value for key, value in self.env.items() if value.kind not in TRACKED}
+            self.env = {key: value for key, value in self.env.items() if value.source is not origin.source}
 
     def set_target(self, target, value=None):
         for name in target_names(target):
@@ -300,7 +301,13 @@ class Analyzer(ast.NodeVisitor):
     def visit_ClassDef(self, node):
         for expression in [*node.bases, *node.decorator_list, *node.keywords]:
             self.visit(expression)
-        self.scope(node.body, self.env.copy(), self.function, method_env=self.env.copy())
+        # A method closes over the enclosing function/module, never its class namespace.
+        # Defer its body to the same binding check as a sibling function.
+        outer = self.env
+        self.env = outer.copy()
+        for statement in node.body:
+            self.visit(statement)
+        self.env = outer
         self.env.pop(node.name, None)
 
     def visit_Lambda(self, node):
@@ -316,19 +323,19 @@ class Analyzer(ast.NodeVisitor):
         names = Bindings(body).names
         env = {name: value for name, value in outer.items() if name not in names}
         for argument in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]:
-            env[argument.arg] = Origin("parameter")
+            env[argument.arg] = Origin("parameter", source=argument)
         for argument in (arguments.vararg, arguments.kwarg):
             if argument:
                 env.pop(argument.arg, None)
         return env
 
-    def scope(self, body, env, function, method_env=None):
+    def scope(self, body, env, function):
         saved = self.env, self.function, self.pending
         self.env, self.function, self.pending = env, function, []
         for statement in body:
             self.visit(statement)
         counts = Bindings(body).names
-        visible = method_env if method_env is not None else {
+        visible = {
             name: origin for name, origin in self.env.items()
             if counts[name] < 2 and origin.kind != "file"
         }

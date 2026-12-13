@@ -86,7 +86,16 @@ class Query:
     def __init__(self, args, budget):
         self.args = args
         self.budget = budget
-        self.config = physical_path(args.config)
+        path = args.config
+        # Only collapse leading parent steps relative to the physical working directory.
+        # Do not normalize away a directory component that could be a symlink.
+        if not path.is_absolute():
+            root = Path.cwd()
+            while path.parts[:1] == ("..",):
+                root = root.parent
+                path = Path(*path.parts[1:])
+            path = root / path
+        self.config = physical_path(path)
         self.relations = []
         self.working_excluded = False
 
@@ -173,6 +182,8 @@ def human(result):
         lines[0] += f" ({result['reason']})"
         if "path" in result:
             lines.append(location(result))
+        elif "line" in result:
+            lines.append(f"line={result['line']}")
         lines.extend(f"{key}={result[key]}" for key in ("limit", "stage", "guidance") if key in result)
         if "repo" in result and "path" not in result:
             lines.append(result["repo"])

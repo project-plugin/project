@@ -216,11 +216,16 @@ class Repository:
     head: str = ""
     tree: dict = field(default_factory=dict)
 
-    def git(self, *args, allow_one=False):
+    def git(self, *args, allow_one=False, payload=None):
+        # check-ignore rejects literal pathspec magic. Feed only ./-prefixed paths via stdin.
+        flags = GIT_FLAGS
+        if args[0] == "check-ignore":
+            flags = tuple("--no-literal-pathspecs" if f == "--literal-pathspecs" else f for f in flags)
         try:
             result = subprocess.run(
-                ["git", *GIT_FLAGS, *args], cwd=self.root, env=git_env(),
-                stdin=subprocess.DEVNULL, capture_output=True, timeout=self.budget.remaining(),
+                ["git", *flags, *args], cwd=self.root, env=git_env(),
+                stdin=subprocess.DEVNULL if payload is None else None, input=payload,
+                capture_output=True, timeout=self.budget.remaining(),
             )
         except subprocess.TimeoutExpired:
             raise Unknown("limit", limit="time") from None
@@ -264,11 +269,30 @@ class Repository:
                 raise unavailable(self.name)
 
     def python_paths(self, globs):
-        paths = self.git("ls-files", "--cached", "--others", "--exclude-standard", "-z")
-        for path in sorted(set(map(os.fsdecode, paths.split(b"\0")))):
+        # Enumerate names before asking Git to consult any per-directory ignore files.
+        listing = self.git("ls-files", "--cached", "--others", "-t", "-z")
+        tracked, untracked, restricted = set(), set(), set()
+        for entry in listing.split(b"\0"):
             self.budget.remaining()
+            path = os.fsdecode(entry[2:])
+            if path.endswith(".gitignore") and protected(path, globs):
+                restricted.add(path)
             if path.endswith(".py") and is_relative_file(path) and not protected(path, globs):
-                yield path
+                (untracked if entry.startswith(b"? ") else tracked).add(path)
+        ignored = self.ignored_paths(untracked, restricted)
+        return sorted(tracked | (untracked - ignored))
+
+    def ignored_paths(self, paths, restricted):
+        if not paths:
+            return set()
+        for path in paths:
+            self.budget.remaining()
+            if restricted and any(str(parent / ".gitignore") in restricted
+                                  for parent in PurePosixPath(path).parents):
+                raise unavailable(self.name)
+        payload = b"".join(b"./" + os.fsencode(path) + b"\0" for path in sorted(paths))
+        raw = self.git("check-ignore", "-z", "--stdin", payload=payload, allow_one=True)
+        return {os.fsdecode(entry[2:]) for entry in raw.split(b"\0") if entry}
 
     @contextmanager
     def source_file(self, path):
@@ -305,7 +329,7 @@ class Repository:
         for index in range(0, len(lines), 128):
             group = lines[index:index + 128]
             ranges = [f"-L{line},{line}" for line in group]
-            raw = self.git("blame", "--incremental", "--no-textconv", "--root",
+            raw = self.git("blame", "--no-follow", "--incremental", "--no-textconv", "--root",
                            *ranges, self.head, "--", path)
             evidence.update(blame_entries(raw))
         if not set(lines) <= evidence.keys():
