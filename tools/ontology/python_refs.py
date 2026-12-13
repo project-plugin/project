@@ -141,6 +141,7 @@ class Analyzer(ast.NodeVisitor):
         self.budget = budget
         self.env = BUILTIN.copy()
         self.function = None
+        self.class_outer = None
         self.pending = []
         self.references = set()
         self.external = set()
@@ -317,11 +318,13 @@ class Analyzer(ast.NodeVisitor):
             self.visit(expression)
         # A method closes over the enclosing function/module, never its class namespace.
         # Defer its body to the same binding check as a sibling function.
-        outer = self.env
-        self.env = outer.copy()
+        outer, enclosing = self.env, self.class_outer
+        if enclosing is None:
+            self.class_outer = outer
+        self.env = self.class_outer.copy()
         for statement in node.body:
             self.visit(statement)
-        self.env = outer
+        self.env, self.class_outer = outer, enclosing
         self.env.pop(node.name, None)
 
     def visit_Lambda(self, node):
@@ -331,7 +334,8 @@ class Analyzer(ast.NodeVisitor):
         # Like def, a lambda reads closure cells at call time. Remember which
         # names were visible here so a comprehension target cannot reappear
         # as an outer setting after the comprehension scope has been restored.
-        self.pending.append(([node.body], node.args, self.function, self.env.copy()))
+        captured = self.env if self.class_outer is None else self.class_outer
+        self.pending.append(([node.body], node.args, self.function, captured.copy()))
 
     def function_env(self, arguments, body, outer):
         names = Bindings(body).names
@@ -358,7 +362,9 @@ class Analyzer(ast.NodeVisitor):
             closure = visible if captured is None else {
                 key: value for key, value in visible.items() if captured.get(key) == value
             }
-            self.scope(statements, self.function_env(arguments, statements, closure), name)
+            if arguments is not None:
+                closure = self.function_env(arguments, statements, closure)
+            self.scope(statements, closure, name)
         self.env, self.function, self.pending, self.external = saved
 
     def visit_If(self, node):
@@ -376,16 +382,31 @@ class Analyzer(ast.NodeVisitor):
         self.visit_If(ast.If(test=node.test, body=[node.body], orelse=[node.orelse]))
 
     def visit_comprehension_expr(self, node):
-        original = self.env.copy()
+        # Only the leftmost iterable runs in the enclosing scope. All iteration
+        # variables are local throughout the rest, even before their first store.
+        first, *rest = node.generators
+        self.visit(first.iter)
+        outer, enclosing = self.env, self.class_outer
+        self.env = (outer if enclosing is None else enclosing).copy()
+        self.class_outer = None
         for generator in node.generators:
-            self.visit(generator.iter)
             self.set_target(generator.target)
-            for condition in generator.ifs:
-                self.visit(condition)
-        elements = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
-        for element in elements:
-            self.visit(element)
-        self.env = original
+        expressions = list(first.ifs)
+        for generator in rest:
+            expressions.extend([generator.iter, *generator.ifs])
+        if isinstance(node, ast.DictComp):
+            expressions.extend([node.key, node.value])
+        else:
+            expressions.append(node.elt)
+
+        if isinstance(node, ast.GeneratorExp):
+            # Share the deferred binding check used by lambdas. Only names
+            # still bound to the same source at scope exit can supply evidence.
+            self.pending.append((expressions, None, self.function, self.env))
+        else:
+            for expr in expressions:
+                self.visit(expr)
+        self.env, self.class_outer = outer, enclosing
         for name in Bindings([node]).names:
             self.env.pop(name, None)
 

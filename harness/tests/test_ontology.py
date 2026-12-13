@@ -306,6 +306,59 @@ class Ontology(unittest.TestCase):
         self.assertEqual([row["confidence"] for row in self.run_cli()["relations"]],
                          ["confirmed", "candidate"])
 
+    def test_f_pl_27_ac2_generator_delay_and_eager_outer_iterable(self):
+        prefix = DIRECT.split("flag =")[0]
+        value = 'cfg["data"]["flag"]'
+        cases = [
+            (f"({value} for _ in [0])", 0),
+            (f"(n for n in [0] if {value})", 0),
+            (f"(n for _ in [0] for n in [{value}])", 0),
+            (f"((lambda: {value}) for _ in [0])", 0),
+            (f"(n for n in [{value}])", 1),
+            (f"[{value} for _ in [0]]", 1),
+        ]
+        for expr, expected in cases:
+            with self.subTest(expr=expr):
+                self.source.write_text(prefix + f'gen = {expr}\n'
+                                       + 'cfg = {"data": {"flag": False}}\nlist(gen)\n',
+                                       encoding="utf-8")
+                self.commit(self.app, "[#17] feat: evaluation order")
+                result = self.run_cli(expected=0 if expected else 1)
+                self.assertEqual(len(result["relations"]), expected)
+                if not expected:
+                    self.assertEqual(result["reason"], "no_match")
+
+    def test_f_pl_27_ac2_generator_stable_sources_and_parameters(self):
+        code = (DIRECT.split("flag =")[0]
+                + 'gen = (cfg["data"]["flag"] for _ in [0])\n'
+                + 'def read(arg):\n'
+                + '    return (v for v in [0] if arg["data"]["flag"])\n')
+        self.source.write_text(code, encoding="utf-8")
+        self.commit(self.app, "[#17] feat: stable generator")
+        self.assertEqual([(r["usage"]["line"], r["confidence"]) for r in self.run_cli()["relations"]],
+                         [(4, "confirmed"), (6, "candidate")])
+
+    def test_f_pl_27_ac2_comprehension_scope_masks_all_iteration_names(self):
+        prefix = DIRECT.split("flag =")[0]
+        clause = 'for a in [0] if cfg["data"]["flag"] for cfg, b in [({}, 0)]'
+        expressions = [f'[1 {clause}]', f'{{1 {clause}}}', f'{{a: b {clause}}}', f'(1 {clause})']
+        code = prefix + "\n".join(expressions) + '\nvisible = cfg["data"]["flag"]\n'
+        self.source.write_text(code, encoding="utf-8")
+        self.commit(self.app, "[#17] feat: local names")
+        row, = self.run_cli()["relations"]
+        self.assertEqual((row["usage"]["line"], row["confidence"]), (8, "confirmed"))
+
+    def test_f_pl_27_ac2_class_scope_only_accessible_to_outer_iterable(self):
+        prefix = DIRECT.split("flag =")[0]
+        code = (prefix + 'class Example:\n'
+                + '    local = cfg\n'
+                + '    values = [local["data"]["flag"] for _ in [0]]\n'
+                + '    source = [x for x in [local["data"]["flag"]]]\n')
+        self.source.write_text(code, encoding="utf-8")
+        self.commit(self.app, "[#18] feat: class scope")
+        rows = self.run_cli()["relations"]
+        self.assertEqual([row["usage"]["line"] for row in rows], [7])
+
     def test_f_pl_27_ac2_lambda_nonlocal_and_defaults(self):
         self.source.write_text(
             'def outer(cfg):\n'
@@ -442,6 +495,32 @@ nested.flag = true''')
         for contents in ("", "probe.py\n"):
             info.write_text(contents, encoding="utf-8")
             self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+
+    def test_f_pl_27_ac5_info_exclude_missing_is_optional_even_when_protected(self):
+        (self.app / "probe.py").write_text(DIRECT, encoding="utf-8")
+        info = self.app / ".git/info/exclude"
+        info.unlink(missing_ok=True)
+        self.config.write_text(CONFIG.replace('"protected.py"', '".git/info/exclude"'),
+                               encoding="utf-8")
+        self.assertEqual(len(self.run_cli()["relations"]), 2)
+        info.parent.mkdir(exist_ok=True)
+        info.symlink_to(self.base / "missing")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+
+    def test_f_pl_27_ac5_info_exclude_rejects_unregistered_common_directory(self):
+        linked = self.base / "linked"
+        self.git(self.app, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
+        mapping = f"app={linked}"
+        row, = self.run_cli("scan", "--repo", mapping)["relations"]
+        self.assertEqual(row["usage"]["path"], "main.py")
+        (linked / "probe.py").write_text(DIRECT, encoding="utf-8")
+        info = self.app / ".git/info/exclude"
+        info.parent.mkdir(exist_ok=True)
+        for contents in ("", "probe.py\n"):
+            info.write_text(contents, encoding="utf-8")
+            result = self.run_cli("scan", "--repo", mapping, expected=1)
+            self.assertEqual((result["reason"], result["repo"]), ("unavailable", "app"))
+            self.assertNotIn(str(self.base), json.dumps(result))
 
     def test_f_pl_27_ac5_ignore_allowed_custom_file_and_precedence(self):
         (self.app / "probe.py").write_text(DIRECT, encoding="utf-8")

@@ -297,22 +297,25 @@ class Repository:
             raise unavailable(self.name)
 
     def guard_info_exclude(self, globs):
-        # Linked worktrees share the common Git directory. Check the logical
-        # repository name before asking Git for the physical metadata path.
-        if protected(".git/info/exclude", globs):
-            raise unavailable(self.name)
+        # A linked worktree may share another checkout's ignore rules. Never
+        # probe that file, or ask check-ignore to read it, outside this root.
         raw = self.git("rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
         path = physical_path(Path(os.fsdecode(raw.removesuffix(b"\n"))))
-        if path.is_relative_to(self.root) and protected(path.relative_to(self.root).as_posix(), globs):
+        if not path.is_relative_to(self.root) or ".." in path.parts:
             raise unavailable(self.name)
+        relative = path.relative_to(self.root).as_posix()
         try:
             with absolute_directory(path.parent) as fd:
+                # Stat without following links. Absent optional rules have no
+                # effect, but even a dangling link must not be treated as absent.
                 os.stat(path.name, dir_fd=fd, follow_symlinks=False)
+                if protected(".git/info/exclude", globs) or protected(relative, globs):
+                    raise unavailable(self.name)
                 with regular_file(fd, path.name) as file:
                     if file is None:
                         raise unavailable(self.name)
         except FileNotFoundError:
-            return  # info/exclude is optional, including in a template-free repository.
+            return
         except OSError:
             raise unavailable(self.name) from None
 
