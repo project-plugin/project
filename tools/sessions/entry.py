@@ -91,6 +91,10 @@ def package(data):
     if goal == "close" and stage not in (8, 9):
         return wait("종료 단계 확인")
     if stage is None:
+        if any(
+            key in data for key in ("start_ref", "design_ref", "ready_ref", "drafting")
+        ):
+            return wait("기존 작업 단계 복원 필요")
         return select("intake")
     if stage == 0:
         if data.get("start_ref"):

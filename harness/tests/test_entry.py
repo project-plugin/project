@@ -179,3 +179,10 @@ class Entry(unittest.TestCase):
             self.entry("resume", candidates=["filter-ui", "filter-ui"])["slug"],
             "filter-ui",
         )
+
+    def test_ac01_missing_stage_with_prior_evidence_is_not_new(self):
+        for field in ("start_ref", "design_ref", "ready_ref"):
+            self.assertEqual(
+                self.entry("change", **{field: "notes#8"})["action"], "wait"
+            )
+        self.entry("change", stage=2, design_ref="", invalid=True)
