@@ -8,7 +8,7 @@ description: 멈춘 워크 패키지를 `이어서 <slug>`로 복원해 지금 �
 입구는 네 스킬(`intake`·`design`·`run`·`close`)이고 규칙의 원본은 `milestone/`이다. 이 스킬은 복원과 안내만 둔다.
 
 1. 과제 설정(`git config project.config`, 없으면 `../docs/project.toml`)과 `~/.config/project/models.toml`, [README](../../milestone/README.md)를 읽는다.
-2. 인자가 `이어서 <slug>[/<기능 ID>]`면 README "이어받기"대로 복원해 보고한 뒤 아래 표의 스킬로 넘긴다.
+2. 인자가 `이어서 <slug>[/<기능 ID>]`면 README "이어받기"대로 복원해 보고한다. [sessions](../sessions/SKILL.md)에서 재개를 요청한 경우에는 여기서 멈추고 단계와 승인 근거만 주 세션에 돌려준다. 직접 호출이면 아래 표의 스킬로 넘긴다.
 3. 인자가 안건·요청서면(`/project:milestone <요청서>`) `intake`로 넘긴다. 2~7단계 일을 부르면 `run`으로 넘긴다.
 
 | 지금 단계 | 스킬 |
