@@ -10,6 +10,7 @@ SINGLE = {
     "plan": "plan",
     "debate": "council",
     "mockup": "ui-mockup",
+    "ontology": "ontology",
 }
 GOALS = set(SINGLE) | {
     "answer",
@@ -113,6 +114,8 @@ def package(data):
 
 def choose(data):
     goal = data["goal"]
+    if goal == "ontology":
+        return wait(data.get("question", "조회 범위 확인")) if data.get("decision") else select("ontology")
     if data["mode"] == "read" or goal == "answer":
         return {"action": "answer"}
     if goal == "clarify" or data.get("decision"):

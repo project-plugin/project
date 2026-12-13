@@ -1,0 +1,410 @@
+"""Find literal setting references without executing Python source."""
+
+import ast
+from collections import Counter
+from dataclasses import dataclass
+from itertools import dropwhile
+import os
+from pathlib import Path
+
+from local import physical_path
+
+
+@dataclass(frozen=True)
+class Origin:
+    kind: str
+    section: str | None = None
+
+
+BUILTIN = {"open": Origin("open")}
+TRACKED = {"config", "parameter", "config_section", "parameter_section"}
+
+
+def literal(node):
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return None
+
+
+def selection(node):
+    if isinstance(node, ast.Subscript):
+        return node.value, literal(node.slice)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        if node.func.attr == "get" and not node.keywords and 1 <= len(node.args) <= 2:
+            if len(node.args) == 1 or simple_default(node.args[1]):
+                return node.func.value, literal(node.args[0])
+    return None, None
+
+
+def simple_default(node):
+    return isinstance(node, ast.Constant) or isinstance(node, ast.Dict) and not node.keys
+
+
+def guarded_parameter(node, env):
+    """Keep a possible section through x if isinstance(x, dict) else {}."""
+    if not isinstance(node.body, ast.Name) or not isinstance(node.orelse, ast.Dict) or node.orelse.keys:
+        return None
+    test = node.test
+    if not (isinstance(test, ast.Call) and isinstance(test.func, ast.Name)
+            and test.func.id == "isinstance" and len(test.args) == 2 and not test.keywords):
+        return None
+    value, kind = test.args
+    if not (isinstance(value, ast.Name) and value.id == node.body.id
+            and isinstance(kind, ast.Name) and kind.id == "dict"):
+        return None
+    source = env.get(value.id)
+    return source if source and source.kind == "parameter_section" else None
+
+
+def target_names(node):
+    if isinstance(node, ast.Name):
+        yield node.id
+    elif isinstance(node, ast.Starred):
+        yield from target_names(node.value)
+    elif isinstance(node, (ast.List, ast.Tuple)):
+        for item in node.elts:
+            yield from target_names(item)
+
+
+class Bindings(ast.NodeVisitor):
+    """Assignments in one lexical scope, including names Python shadows before assignment."""
+
+    def __init__(self, statements):
+        self.names = Counter()
+        for statement in statements:
+            self.visit(statement)
+
+    def visit_Name(self, node):
+        if isinstance(node.ctx, (ast.Store, ast.Del)):
+            self.names[node.id] += 1
+
+    def visit_FunctionDef(self, node):
+        self.names[node.name] += 1
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+    visit_ClassDef = visit_FunctionDef
+
+    def visit_Import(self, node):
+        for alias in node.names:
+            self.names[alias.asname or alias.name.split(".")[0]] += 1
+
+    visit_ImportFrom = visit_Import
+
+    def visit_ExceptHandler(self, node):
+        if node.name:
+            self.names[node.name] += 1
+        self.generic_visit(node)
+
+    def visit_MatchAs(self, node):
+        self.visit_ExceptHandler(node)
+
+    visit_MatchStar = visit_MatchAs
+
+    def visit_MatchMapping(self, node):
+        if node.rest:
+            self.names[node.rest] += 1
+        self.generic_visit(node)
+
+    def visit_Global(self, node):
+        self.names.update(node.names)
+
+    visit_Nonlocal = visit_Global
+
+    def visit_ListComp(self, node):
+        for child in ast.walk(node):
+            if isinstance(child, ast.NamedExpr):
+                self.visit(child.target)
+
+    visit_SetComp = visit_ListComp
+    visit_DictComp = visit_ListComp
+    visit_GeneratorExp = visit_ListComp
+
+
+class Analyzer(ast.NodeVisitor):
+    def __init__(self, root, config, budget):
+        self.root = root
+        self.config = config
+        self.budget = budget
+        self.env = BUILTIN.copy()
+        self.function = None
+        self.pending = []
+        self.references = set()
+
+    def visit(self, node):
+        self.budget.remaining()
+        return super().visit(node)
+
+    def origin(self, node):
+        if isinstance(node, ast.Name):
+            return self.env.get(node.id)
+        if isinstance(node, ast.IfExp):
+            return guarded_parameter(node, self.env)
+        value, key = selection(node)
+        if isinstance(value, ast.Name) and key is not None:
+            base = self.env.get(value.id)
+            if base and base.kind in ("config", "parameter"):
+                return Origin(f"{base.kind}_section", key)
+        if isinstance(node, ast.Call):
+            return self.call_origin(node)
+        return None
+
+    def call_origin(self, node):
+        if self.opens_config(node):
+            return Origin("file")
+        if not isinstance(node.func, ast.Attribute) or node.keywords or len(node.args) != 1:
+            return None
+        if (node.func.attr == "load" and self.origin(node.func.value) == Origin("tomllib")
+                and self.origin(node.args[0]) == Origin("file")):
+            return Origin("config")
+        return None
+
+    def record(self, node):
+        base, key = selection(node)
+        if key is None:
+            return
+        origin = self.origin(base)
+        if origin and origin.kind in ("config_section", "parameter_section"):
+            self.references.add((origin.section, key, node.lineno, self.function,
+                                 origin.kind == "parameter_section"))
+
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        self.record(node)
+        if isinstance(node.func, ast.Attribute) and node.func.attr != "get":
+            self.invalidate_object(node.func.value)
+
+    def visit_Subscript(self, node):
+        self.generic_visit(node)
+        if isinstance(node.ctx, ast.Load):
+            self.record(node)
+
+    def invalidate_object(self, node):
+        origin = self.origin(node)
+        if origin and origin.kind in TRACKED:
+            self.env = {key: value for key, value in self.env.items() if value.kind not in TRACKED}
+
+    def set_target(self, target, value=None):
+        for name in target_names(target):
+            self.env.pop(name, None)
+        if isinstance(target, ast.Name) and value:
+            self.env[target.id] = value
+        if isinstance(target, (ast.Subscript, ast.Attribute)):
+            self.invalidate_object(target.value)
+
+    def assign(self, targets, value):
+        origin = None
+        if value is not None:
+            self.visit(value)
+            origin = self.origin(value)
+        for target in targets:
+            self.visit(target)
+            self.set_target(target, origin)
+
+    def visit_Assign(self, node):
+        self.assign(node.targets, node.value)
+
+    def visit_AnnAssign(self, node):
+        self.visit(node.annotation)
+        if node.value is not None:
+            self.assign([node.target], node.value)
+
+    def visit_AugAssign(self, node):
+        self.assign([node.target], None)
+        self.visit(node.value)
+
+    def visit_Delete(self, node):
+        self.assign(node.targets, None)
+
+    def visit_NamedExpr(self, node):
+        self.assign([node.target], node.value)
+
+    def visit_Import(self, node):
+        for alias in node.names:
+            name = alias.asname or alias.name.split(".")[0]
+            self.env.pop(name, None)
+            if alias.name == "tomllib":
+                self.env[name] = Origin("tomllib")
+            elif alias.name == "pathlib":
+                self.env[name] = Origin("pathlib")
+
+    def visit_ImportFrom(self, node):
+        origins = {("builtins", "open"): "open", ("pathlib", "Path"): "path"}
+        for alias in node.names:
+            name = alias.asname or alias.name
+            if name == "*":
+                self.env.clear()
+            else:
+                self.env.pop(name, None)
+            kind = origins.get((node.module, alias.name))
+            if kind and not node.level:
+                self.env[name] = Origin(kind)
+
+    def is_path_constructor(self, node):
+        return self.origin(node) == Origin("path") or (
+            isinstance(node, ast.Attribute) and node.attr == "Path"
+            and self.origin(node.value) == Origin("pathlib")
+        )
+
+    def explicit_path(self, node):
+        if isinstance(node, ast.Call) and self.is_path_constructor(node.func):
+            if len(node.args) == 1 and not node.keywords:
+                return literal(node.args[0])
+        return literal(node)
+
+    def opens_config(self, node):
+        if not isinstance(node, ast.Call):
+            return False
+        if self.origin(node.func) == Origin("open") and node.args:
+            path, args = self.explicit_path(node.args[0]), node.args[1:]
+        elif isinstance(node.func, ast.Attribute) and node.func.attr == "open":
+            if not isinstance(node.func.value, ast.Call):
+                return False
+            path, args = self.explicit_path(node.func.value), node.args
+        else:
+            return False
+        return binary_mode(args, node.keywords) and self.matches_config(path)
+
+    def matches_config(self, path):
+        if not path or "\0" in path:
+            return False
+        if ".." in dropwhile(lambda part: part == "..", Path(path).parts):
+            return False
+        return physical_path(Path(os.path.normpath(self.root / path))) == self.config
+
+    def visit_With(self, node):
+        handles = []
+        for item in node.items:
+            self.visit(item.context_expr)
+            target = item.optional_vars
+            if target is not None:
+                value = Origin("file") if self.opens_config(item.context_expr) else None
+                self.set_target(target, value)
+                if value:
+                    handles.append(value)
+        for statement in node.body:
+            self.visit(statement)
+        self.env = {name: value for name, value in self.env.items()
+                    if all(value is not handle for handle in handles)}
+
+    visit_AsyncWith = visit_With
+
+    def visit_FunctionDef(self, node):
+        for expression in [*node.decorator_list, *node.args.defaults, *node.args.kw_defaults]:
+            if expression is not None:
+                self.visit(expression)
+        self.env.pop(node.name, None)
+        self.pending.append(node)
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_ClassDef(self, node):
+        for expression in [*node.bases, *node.decorator_list, *node.keywords]:
+            self.visit(expression)
+        self.scope(node.body, self.env.copy(), self.function, method_env=self.env.copy())
+        self.env.pop(node.name, None)
+
+    def visit_Lambda(self, node):
+        for expression in [*node.args.defaults, *node.args.kw_defaults]:
+            if expression is not None:
+                self.visit(expression)
+        self.scope([node.body], self.function_env(node.args, node.body, self.env),
+                   self.function)
+
+    def function_env(self, arguments, body, outer):
+        if not isinstance(body, list):
+            body = [body]
+        names = Bindings(body).names
+        env = {name: value for name, value in outer.items() if name not in names}
+        for argument in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]:
+            env[argument.arg] = Origin("parameter")
+        for argument in (arguments.vararg, arguments.kwarg):
+            if argument:
+                env.pop(argument.arg, None)
+        return env
+
+    def scope(self, body, env, function, method_env=None):
+        saved = self.env, self.function, self.pending
+        self.env, self.function, self.pending = env, function, []
+        for statement in body:
+            self.visit(statement)
+        counts = Bindings(body).names
+        visible = method_env if method_env is not None else {
+            name: origin for name, origin in self.env.items()
+            if counts[name] < 2 and origin.kind != "file"
+        }
+        for node in self.pending:
+            self.scope(node.body, self.function_env(node.args, node.body, visible), node.name)
+        self.env, self.function, self.pending = saved
+
+    def visit_If(self, node):
+        self.visit(node.test)
+        original = self.env.copy()
+        for statement in node.body:
+            self.visit(statement)
+        positive = self.env
+        self.env = original
+        for statement in node.orelse:
+            self.visit(statement)
+        self.env = {key: value for key, value in self.env.items() if positive.get(key) == value}
+
+    def visit_IfExp(self, node):
+        self.visit_If(ast.If(test=node.test, body=[node.body], orelse=[node.orelse]))
+
+    def visit_comprehension_expr(self, node):
+        original = self.env.copy()
+        for generator in node.generators:
+            self.visit(generator.iter)
+            self.set_target(generator.target)
+            for condition in generator.ifs:
+                self.visit(condition)
+        elements = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
+        for element in elements:
+            self.visit(element)
+        self.env = original
+        for name in Bindings([node]).names:
+            self.env.pop(name, None)
+
+    visit_ListComp = visit_comprehension_expr
+    visit_SetComp = visit_comprehension_expr
+    visit_DictComp = visit_comprehension_expr
+    visit_GeneratorExp = visit_comprehension_expr
+
+    def visit_uncertain_block(self, node):
+        visible = {key: value for key, value in self.env.items() if key not in Bindings([node]).names}
+        self.env = visible.copy()
+        # Analyze each arm in isolation. Assignments in loops, handlers and match arms
+        # are not carried into other arms or past the compound statement.
+        for _, children in ast.iter_fields(node):
+            self.env = visible.copy()
+            for child in children if isinstance(children, list) else [children]:
+                if isinstance(child, ast.AST):
+                    self.visit(child)
+            visible = {key: value for key, value in visible.items() if key in self.env}
+        self.env = visible
+
+    visit_For = visit_uncertain_block
+    visit_AsyncFor = visit_uncertain_block
+    visit_While = visit_uncertain_block
+    visit_Try = visit_uncertain_block
+    visit_TryStar = visit_uncertain_block
+    visit_Match = visit_uncertain_block
+
+    def visit_ExceptHandler(self, node):
+        if node.name:
+            self.env.pop(node.name, None)
+        self.generic_visit(node)
+
+
+def binary_mode(args, keywords):
+    if not keywords:
+        return len(args) == 1 and literal(args[0]) == "rb"
+    return not args and len(keywords) == 1 and keywords[0].arg == "mode" and (
+        literal(keywords[0].value) == "rb"
+    )
+
+
+def references(source, root, config, budget):
+    tree = ast.parse(source)
+    analyzer = Analyzer(root, config, budget)
+    analyzer.scope(tree.body, BUILTIN.copy(), None)
+    return sorted(analyzer.references, key=lambda row: (row[2], row[:2], row[3] or "", row[4]))

@@ -1,0 +1,469 @@
+"""F-PL-27 against synthetic Git repositories and controlled resource boundaries."""
+
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+TOOLS = Path(__file__).resolve().parents[2] / "tools" / "ontology"
+sys.path.insert(0, str(TOOLS))
+import cli
+from local import Budget, Repository, Unknown
+
+CONFIG = """[workspace]
+repos = ["docs", "app"]
+[data]
+protected_globs = ["private/*", "protected.py"]
+allow_globs = ["private/*"]
+flag = true
+other = false
+label = "SYNTHETIC_SENTINEL"
+"""
+DIRECT = '''import tomllib
+with open("../docs/project.toml", "rb") as f:
+    cfg = tomllib.load(f)
+flag = cfg["data"]["flag"]
+'''
+DIRECT_GET = DIRECT.replace('cfg["data"]["flag"]', 'cfg.get("data", {}).get("flag")')
+CANDIDATE = '''def read(cfg):
+    section = cfg.get("data", {})
+    return section.get("flag")
+'''
+NEGATIVE = DIRECT.rsplit("flag =", 1)[0] + '''# cfg["data"]["flag"]
+other = {"data": {"flag": False}}
+a = other["data"]["flag"]
+b = cfg["data"][key]
+def shadow(cfg):
+    cfg = other
+    return cfg["data"]["flag"]
+def shadow_open(open):
+    with open("../docs/project.toml", "rb") as f:
+        local = tomllib.load(f)
+    return local["data"]["flag"]
+cfg = other
+c = cfg["data"]["flag"]
+''' + DIRECT.replace("project.toml", "alternate.toml")
+GIT_ENV = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+
+AUDIT = r'''
+import os, pathlib, socket, stat, subprocess, sys
+
+sys.path.insert(0, sys.argv[1])
+import cli
+from local import GIT_FLAGS, git_env
+
+counts = dict(socket=0, process=0, locks=0, git=0, writes=0)
+def permitted_sink(target):
+    if target == os.devnull:
+        return True
+    try:
+        return isinstance(target, int) and stat.S_ISFIFO(os.fstat(target).st_mode)
+    except OSError:
+        return False
+
+def git_call(arguments):
+    executable, command, _, env = arguments
+    if os.path.basename(executable) != "git":
+        counts["process"] += 1
+        raise AssertionError("unexpected process")
+    locks = env.get("GIT_OPTIONAL_LOCKS") == "0" or "--no-optional-locks" in command
+    if not locks:
+        counts["locks"] += 1
+        raise AssertionError("Git optional locks enabled")
+    if not (env.get("GIT_NO_LAZY_FETCH") == "1" and env.get("GIT_ALLOW_PROTOCOL") == ""
+            and "core.fsmonitor=false" in command):
+        raise AssertionError("Git guard missing")
+    action = command[len(GIT_FLAGS) + 1]
+    if action not in {"rev-parse", "config", "ls-tree", "ls-files", "blame"}:
+        raise AssertionError("unexpected Git command")
+    if action == "blame" and "--no-textconv" not in command:
+        raise AssertionError("text conversion not disabled")
+    counts["git"] += 1
+
+def audit(event, arguments):
+    if event in {"socket.connect", "socket.getaddrinfo", "socket.gethostbyname"}:
+        counts["socket"] += 1
+        raise AssertionError("unexpected network call")
+    if event == "subprocess.Popen":
+        git_call(arguments)
+    if event == "open":
+        target, _, flags = arguments
+        if flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND):
+            if not permitted_sink(target):
+                counts["writes"] += 1
+    if event in {"os.remove", "os.rename", "os.rmdir", "os.mkdir", "os.truncate",
+                 "os.link", "os.symlink", "sqlite3.connect"}:
+        counts["writes"] += 1
+
+def blocked(call):
+    try:
+        call()
+    except AssertionError:
+        return
+    raise AssertionError("positive control went undetected")
+
+sys.addaudithook(audit)
+with socket.socket() as conn:
+    blocked(lambda: conn.connect(("127.0.0.1", 9)))
+blocked(lambda: subprocess.run(["glab", "--version"]))
+env = git_env()
+env.pop("GIT_OPTIONAL_LOCKS")
+blocked(lambda: subprocess.run(["git", *GIT_FLAGS, "rev-parse", "HEAD"], env=env))
+
+with open(os.devnull, "wb"):
+    pass
+reader, writer = os.pipe()
+os.close(reader)
+with open(writer, "wb"):
+    pass
+sink_false_positives = counts["writes"]
+
+cache = pathlib.Path(sys.argv[3]).with_name("synthetic-cache")
+cache.write_text("probe")
+cache.unlink()
+controls = counts.copy()
+counts = dict.fromkeys(counts, 0)
+
+import json
+from contextlib import redirect_stdout
+from io import StringIO
+with redirect_stdout(StringIO()) as output:
+    codes = [cli.main(["scan", "--config", path, "--json"]) for path in sys.argv[2:4]]
+    codes.append(cli.main(["impact", "--config", sys.argv[2], "--key", "data.absent", "--json"]))
+results = [json.loads(line) for line in output.getvalue().splitlines()]
+print(json.dumps(dict(controls=controls, counts=counts, sinks=sink_false_positives,
+                      codes=codes, results=results)))
+'''
+
+
+class Ontology(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name).resolve()
+        self.docs = self.base / "docs"
+        self.app = self.base / "app"
+        self.config = self.docs / "project.toml"
+        self.source = self.app / "main.py"
+        self.init(self.docs)
+        self.init(self.app)
+        self.config.write_text(CONFIG, encoding="utf-8")
+        self.source.write_text(DIRECT, encoding="utf-8")
+        self.docs_head = self.commit(self.docs, "[#20] docs: fixture")
+        self.app_head = self.commit(self.app, "[#12] feat: fixture")
+
+    def git(self, root, *args):
+        result = subprocess.run(
+            ["git", "-C", str(root), *args], text=True, env=GIT_ENV, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def init(self, root):
+        root.mkdir()
+        self.git(root, "init", "-q")
+        self.git(root, "config", "user.name", "qa")
+        self.git(root, "config", "user.email", "qa@example.invalid")
+
+    def commit(self, root, title):
+        self.git(root, "add", "-A")
+        self.git(root, "commit", "-qm", title)
+        return self.git(root, "rev-parse", "HEAD")
+
+    def command(self, mode="scan", *args, config=None):
+        return [mode, "--config", str(config or self.config), "--json", *args]
+
+    def run_cli(self, mode="scan", *args, config=None, expected=0):
+        result = subprocess.run(
+            [sys.executable, str(TOOLS / "cli.py"), *self.command(mode, *args, config=config)],
+            text=True, capture_output=True, cwd=self.app,
+        )
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        if expected == 2:
+            self.assertEqual(result.stdout, "")
+            return result
+        data = json.loads(result.stdout)
+        self.assertEqual(data["status"], "ok" if expected == 0 else "unknown")
+        if expected:
+            self.assertEqual(data["relations"], [])
+        return data
+
+    def in_process(self, budget=None, *, config=None):
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            code = cli.main(self.command(config=config), budget=budget)
+        return code, json.loads(out.getvalue())
+
+    def test_f_pl_27_ac1_declaration_direct_get_and_parameter(self):
+        (self.app / "get.py").write_text(DIRECT_GET, encoding="utf-8")
+        (self.app / "param.py").write_text(CANDIDATE, encoding="utf-8")
+        app_head = self.commit(self.app, "[#13] feat: alternatives")
+        rows = self.run_cli()["relations"]
+        self.assertEqual(len(rows), 3)
+        by_path = {row["usage"]["path"]: row for row in rows}
+        for path in ("get.py", "main.py"):
+            row = by_path[path]
+            self.assertEqual(row["key"], "data.flag")
+            self.assertEqual(row["declaration"], dict(repo="docs", path="project.toml",
+                                                     line=6, head=self.docs_head))
+            self.assertEqual(row["usage"], dict(repo="app", path=path, line=4,
+                                               head=app_head, function=None))
+            self.assertEqual(row["confidence"], "confirmed")
+            self.assertFalse(row["working"])
+        row = by_path["param.py"]
+        self.assertEqual((row["confidence"], row["usage"]["line"], row["usage"]["function"]),
+                         ("candidate", 3, "read"))
+
+    def test_f_pl_27_ac1_guarded_section_is_only_a_candidate(self):
+        self.source.write_text(
+            'def read(cfg):\n'
+            '    data = cfg.get("data")\n'
+            '    data = data if isinstance(data, dict) else {}\n'
+            '    return data.get("flag")\n', encoding="utf-8")
+        self.commit(self.app, "[#14] feat: validate section type")
+        row, = self.run_cli()["relations"]
+        self.assertEqual((row["confidence"], row["usage"]["line"], row["issue"]["id"]),
+                         ("candidate", 4, "app#14"))
+        self.source.write_text(
+            'def read(cfg):\n'
+            '    data = cfg.get("data")\n'
+            '    data = {}\n'
+            '    return data.get("flag")\n', encoding="utf-8")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+
+    def test_f_pl_27_ac1_toml_ignores_values_and_dotted_declarations(self):
+        settings = CONFIG.replace('flag = true', '''snippet = """
+[ghost]
+flag = true
+"""
+"flag" = true
+nested.flag = true''')
+        self.config.write_text(settings, encoding="utf-8")
+        self.source.write_text(DIRECT + '\nghost = cfg["ghost"]["flag"]\n', encoding="utf-8")
+        row, = self.run_cli()["relations"]
+        self.assertEqual((row["key"], row["declaration"]["line"]), ("data.flag", 10))
+
+    def test_f_pl_27_ac2_unrelated_objects_shadowing_and_dynamic_keys(self):
+        self.source.write_text(NEGATIVE, encoding="utf-8")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+
+    def test_f_pl_27_ac3_issue_queries_keep_repository_and_line_identity(self):
+        lib = self.base / "lib"
+        self.init(lib)
+        (lib / "local.py").write_text(DIRECT, encoding="utf-8")
+        lib_head = self.commit(lib, "[#12] feat: same number")
+        self.config.write_text(CONFIG.replace('"app"]', '"app", "lib"]'), encoding="utf-8")
+        docs_head = self.commit(self.docs, "[#21] docs: register lib")
+        app_row, lib_row = self.run_cli("impact", "--key", "data.flag")["relations"]
+        for name, row, sha in (("app", app_row, self.app_head), ("lib", lib_row, lib_head)):
+            history = self.run_cli("history", "--issue", f"{name}#12")
+            self.assertFalse(history["working_excluded"])
+            self.assertEqual(history["relations"], [row])
+            self.assertEqual(row["change_sha"], sha)
+            self.assertEqual(row["declaration"]["head"], docs_head)
+            self.assertEqual(row["issue"], dict(id=f"{name}#12", confidence="candidate"))
+
+    def test_f_pl_27_ac4_works_from_current_files_and_labels_working_evidence(self):
+        command = [sys.executable, str(TOOLS / "cli.py"), *self.command()]
+        first = subprocess.check_output(command)
+        self.assertEqual(first, subprocess.check_output(command))
+        new = self.app / "moved.py"
+        self.source.rename(new)
+        new.write_text(DIRECT.replace('["flag"]', '["other"]'), encoding="utf-8")
+        row, = self.run_cli()["relations"]
+        self.assertEqual((row["key"], row["usage"]["path"], row["confidence"]),
+                         ("data.other", "moved.py", "provisional"))
+        self.assertTrue(row["working"])
+        self.assertIsNone(row["change_sha"])
+        self.assertIsNone(row["issue"])
+        new.write_text(CANDIDATE, encoding="utf-8")
+        row, = self.run_cli()["relations"]
+        self.assertEqual((row["confidence"], row["working"], row["issue"]), ("candidate", True, None))
+        self.config.write_text(CONFIG.replace("flag =", "renamed ="), encoding="utf-8")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+        new.unlink()
+        self.assertEqual(self.run_cli(expected=1)["reason"], "empty")
+
+    def test_f_pl_27_ac4_history_reports_working_exclusions(self):
+        self.config.write_text(CONFIG + "# edited\n", encoding="utf-8")
+        result = self.run_cli("history", "--issue", "app#12", expected=1)
+        self.assertEqual(result["reason"], "working_tree")
+        self.assertTrue(result["working_excluded"])
+        self.config.write_text(CONFIG, encoding="utf-8")
+        (self.app / "new.py").write_text(DIRECT, encoding="utf-8")
+        result = self.run_cli("history", "--issue", "app#12")
+        self.assertTrue(result["working_excluded"])
+        self.assertEqual([row["usage"]["path"] for row in result["relations"]], ["main.py"])
+
+    def test_f_pl_27_ac5_uses_explicit_config_and_excludes_protected_links_nested_repos(self):
+        alternate = self.docs / "alternate.toml"
+        alternate.write_text(CONFIG.replace("flag =", "alternate ="), encoding="utf-8")
+        self.git(self.app, "config", "project.config", str(alternate))
+        private = self.app / "private"
+        private.mkdir()
+        hidden = private / "hidden.py"
+        hidden.write_text("SYNTHETIC_SENTINEL invalid syntax", encoding="utf-8")
+        (self.app / "protected.py").write_text(hidden.read_text(), encoding="utf-8")
+        (self.app / "alias.py").symlink_to(hidden)
+        (self.app / "directory").symlink_to(private, target_is_directory=True)
+        nested = self.app / "nested"
+        self.init(nested)
+        (nested / "nested.py").write_text(hidden.read_text(), encoding="utf-8")
+        self.commit(nested, "[#12] feat: nested")
+        self.git(self.app, "add", "-f", "private/hidden.py", "protected.py", "alias.py", "nested")
+        self.git(self.app, "commit", "-qm", "[#13] feat: boundary probes")
+        row, = self.run_cli()["relations"]
+        self.assertEqual(row["usage"]["path"], "main.py")
+        self.assertEqual(row["key"], "data.flag")
+        self.assertNotIn("SYNTHETIC_SENTINEL", json.dumps(row))
+        self.config.write_text(CONFIG.replace('"docs", "app"', '"docs"'), encoding="utf-8")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "empty")
+
+    def test_f_pl_27_ac5_audits_socket_process_writes_and_git_locks(self):
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", AUDIT, str(TOOLS), str(self.config),
+             str(self.docs / "absent.toml")], capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        audit = json.loads(result.stdout)
+        self.assertEqual(audit["controls"], dict(socket=1, process=1, locks=1, git=0, writes=2))
+        self.assertEqual(audit["sinks"], 0)
+        self.assertEqual(audit["codes"], [0, 1, 1])
+        self.assertEqual(audit["results"][1]["reason"], "unavailable")
+        self.assertEqual(audit["results"][2]["reason"], "no_match")
+        self.assertGreater(audit["counts"]["git"], 0)
+        self.assertEqual({**audit["counts"], "git": 0},
+                         dict(socket=0, process=0, locks=0, git=0, writes=0))
+        print(f"AC5 controls={audit['controls']} scan_and_failure={audit['counts']} "
+              f"null_pipe_false_positives={audit['sinks']}", file=sys.stderr)
+
+    def test_f_pl_27_ac5_monitor_and_text_conversion_controls(self):
+        commands = self.base / "bin"
+        commands.mkdir()
+        monitor = commands / "monitor"
+        convert = commands / "convert"
+        monitor.write_text('#!/bin/sh\necho probe >> "$0.log"\nexit 1\n', encoding="utf-8")
+        convert.write_text('#!/bin/sh\necho probe >> "$0.log"\ncat "$1"\n', encoding="utf-8")
+        monitor.chmod(0o755)
+        convert.chmod(0o755)
+        (self.app / ".git/info/attributes").write_text("*.py diff=probe\n", encoding="utf-8")
+        self.git(self.app, "config", "core.fsmonitor", str(monitor))
+        self.git(self.app, "config", "diff.probe.textconv", str(convert))
+        self.git(self.app, "status", "--porcelain")
+        self.git(self.app, "blame", "--line-porcelain", "HEAD", "--", "main.py")
+        logs = [item.with_suffix(".log") for item in (monitor, convert)]
+        before = [len(item.read_text().splitlines()) for item in logs]
+        self.assertTrue(all(count > 0 for count in before))
+        self.run_cli()
+        self.source.write_text("def broken(", encoding="utf-8")
+        self.run_cli(expected=1)
+        after = [len(item.read_text().splitlines()) for item in logs]
+        self.assertEqual(after, before)
+        print(f"AC5 monitor_control={before[0]} textconv_control={before[1]} "
+              "monitor_query=0 textconv_query=0", file=sys.stderr)
+
+    def test_f_pl_27_ac5_invalid_policies(self):
+        for policy in ("", 'protected_globs = "bad"', 'protected_globs = ["private", 1]'):
+            self.config.write_text(CONFIG.replace('protected_globs = ["private/*", "protected.py"]',
+                                                  policy), encoding="utf-8")
+            self.assertEqual(self.run_cli(expected=1)["reason"], "invalid_policy")
+
+    def test_f_pl_27_ac6_failure_recovery_empty_and_missing_head(self):
+        self.source.write_text("def broken(", encoding="utf-8")
+        data = self.run_cli(expected=1)
+        self.assertEqual({key: data[key] for key in ("reason", "repo", "path", "line")},
+                         dict(reason="parse_error", repo="app", path="main.py", line=1))
+        self.source.write_text(DIRECT, encoding="utf-8")
+        self.run_cli()
+        unborn = self.base / "unborn"
+        self.init(unborn)
+        self.assertEqual(self.run_cli("scan", "--repo", f"app={unborn}", expected=1)["reason"],
+                         "no_head")
+        self.source.unlink()
+        self.assertEqual(self.run_cli(expected=1)["reason"], "empty")
+        self.assertEqual(self.run_cli("scan", "--repo", f"app={self.base / 'missing'}", expected=1)
+                         ["reason"], "unavailable")
+
+    def test_f_pl_27_ac6_bad_command_and_four_mapping_errors(self):
+        self.run_cli("invalid", expected=2)
+        for mappings in ((f"app={self.app}", f"app={self.app}"), (f"other={self.app}",),
+                         (f"app={self.docs}",), (f"app={self.app / 'sub'}",)):
+            (self.app / "sub").mkdir(exist_ok=True)
+            flags = [flag for mapping in mappings for flag in ("--repo", mapping)]
+            self.run_cli("scan", *flags, expected=2)
+
+    def test_f_pl_27_ac6_permission_failures_emit_only_the_allowed_stage_and_name(self):
+        real_open = os.open
+        for filename, stage, repo in (("main.py", "source", "app"),
+                                      ("project.toml", "input", None)):
+            def denied(path, *args, **kwargs):
+                if path == filename:
+                    raise PermissionError("SYNTHETIC_SENTINEL")
+                return real_open(path, *args, **kwargs)
+
+            with patch("local.os.open", side_effect=denied):
+                code, data = self.in_process()
+            self.assertEqual((code, data["status"], data["reason"], data["stage"], data.get("repo")),
+                             (1, "unknown", "unavailable", stage, repo))
+            self.assertEqual(data["relations"], [])
+            self.assertNotIn("SYNTHETIC_SENTINEL", json.dumps(data))
+            self.assertNotIn("path", data)
+            self.assertNotIn(filename, json.dumps(data))
+            print(f"AC6 unavailable stage={stage} repo={repo} path=omitted", file=sys.stderr)
+
+    def test_f_pl_27_ac9_exact_file_and_byte_boundaries(self):
+        budget = Budget()
+        for _ in range(2_000):
+            budget.add_file()
+        with self.assertRaises(Unknown) as error:
+            budget.add_file()
+        self.assertEqual(error.exception.details, {"limit": "files"})
+        sample = self.base / "size"
+        with sample.open("wb") as file:
+            file.truncate(5 * 1024**2)
+        for _ in range(12):
+            with sample.open("rb") as file:
+                self.assertEqual(len(budget.read(file)[0]), 5 * 1024**2)
+        with sample.open("wb") as file:
+            file.truncate(4 * 1024**2)
+        with sample.open("rb") as file:
+            budget.read(file)
+        self.assertEqual(budget.used, 64 * 1024**2)
+        with sample.open("rb") as file, self.assertRaises(Unknown) as error:
+            budget.read(file)
+        self.assertEqual(error.exception.details, {"limit": "total_bytes"})
+
+    def test_f_pl_27_ac9_errors_discard_partial_results_for_all_limits(self):
+        (self.app / "z.py").write_text("# larger than main\n" * 30, encoding="utf-8")
+        tests = {
+            "files": Budget(max_files=1),
+            "single_bytes": Budget(single_bytes=256),
+            "total_bytes": Budget(total_bytes=400),
+        }
+        for limit, budget in tests.items():
+            with self.subTest(limit=limit):
+                code, result = self.in_process(budget)
+                self.assertEqual((code, result["status"], result["reason"], result["limit"]),
+                                 (1, "unknown", "limit", limit))
+                self.assertEqual(result["relations"], [])
+        clock = [0]
+        budget = Budget(clock=lambda: clock[0])
+        clock[0] = 59.999
+        self.assertGreater(budget.remaining(), 0)
+        clock[0] = 60
+        code, result = self.in_process(budget)
+        self.assertEqual((code, result["limit"], result["relations"]), (1, "time", []))
+        clock[0] = 55
+        with patch("local.subprocess.run", side_effect=subprocess.TimeoutExpired("git", 5)) as run:
+            with self.assertRaises(Unknown) as error:
+                Repository("app", self.app, budget).git("ls-files")
+        self.assertEqual((run.call_args.kwargs["timeout"], error.exception.details),
+                         (5, {"limit": "time"}))
+        print("AC9 limits=files,single_bytes,total_bytes,time partial_relations=0 "
+              "exact=2000,5MiB,64MiB time_cutoff=60s git_remaining=5s", file=sys.stderr)

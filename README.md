@@ -14,14 +14,15 @@ Plugin 자신의 설계·결정 기록은 문서 저장소 [project-plugin/docs]
 
 에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 워크 패키지(안건 검토부터 merge·회고까지)는 [milestone/README.md](milestone/README.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다. 설계·구현·리뷰·검증·QA가 함께 쓰는 구조 기준(추상화 조건, 변경 예상 지점, 공통 질문 8개, ADR)은 [rules/engineering-principles.md](rules/engineering-principles.md)에, 데이터 분석·모델링·평가가 함께 쓰는 신뢰 기준(누수·분할·베이스라인, 정답 없는 평가, 같은 조건 비교, 모델 결정 기록)은 [rules/data-ai-principles.md](rules/data-ai-principles.md)에 있다.
 
-## 1.0 실행 흐름
+## 1.1 실행 흐름
 
-처음이라면 [설치와 초기 설정](#새-과제에-붙이기)부터 한다. **1.0.0-rc.2**는 작업별 세션을 사용하는 후보판이다. 진행 중인 워크 패키지는 시작할 때 고정한 판본으로 마친다. 설치한 툴에서 `sessions`가 보이지 않으면 설치판과 clone의 두 plugin.json 버전을 먼저 비교한다.
+처음이라면 [설치와 초기 설정](#새-과제에-붙이기)부터 한다. **1.1.0-rc.1**은 작업별 세션과 로컬 설정·이슈 조회를 제공하는 후보판이다. 진행 중인 워크 패키지는 시작할 때 고정한 판본으로 마친다. 설치한 툴에서 `sessions`가 보이지 않으면 설치판과 clone의 두 plugin.json 버전을 먼저 비교한다.
 
 ```mermaid
 flowchart TD
     A[자연어 요청] --> S{요청 범위}
-    S -->|조회만| T[읽기 전용 답변 후 종료]
+    S -->|설정·이슈 근거 조회| O[ontology 조회]
+    S -->|일반 조회| T[읽기 전용 답변 후 종료]
     S -->|이어하기| U{복원 후보 하나인가}
     U -->|아니오| V[단서 또는 선택 요청]
     U -->|예| W[기존 단계와 승인 기록 복원]
@@ -45,7 +46,7 @@ flowchart TD
 
 ### 목표로 시작하기
 
-스킬을 자동 선택하는 도구에서는 **평소처럼 목표와 맡길 범위를 말한다.** 명령어나 스킬 이름을 외울 필요가 없다. 설치한 1.0 후보의 스킬 목록에 `sessions`가 있어야 한다. 자동 선택이 되지 않으면 `/project:sessions` 다음에 같은 문장을 붙인다.
+스킬을 자동 선택하는 도구에서는 **평소처럼 목표와 맡길 범위를 말한다.** 명령어나 스킬 이름을 외울 필요가 없다. 설치한 1.1 후보의 스킬 목록에 `sessions`가 있어야 한다. 자동 선택이 되지 않으면 `/project:sessions` 다음에 같은 문장을 붙인다.
 
 | 이렇게 말하면 | 다음 동작 |
 | --- | --- |
@@ -67,6 +68,20 @@ flowchart TD
 ```
 
 첫 요청은 API·화면 체크리스트를 같은 세션에서 읽는다. 이후 구현에서는 빈 값의 의미를 새로 정해야 하면 그 부분만 승인 대기한다. 공용 필터가 준비된 뒤 화면과 파일 출력을 분리하고, 최종 SHA에서 두 결과의 ID를 다시 비교한다. 중단 뒤에는 원장과 실제 작업 공간을 대조하고 미완료분만 이어 간다.
+
+### 설정 사용처와 이슈 근거 확인하기
+
+“`data.protected_globs`는 어디서 읽고 검사에 어떻게 쓰여?” 또는 “`app#12`의 코드와 테스트 근거를 찾아줘”라고 말한다. 명시 호출은 `/project:ontology data.protected_globs 사용처를 찾아줘`다. [ontology 스킬](skills/ontology/SKILL.md)이 과제 설정을 찾아 조회하고 근거 수준을 설명한다.
+
+직접 조회하려면 Plugin 루트에서 Python 3.11 이상으로 실행한다. `CFG`는 과제 문서 저장소의 `project.toml` 경로다. 형제 디렉터리 밖의 저장소는 등록된 이름과 절대 경로를 매 호출에 같은 `--repo NAME=절대경로`로 넘긴다.
+
+```sh
+python3 tools/ontology/cli.py scan --config "$CFG" --json
+python3 tools/ontology/cli.py impact --config "$CFG" --key data.protected_globs --json
+python3 tools/ontology/cli.py history --config "$CFG" --issue 'app#12' --json
+```
+
+조회는 현재 작업 파일을 다시 읽는다. 확인된 정적 사용처는 confirmed, 직접 접근의 작업 중 사용처는 provisional, 인자에서 시작한 사용처는 candidate로 표시한다. 결과에서 선언과 사용처의 HEAD, 사용 행의 변경 커밋과 이슈 후보를 볼 수 있다. 상대 경로 해석은 저장소 루트 기준이며 실행 시 작업 위치는 미확인이다. 이슈 번호와 실행 시 효과는 별도 근거로 대조한다. 기존 AC 검증은 [추적표](milestone/deliverables.md)를 따른다.
 
 ### 로컬에서 계획 확인하기
 

@@ -1,0 +1,344 @@
+"""Read bounded snapshots and pinned Git evidence for an ontology query."""
+
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+import errno
+import hashlib
+import os
+from pathlib import Path, PurePosixPath
+import re
+import stat
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "harness" / "checks"))
+from pre_commit import data_rules, protected_rule
+
+
+class Unknown(Exception):
+    def __init__(self, reason, **details):
+        self.reason = reason
+        self.details = details
+
+
+class MappingError(Exception):
+    pass
+
+
+@dataclass
+class Budget:
+    max_files: int = 2_000
+    single_bytes: int = 5 * 1024**2
+    total_bytes: int = 64 * 1024**2
+    seconds: float = 60
+    clock: object = time.monotonic
+    started: float = field(init=False)
+    files: int = 0
+    used: int = 0
+
+    def __post_init__(self):
+        self.started = self.clock()
+
+    def remaining(self):
+        left = self.seconds - (self.clock() - self.started)
+        if left <= 0:
+            raise Unknown("limit", limit="time")
+        return left
+
+    def add_file(self):
+        self.remaining()
+        self.files += 1
+        if self.files > self.max_files:
+            raise Unknown("limit", limit="files")
+
+    def read(self, file):
+        self.remaining()
+        before = os.fstat(file.fileno())
+        size = before.st_size
+        room = min(self.single_bytes, self.total_bytes - self.used)
+        self.check_size(size)
+        data = file.read(room + 1)
+        self.check_size(len(data))
+        self.used += len(data)
+        after = os.fstat(file.fileno())
+        if (size, before.st_mtime_ns, before.st_ctime_ns) != (
+            len(data), after.st_mtime_ns, after.st_ctime_ns
+        ):
+            raise OSError("file changed while reading")
+        self.remaining()
+        return data, bool(before.st_mode & stat.S_IXUSR)
+
+    def check_size(self, size):
+        if size > self.single_bytes:
+            raise Unknown("limit", limit="single_bytes")
+        if size + self.used > self.total_bytes:
+            raise Unknown("limit", limit="total_bytes")
+
+
+def unavailable(repo=None):
+    details = {"stage": "source" if repo else "input"}
+    if repo:
+        details["repo"] = repo
+    return Unknown("unavailable", **details)
+
+
+def physical_path(path):
+    """Normalize macOS's system aliases without resolving user-controlled links."""
+    path = Path(path).absolute()
+    if sys.platform == "darwin" and path.parts[1:2] in (("tmp",), ("var",)):
+        path = Path("/private").joinpath(*path.parts[1:])
+    return path
+
+
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+
+
+@contextmanager
+def directory(path, parent=None):
+    fd = os.open(path, DIR_FLAGS, dir_fd=parent)
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def has_git(fd):
+    try:
+        os.stat(".git", dir_fd=fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    return True
+
+
+@contextmanager
+def descend(fd, parts, *, source):
+    if not parts:
+        yield fd
+        return
+    # Iterate so deep source trees do not consume the Python recursion limit.
+    opened = []
+    try:
+        for part in parts:
+            try:
+                fd = os.open(part, DIR_FLAGS, dir_fd=fd)
+            except OSError as exc:
+                if source and exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+                    yield None
+                    return
+                raise
+            opened.append(fd)
+            if source and has_git(fd):
+                yield None
+                return
+        yield fd
+    finally:
+        for child in reversed(opened):
+            os.close(child)
+
+
+@contextmanager
+def regular_file(fd, name):
+    try:
+        metadata = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        if not stat.S_ISREG(metadata.st_mode):
+            yield None
+            return
+        descriptor = os.open(name, FILE_FLAGS, dir_fd=fd)
+    except (FileNotFoundError, IsADirectoryError):
+        yield None
+        return
+    with os.fdopen(descriptor, "rb") as file:
+        yield file if stat.S_ISREG(os.fstat(descriptor).st_mode) else None
+
+
+@contextmanager
+def absolute_directory(path):
+    if ".." in path.parts:
+        raise OSError("parent component")
+    with directory(path.anchor) as root, descend(root, path.parts[1:], source=False) as fd:
+        yield fd
+
+
+def read_config(path, budget):
+    try:
+        with absolute_directory(path.parent) as fd, regular_file(fd, path.name) as file:
+            if file is None:
+                raise unavailable()
+            return budget.read(file)
+    except OSError:
+        raise unavailable() from None
+
+
+def protection(config):
+    globs, _ = data_rules(config)
+    if globs is None:
+        raise Unknown("invalid_policy")
+    return globs
+
+
+def protected(path, globs):
+    parts = [path, *(parent.as_posix() for parent in PurePosixPath(path).parents
+                     if parent != PurePosixPath("."))]
+    return protected_rule(parts, globs, []) is not None
+
+
+def is_relative_file(path):
+    return all(part not in ("", ".", "..", ".git") for part in path.split("/"))
+
+
+def git_env():
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(
+        GIT_OPTIONAL_LOCKS="0",
+        GIT_NO_LAZY_FETCH="1",
+        GIT_ALLOW_PROTOCOL="",
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_TERMINAL_PROMPT="0",
+        LC_ALL="C",
+    )
+    return env
+
+
+GIT_FLAGS = ("--no-pager", "--no-replace-objects", "--literal-pathspecs",
+             "-c", "core.fsmonitor=false", "-c", "core.attributesFile=/dev/null",
+             "-c", "blame.ignoreRevsFile=")
+SHA = re.compile(rb"[a-f0-9]{40}(?:[a-f0-9]{24})?")
+
+
+@dataclass
+class Repository:
+    name: str
+    root: Path
+    budget: Budget
+    head: str = ""
+    tree: dict = field(default_factory=dict)
+
+    def git(self, *args, allow_one=False):
+        try:
+            result = subprocess.run(
+                ["git", *GIT_FLAGS, *args], cwd=self.root, env=git_env(),
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=self.budget.remaining(),
+            )
+        except subprocess.TimeoutExpired:
+            raise Unknown("limit", limit="time") from None
+        except OSError:
+            raise unavailable(self.name) from None
+        self.budget.remaining()
+        if result.returncode and not (allow_one and result.returncode == 1):
+            raise unavailable(self.name)
+        return result.stdout
+
+    def pin(self):
+        try:
+            with absolute_directory(self.root) as fd:
+                metadata = os.stat(".git", dir_fd=fd, follow_symlinks=False)
+                if not (stat.S_ISDIR(metadata.st_mode) or stat.S_ISREG(metadata.st_mode)):
+                    raise MappingError("저장소 루트가 필요합니다")
+        except FileNotFoundError:
+            if self.root.is_dir():
+                raise MappingError("저장소 루트가 필요합니다") from None
+            raise unavailable(self.name) from None
+        except OSError:
+            raise unavailable(self.name) from None
+        if self.git("rev-parse", "--show-prefix").strip():
+            raise MappingError("저장소 루트가 필요합니다")
+        self.check_promisor()
+        head = self.git("rev-parse", "--verify", "--quiet", "HEAD^{commit}", allow_one=True).strip()
+        if not head:
+            raise Unknown("no_head", repo=self.name)
+        self.head = head.decode("ascii")
+        self.tree = tree_entries(self.git("ls-tree", "-rz", self.head))
+
+    def check_promisor(self):
+        # Git versions predating GIT_NO_LAZY_FETCH can fetch missing promisor objects.
+        settings = self.git("config", "--null", "--get-regexp",
+                            r"^(extensions\.partialclone|remote\..*\.promisor)$", allow_one=True)
+        for entry in settings.split(b"\0"):
+            key, _, value = entry.partition(b"\n")
+            if key == b"extensions.partialclone" or (key and value.lower() not in (
+                b"false", b"no", b"off", b"0", b""
+            )):
+                raise unavailable(self.name)
+
+    def python_paths(self, globs):
+        paths = self.git("ls-files", "--cached", "--others", "--exclude-standard", "-z")
+        for path in sorted(set(map(os.fsdecode, paths.split(b"\0")))):
+            self.budget.remaining()
+            if path.endswith(".py") and is_relative_file(path) and not protected(path, globs):
+                yield path
+
+    @contextmanager
+    def source_file(self, path):
+        parts = path.split("/")
+        try:
+            with absolute_directory(self.root) as root:
+                with descend(root, parts[:-1], source=True) as parent:
+                    if parent is None:
+                        yield None
+                    else:
+                        with regular_file(parent, parts[-1]) as file:
+                            yield file
+        except OSError:
+            raise unavailable(self.name) from None
+
+    def read_source(self, path):
+        with self.source_file(path) as file:
+            if file is not None:
+                self.budget.add_file()
+                return self.budget.read(file)
+        return None
+
+    def changed(self, path, snapshot):
+        data, executable = snapshot
+        algorithm = "sha1" if len(self.head) == 40 else "sha256"
+        digest = hashlib.new(algorithm, f"blob {len(data)}\0".encode("ascii"))
+        digest.update(data)
+        return self.tree.get(path) != (b"100755" if executable else b"100644", digest.hexdigest())
+
+    def blame(self, path, lines):
+        """Read only blame metadata for the matched lines at the pinned revision."""
+        evidence = {}
+        lines = sorted(set(lines))
+        for index in range(0, len(lines), 128):
+            group = lines[index:index + 128]
+            ranges = [f"-L{line},{line}" for line in group]
+            raw = self.git("blame", "--incremental", "--no-textconv", "--root",
+                           *ranges, self.head, "--", path)
+            evidence.update(blame_entries(raw))
+        if not set(lines) <= evidence.keys():
+            raise unavailable(self.name)
+        return evidence
+
+
+def tree_entries(raw):
+    entries = {}
+    for entry in raw.split(b"\0"):
+        if entry:
+            metadata, path = entry.split(b"\t", 1)
+            mode, kind, oid = metadata.split()
+            if kind == b"blob":
+                entries[os.fsdecode(path)] = mode, oid.decode("ascii")
+    return entries
+
+
+# CP-32: issue evidence comes from the leading ticket token of a local commit.
+ISSUE_PREFIX = re.compile(rb"\[#([1-9][0-9]*)\](?=\s|$)")
+
+
+def blame_entries(raw):
+    summaries = {}
+    entries = {}
+    for row in raw.split(b"\n"):
+        fields = row.split()
+        if len(fields) == 4 and SHA.fullmatch(fields[0]):
+            oid = fields[0].decode("ascii")
+            first, count = int(fields[2]), int(fields[3])
+        elif row.startswith(b"summary "):
+            match = ISSUE_PREFIX.match(row[8:])
+            summaries[oid] = match[1].decode("ascii") if match else None
+        elif row.startswith(b"filename "):
+            entries.update((line, (oid, summaries.get(oid))) for line in range(first, first + count))
+    return entries
