@@ -477,6 +477,23 @@ class Repository:
             return set()
         self.guard_info_exclude(globs)
         excludes = self.custom_excludes(globs)
+        # Check each parent before its descendants. A rule that excludes a
+        # directory makes every nested ignore file irrelevant to this query.
+        active = {path: path.split("/") for path in paths}
+        ignored = set()
+        depth = 1
+        while active:
+            level = {path: "/".join(parts[:depth]) for path, parts in active.items()}
+            excluded = self.check_ignore(set(level.values()), excludes)
+            for path, prefix in level.items():
+                if prefix in excluded:
+                    ignored.add(path)
+                if prefix in excluded or prefix == path:
+                    del active[path]
+            depth += 1
+        return ignored
+
+    def check_ignore(self, paths, excludes):
         for path in paths:
             self.budget.remaining()
             self.guard_metadata(path, ".gitignore")

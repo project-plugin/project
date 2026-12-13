@@ -662,6 +662,20 @@ nested.flag = true''')
         (scratch / "probe.py").write_text(DIRECT, encoding="utf-8")
         self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
 
+    def test_f_pl_27_ac5_ignored_parent_precedes_protected_nested_rules(self):
+        build = self.app / "build"
+        inner = build / "inner"
+        inner.mkdir(parents=True)
+        rules = self.app / ".gitignore"
+        rules.write_text("/build/\n", encoding="utf-8")
+        (inner / "probe.py").write_text(DIRECT, encoding="utf-8")
+        self.config.write_text(CONFIG.replace('"protected.py"', '"build/.gitignore"'), encoding="utf-8")
+        self.assertEqual(len(self.run_cli()["relations"]), 1)
+        (build / ".gitignore").write_text("", encoding="utf-8")
+        self.assertEqual(len(self.run_cli()["relations"]), 1)
+        rules.write_text("", encoding="utf-8")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+
     def test_f_pl_27_ac5_nested_gitfile_not_opened_by_enumeration(self):
         self.git(self.app, "worktree", "add", "-q", "--detach", "nested", "HEAD")
         self.config.write_text(CONFIG.replace('"protected.py"', '"nested/.git"'), encoding="utf-8")
