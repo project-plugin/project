@@ -28,6 +28,8 @@ OPTIONS = {
     "stage",
     "candidates",
     "decision",
+    "drafting",
+    "question",
     "explicit",
     "finished",
     "start_ref",
@@ -42,8 +44,10 @@ def validate(data):
     require(data["mode"] in ("auto", "consult", "read"), "진행 방식 오류")
     stage = data.get("stage")
     require(stage is None or (type(stage) is int and 0 <= stage <= 9), "단계 오류")
-    for key in ("decision", "explicit", "finished"):
+    for key in ("decision", "explicit", "finished", "drafting"):
         require(type(data.get(key, False)) is bool, f"{key}는 boolean 필요")
+    if "question" in data:
+        words([data["question"]])
     for key in ("start_ref", "design_ref", "ready_ref"):
         if key in data:
             words([data[key]])
@@ -71,6 +75,16 @@ def resume(data):
     return {**select("milestone"), "slug": slugs[0]}
 
 
+def design(data):
+    if not data.get("start_ref"):
+        return wait("착수 승인 대기")
+    if data.get("design_ref"):
+        return wait("승인 후 원장 단계 확인")
+    if not data.get("drafting"):
+        return wait("설계 승인 대기")
+    return select("design")
+
+
 def package(data):
     stage = data.get("stage")
     goal = data["goal"]
@@ -79,7 +93,7 @@ def package(data):
     if stage is None or stage == 0:
         return select("intake")
     if stage == 1:
-        return select("design") if data.get("start_ref") else wait("착수 승인 대기")
+        return design(data)
     if goal == "design":
         return wait("기존 설계 변경 범위 확인")
     if not data.get("design_ref"):
@@ -94,7 +108,7 @@ def choose(data):
     if data["mode"] == "read" or goal == "answer":
         return {"action": "answer"}
     if goal == "clarify" or data.get("decision"):
-        return wait("결정 사항과 선택지 확인")
+        return wait(data.get("question", "결정 사항과 선택지 확인"))
     if goal in SINGLE:
         return select(SINGLE[goal])
     if goal == "resume":

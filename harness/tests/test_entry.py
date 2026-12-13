@@ -108,7 +108,8 @@ class Entry(unittest.TestCase):
     def test_ac02_verified_stage(self):
         self.assertEqual(self.entry("change")["skill"], "intake")
         self.assertEqual(
-            self.entry("design", stage=1, start_ref="notes#4")["skill"], "design"
+            self.entry("design", stage=1, start_ref="notes#4", drafting=True)["skill"],
+            "design",
         )
         for stage in range(2, 8):
             self.assertEqual(
@@ -130,8 +131,35 @@ class Entry(unittest.TestCase):
             dict(stage=10),
             dict(approved=True),
             dict(design_ref="미확인"),
+            dict(design_ref=True),
+            dict(drafting="true"),
             dict(decision="false"),
             dict(mode="skip"),
         ]:
             self.entry("change", invalid=True, **fields)
         self.entry("unknown", invalid=True)
+        self.entry([], invalid=True)
+
+    def test_ac01_pending_design_cannot_restart(self):
+        for data in (
+            {},
+            {"drafting": False},
+            {"drafting": True, "design_ref": "notes#8"},
+        ):
+            result = self.entry("change", stage=1, start_ref="notes#4", **data)
+            self.assertEqual(result["action"], "wait")
+        question = "기존 값을 유지할까요, 새 기본값을 적용할까요?"
+        self.assertEqual(
+            self.entry("change", "consult", decision=True, question=question)["reason"],
+            question,
+        )
+
+    def test_ac01_missing_goal(self):
+        result = subprocess.run(
+            [sys.executable, ROOT / "tools/sessions/cli.py", "entry", "-"],
+            text=True,
+            input='{"mode":"auto"}',
+            capture_output=True,
+        )
+        self.assertEqual((result.returncode, result.stdout), (2, ""))
+        self.assertNotIn("Traceback", result.stderr)
