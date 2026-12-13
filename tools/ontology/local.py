@@ -310,7 +310,7 @@ class Repository:
         keys = self.git("config", "--no-includes", "--file", "-", "--null", "--name-only", "--list",
                         payload=data, cwd=self.root.anchor)
         for key in keys.split(b"\0"):
-            if key.lower().startswith((b"include.", b"includeif.")) or key.lower() == b"core.worktree":
+            if key.lower().startswith((b"include.", b"includeif.")) or key.lower() in (b"core.worktree", b"mailmap.blob"):
                 raise unavailable(self.name)
 
     def check_git_root(self, fd, globs):
@@ -371,19 +371,49 @@ class Repository:
             )):
                 raise unavailable(self.name)
 
+    def check_metadata_path(self, path, globs):
+        if path.lower().endswith((".gitignore", ".gitattributes", ".mailmap")) and protected(path, globs):
+            self.restricted_metadata.add(path.lower())
+
+    def worktree_files(self, globs):
+        # Git's --others probes gitfiles in nested worktrees before a caller
+        # can filter names. Walk by directory descriptor and prune them first.
+        stack = [()]
+        with absolute_directory(self.root) as root:
+            while stack:
+                parts = stack.pop()
+                with descend(root, parts, source=True) as fd:
+                    if fd is not None:
+                        yield from self.entries(fd, parts, globs, stack)
+
+    def entries(self, fd, parts, globs, stack):
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                self.budget.remaining()
+                if entry.name.lower() == ".git":
+                    continue
+                path = "/".join((*parts, entry.name))
+                self.check_metadata_path(path, globs)
+                if protected(path, globs):
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    stack.append((*parts, entry.name))
+                elif path.endswith(".py") and entry.is_file(follow_symlinks=False):
+                    yield path
+
     def python_paths(self, globs):
-        # Enumerate names before asking Git to consult any per-directory ignore files.
-        listing = self.git("ls-files", "--cached", "--others", "-t", "-z")
-        tracked, untracked = set(), set()
-        for entry in listing.split(b"\0"):
+        tracked = set()
+        for entry in self.git("ls-files", "--cached", "-z").split(b"\0"):
             self.budget.remaining()
-            path = os.fsdecode(entry[2:])
-            if path.lower().endswith((".gitignore", ".gitattributes", ".mailmap")) and protected(path, globs):
-                self.restricted_metadata.add(path.lower())
-            if path.endswith(".py") and is_relative_file(path) and not protected(path, globs):
-                (untracked if entry.startswith(b"? ") else tracked).add(path)
-        ignored = self.ignored_paths(untracked, globs)
-        return sorted(tracked | (untracked - ignored))
+            path = os.fsdecode(entry)
+            self.check_metadata_path(path, globs)
+            if path.endswith(".py"):
+                tracked.add(path)
+        try:
+            paths = set(self.worktree_files(globs))
+        except OSError:
+            raise unavailable(self.name) from None
+        return sorted(paths - self.ignored_paths(paths - tracked, globs))
 
     def guard_metadata(self, path, filename):
         if self.restricted_metadata and any(

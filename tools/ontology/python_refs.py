@@ -166,18 +166,25 @@ class Analyzer(ast.NodeVisitor):
         # Copies and views may expose mutable sections. Follow these only for
         # writes, never as proof that a read came from the original mapping.
         if isinstance(node, ast.Subscript):
-            return self.shared(self.origin(node.value))
+            return self.shared_child(self.origin(node.value))
         if not isinstance(node, ast.Call):
             return None
         if isinstance(node.func, ast.Attribute) and node.func.attr in (
             "copy", "items", "values", "__getitem__", "get"
         ):
-            return self.shared(self.origin(node.func.value))
+            return self.shared_child(self.origin(node.func.value))
         if isinstance(node.func, ast.Name) and node.func.id in (
             "dict", "list", "tuple", "next", "iter", "enumerate", "reversed", "sorted"
         ) and node.args:
             return self.shared(self.origin(node.args[0]))
         return None
+
+    def shared_child(self, origin):
+        # A two-part key selects the value. Operating on that value does not
+        # replace the section in its parent dictionary.
+        if origin and origin.kind in ("config_section", "parameter_section"):
+            return None
+        return self.shared(origin)
 
     @staticmethod
     def shared(origin):
@@ -191,7 +198,7 @@ class Analyzer(ast.NodeVisitor):
         origin = self.origin(iterable)
         if origin and (origin.kind == "shared" or origin.possible):
             return origin
-        return Origin("iteration")
+        return None
 
     def call_origin(self, node):
         if self.opens_config(node):
@@ -415,7 +422,7 @@ class Analyzer(ast.NodeVisitor):
                    if captured is None or captured.get(key) == value}
         if captured is not None:
             for key, value in captured.items():
-                if value.kind in ("iteration", "shared"):
+                if value.kind == "iteration":
                     closure[key] = value
         for key, sources in self.history.items():
             if key not in closure:
@@ -471,7 +478,10 @@ class Analyzer(ast.NodeVisitor):
         self.env = (outer if enclosing is None else enclosing).copy()
         self.class_outer = None
         for generator in node.generators:
-            self.set_target(generator.target, self.iteration_origin(generator.iter))
+            # Only a comprehension has its own iteration scope. A normal
+            # for-loop shares the surrounding cells with later assignments.
+            iteration = self.iteration_origin(generator.iter) or Origin("iteration")
+            self.set_target(generator.target, iteration)
         expressions = list(first.ifs)
         for generator in rest:
             expressions.extend([generator.iter, *generator.ifs])

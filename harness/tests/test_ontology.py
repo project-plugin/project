@@ -416,6 +416,30 @@ nested.flag = true''')
         self.commit(self.app, "[#21] feat: inspect keys")
         self.assertEqual(sorted(row["usage"]["line"] for row in self.run_cli()["relations"]), [4, 8])
 
+    def test_f_pl_27_ac2_leaf_value_operations_keep_reads(self):
+        code = DIRECT + (
+            'def show():\n'
+            '    return cfg["data"]["flag"].strip()\n'
+            'def count():\n'
+            '    n = cfg.get("data", {}).get("flag")\n'
+            '    n += 1\n'
+            'section = cfg["data"]\n'
+            'text = section["flag"].lower()\n'
+            'last = cfg["data"]["flag"]\n'
+        )
+        self.source.write_text(code, encoding="utf-8")
+        self.commit(self.app, "[#24] feat: use leaf values")
+        rows = self.run_cli()["relations"]
+        self.assertEqual(sorted(row["usage"]["line"] for row in rows), [4, 6, 8, 11, 12])
+        self.assertEqual({row["confidence"] for row in rows}, {"confirmed"})
+
+    def test_f_pl_27_ac2_loop_closure_sees_later_binding(self):
+        for body in ('    reset = lambda: cfg.clear()', '    def reset(): cfg.clear()'):
+            with self.subTest(body=body):
+                code = DIRECT.replace("with open", "for cfg in [{}]:\n" + body + "\nwith open")
+                self.source.write_text(code.replace("flag =", "reset()\nflag ="), encoding="utf-8")
+                self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+
     def test_f_pl_27_ac2_shared_dictionary_mutations(self):
         prefix = DIRECT.split("flag =")[0]
         for change in (
@@ -583,6 +607,24 @@ nested.flag = true''')
             query = cli.Query(cli.parse_args(self.command("scan", "--repo", f"app={child}"))[1], Budget())
             with self.assertRaises(Unknown):
                 query.prepare()
+
+    def test_f_pl_27_ac5_nested_gitfile_not_opened_by_enumeration(self):
+        self.git(self.app, "worktree", "add", "-q", "--detach", "nested", "HEAD")
+        self.config.write_text(CONFIG.replace('"protected.py"', '"nested/.git"'), encoding="utf-8")
+        real = subprocess.run
+
+        def restricted(command, **options):
+            self.assertNotIn("--others", command)
+            return real(command, **options)
+
+        with patch("local.subprocess.run", side_effect=restricted):
+            code, result = self.in_process()
+        self.assertEqual(code, 0)
+        self.assertEqual([row["usage"]["path"] for row in result["relations"]], ["main.py"])
+
+    def test_f_pl_27_ac5_mailmap_blob_cannot_read_protected_object(self):
+        self.git(self.app, "config", "mailmap.blob", "HEAD:private/aliases")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
 
     def test_f_pl_27_ac5_restricted_ignore_rules_are_not_consulted(self):
         (self.app / "probe.py").write_text(DIRECT, encoding="utf-8")
