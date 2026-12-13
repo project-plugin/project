@@ -108,7 +108,11 @@ def repositories(config_path, config, specs, budget):
     names = registered_repositories(config)
     replacements = overrides(specs, names)
     docs_root = config_path.parent
-    owner = next((name for name, path in replacements.items() if path == docs_root), docs_root.name)
+    owner = docs_root.name
+    if owner not in names:
+        owner = next((name for name, path in replacements.items() if path == docs_root), owner)
+    if replacements.get(owner, docs_root) != docs_root:
+        raise MappingError("설정 문서 저장소의 매핑은 --config 위치와 일치해야 합니다")
     paths = {name: replacements.get(name, docs_root if name == owner else docs_root.parent / name)
              for name in names}
     if len(set(paths.values())) != len(paths):

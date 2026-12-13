@@ -78,7 +78,7 @@ def git_call(arguments):
         counts["locks"] += 1
         raise AssertionError("Git optional locks enabled")
     if not (env.get("GIT_NO_LAZY_FETCH") == "1" and env.get("GIT_ALLOW_PROTOCOL") == ""
-            and "core.fsmonitor=false" in command):
+            and "core.fsmonitor=false" in command and "core.excludesFile=/dev/null" in command):
         raise AssertionError("Git guard missing")
     action = command[len(GIT_FLAGS) + 1]
     if action not in {"rev-parse", "config", "ls-tree", "ls-files", "check-ignore", "blame"}:
@@ -263,6 +263,33 @@ class Ontology(unittest.TestCase):
         self.commit(self.app, "[#14] feat: different source")
         self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
 
+    def test_f_pl_27_ac2_external_reassignment_in_sibling_function(self):
+        for declaration in ("global", "nonlocal"):
+            with self.subTest(declaration=declaration):
+                code = (DIRECT.split("flag =")[0]
+                        + 'def reset():\n'
+                        + f'    {declaration} cfg\n'
+                        + '    cfg = {"data": {"flag": False}}\n'
+                        + 'def read():\n'
+                        + '    return cfg["data"]["flag"]\n'
+                        + 'reset()\n'
+                        + 'read()\n')
+                if declaration == "nonlocal":
+                    code = "def outer():\n" + "".join("    " + line for line in code.splitlines(True))
+                self.source.write_text(code, encoding="utf-8")
+                self.commit(self.app, "[#15] feat: sibling")
+                self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+
+    def test_f_pl_27_ac3_configuration_and_mapped_owner_must_agree(self):
+        other = self.base / "other"
+        self.init(other)
+        (other / "other.py").write_text(DIRECT, encoding="utf-8")
+        self.commit(other, "[#14] feat: separate project")
+        self.run_cli("scan", "--repo", f"docs={other}", expected=2)
+        self.run_cli("scan", "--repo", f"docs={other}", "--repo", f"app={self.docs}", expected=2)
+        row, = self.run_cli("scan", "--repo", f"docs={self.docs}")["relations"]
+        self.assertEqual(row["declaration"]["head"], self.docs_head)
+
     def test_f_pl_27_ac3_ledger_location_does_not_change_source_repository(self):
         self.config.write_text(CONFIG + '\n[git]\nledger_repo = "app"\n', encoding="utf-8")
         self.commit(self.docs, "[#14] docs: ledger")
@@ -361,6 +388,24 @@ nested.flag = true''')
         self.config.write_text(CONFIG.replace('"protected.py"', '".gitignore"'), encoding="utf-8")
         for contents in ("", "probe.py\n"):
             ignore.write_text(contents, encoding="utf-8")
+            self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+
+    def test_f_pl_27_ac5_external_ignore_rules_cannot_select_sources(self):
+        rules = self.app / "private" / "rules"
+        rules.parent.mkdir()
+        (self.app / "probe.py").write_text(DIRECT, encoding="utf-8")
+        self.git(self.app, "config", "core.excludesFile", str(rules))
+        for contents in ("", "probe.py\n"):
+            rules.write_text(contents, encoding="utf-8")
+            self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+        self.git(self.app, "config", "--unset", "core.excludesFile")
+        self.assertEqual(len(self.run_cli()["relations"]), 2)
+
+    def test_f_pl_27_ac5_protected_git_metadata_prevents_blame(self):
+        for name in (".mailmap", ".gitattributes"):
+            (self.app / name).write_text("SYNTHETIC_SENTINEL", encoding="utf-8")
+            self.config.write_text(CONFIG.replace('"protected.py"', f'"{name}"'), encoding="utf-8")
+            self.commit(self.docs, "[#21] docs: protected metadata")
             self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
 
     def test_f_pl_27_ac6_toml_conversion_error(self):

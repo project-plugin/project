@@ -204,7 +204,8 @@ def git_env():
 
 GIT_FLAGS = ("--no-pager", "--no-replace-objects", "--literal-pathspecs",
              "-c", "core.fsmonitor=false", "-c", "core.attributesFile=/dev/null",
-             "-c", "blame.ignoreRevsFile=")
+             "-c", "core.excludesFile=/dev/null", "-c", "core.untrackedCache=false",
+             "-c", "mailmap.file=/dev/null", "-c", "blame.ignoreRevsFile=")
 SHA = re.compile(rb"[a-f0-9]{40}(?:[a-f0-9]{24})?")
 
 
@@ -215,6 +216,7 @@ class Repository:
     budget: Budget
     head: str = ""
     tree: dict = field(default_factory=dict)
+    restricted_metadata: set = field(default_factory=set)
 
     def git(self, *args, allow_one=False, payload=None):
         # check-ignore rejects literal pathspec magic. Feed only ./-prefixed paths via stdin.
@@ -271,25 +273,33 @@ class Repository:
     def python_paths(self, globs):
         # Enumerate names before asking Git to consult any per-directory ignore files.
         listing = self.git("ls-files", "--cached", "--others", "-t", "-z")
-        tracked, untracked, restricted = set(), set(), set()
+        tracked, untracked = set(), set()
         for entry in listing.split(b"\0"):
             self.budget.remaining()
             path = os.fsdecode(entry[2:])
-            if path.endswith(".gitignore") and protected(path, globs):
-                restricted.add(path)
+            if path.endswith((".gitignore", ".gitattributes", ".mailmap")) and protected(path, globs):
+                self.restricted_metadata.add(path)
             if path.endswith(".py") and is_relative_file(path) and not protected(path, globs):
                 (untracked if entry.startswith(b"? ") else tracked).add(path)
-        ignored = self.ignored_paths(untracked, restricted)
+        ignored = self.ignored_paths(untracked)
         return sorted(tracked | (untracked - ignored))
 
-    def ignored_paths(self, paths, restricted):
+    def guard_metadata(self, path, filename):
+        if self.restricted_metadata and any(
+            str(parent / filename) in self.restricted_metadata for parent in PurePosixPath(path).parents
+        ):
+            raise unavailable(self.name)
+
+    def ignored_paths(self, paths):
         if not paths:
             return set()
+        # An external ignore file could point outside the approved roots. Do not read it
+        # or silently include files it might exclude. Git reads only repository rules.
+        if self.git("config", "--local", "--includes", "--get", "core.excludesFile", allow_one=True):
+            raise unavailable(self.name)
         for path in paths:
             self.budget.remaining()
-            if restricted and any(str(parent / ".gitignore") in restricted
-                                  for parent in PurePosixPath(path).parents):
-                raise unavailable(self.name)
+            self.guard_metadata(path, ".gitignore")
         payload = b"".join(b"./" + os.fsencode(path) + b"\0" for path in sorted(paths))
         raw = self.git("check-ignore", "-z", "--stdin", payload=payload, allow_one=True)
         return {os.fsdecode(entry[2:]) for entry in raw.split(b"\0") if entry}
@@ -324,6 +334,8 @@ class Repository:
 
     def blame(self, path, lines):
         """Read only blame metadata for the matched lines at the pinned revision."""
+        self.guard_metadata(path, ".gitattributes")
+        self.guard_metadata(path, ".mailmap")
         evidence = {}
         lines = sorted(set(lines))
         for index in range(0, len(lines), 128):

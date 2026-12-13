@@ -121,6 +121,13 @@ class Bindings(ast.NodeVisitor):
     visit_GeneratorExp = visit_ListComp
 
 
+def external_bindings(body):
+    # A nested scope can rebind a name even if the local assignment count is one.
+    # Include declarations in sibling closures and methods, regardless of call order.
+    return {name for statement in body for node in ast.walk(statement)
+            if isinstance(node, (ast.Global, ast.Nonlocal)) for name in node.names}
+
+
 class Analyzer(ast.NodeVisitor):
     def __init__(self, root, config, budget):
         self.root = root
@@ -130,6 +137,7 @@ class Analyzer(ast.NodeVisitor):
         self.function = None
         self.pending = []
         self.references = set()
+        self.external = set()
 
     def visit(self, node):
         self.budget.remaining()
@@ -137,12 +145,12 @@ class Analyzer(ast.NodeVisitor):
 
     def origin(self, node):
         if isinstance(node, ast.Name):
-            return self.env.get(node.id)
+            return None if node.id in self.external else self.env.get(node.id)
         if isinstance(node, ast.IfExp):
             return guarded_parameter(node, self.env)
         value, key = selection(node)
         if isinstance(value, ast.Name) and key is not None:
-            base = self.env.get(value.id)
+            base = self.origin(value)
             if base and base.kind in ("config", "parameter"):
                 return Origin(f"{base.kind}_section", key, base.source)
         if isinstance(node, ast.Call):
@@ -330,18 +338,19 @@ class Analyzer(ast.NodeVisitor):
         return env
 
     def scope(self, body, env, function):
-        saved = self.env, self.function, self.pending
+        saved = self.env, self.function, self.pending, self.external
+        self.external = external_bindings(body)
         self.env, self.function, self.pending = env, function, []
         for statement in body:
             self.visit(statement)
         counts = Bindings(body).names
         visible = {
             name: origin for name, origin in self.env.items()
-            if counts[name] < 2 and origin.kind != "file"
+            if name not in self.external and counts[name] < 2 and origin.kind != "file"
         }
         for node in self.pending:
             self.scope(node.body, self.function_env(node.args, node.body, visible), node.name)
-        self.env, self.function, self.pending = saved
+        self.env, self.function, self.pending, self.external = saved
 
     def visit_If(self, node):
         self.visit(node.test)
