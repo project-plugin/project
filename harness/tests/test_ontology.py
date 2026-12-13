@@ -396,6 +396,26 @@ nested.flag = true''')
         row, = self.run_cli()["relations"]
         self.assertEqual((row["key"], row["declaration"]["line"]), ("data.flag", 10))
 
+    def test_f_pl_27_ac2_closure_mutates_source_before_later_rebinding(self):
+        prefix = DIRECT.split("flag =")[0]
+        for tail in ("cfg = None", "del cfg", "cfg.keys()", "cfg.clear()"):
+            with self.subTest(tail=tail):
+                body = ('def reset():\n    cfg["data"] = {"flag": False}\n'
+                        'reset()\nflag = cfg["data"]["flag"]\n')
+                self.source.write_text(prefix + body + tail + "\n", encoding="utf-8")
+                self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+        alias = ('alias = cfg\ndef reset():\n    local = alias\n    local.clear()\n'
+                 'reset()\nflag = cfg["data"]["flag"]\nalias = None\n')
+        self.source.write_text(prefix + alias, encoding="utf-8")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+
+    def test_f_pl_27_ac2_read_only_dictionary_methods_keep_evidence(self):
+        code = DIRECT + ('def dump():\n    return list(cfg.keys()), cfg.values(), cfg.items(), cfg.copy()\n'
+                         'cfg.keys()\nother = cfg["data"]["other"]\n')
+        self.source.write_text(code, encoding="utf-8")
+        self.commit(self.app, "[#21] feat: inspect keys")
+        self.assertEqual(sorted(row["usage"]["line"] for row in self.run_cli()["relations"]), [4, 8])
+
     def test_f_pl_27_ac2_mutations_in_other_scopes(self):
         prefix = DIRECT.split("flag =")[0]
         for body in (
@@ -566,7 +586,7 @@ nested.flag = true''')
     def test_f_pl_27_ac5_linked_config_and_alternate_objects(self):
         linked = self.base / "linked"
         self.git(self.app, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
-        self.assertEqual(len(self.run_cli("scan", "--repo", f"app={linked}")["relations"]), 1)
+        self.assertEqual(self.run_cli("scan", "--repo", f"app={linked}", expected=1)["reason"], "unavailable")
         extra = self.base / "extra"
         extra.write_text("", encoding="utf-8")
         self.git(self.app, "config", "include.path", str(extra))
@@ -575,6 +595,14 @@ nested.flag = true''')
         pointer = self.app / ".git/objects/info/alternates"
         pointer.write_text(str(self.docs / ".git/objects") + "\n", encoding="utf-8")
         self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+
+    def test_f_pl_27_ac5_standalone_git_dir_cannot_redirect_metadata(self):
+        for name in ("CommonDir", "commondir"):
+            with self.subTest(name=name):
+                redirect = self.app / ".git" / name
+                redirect.write_text(str(self.docs / ".git") + "\n", encoding="utf-8")
+                self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+                redirect.unlink()
 
     def test_f_pl_27_ac5_protected_git_marker_stops_before_git(self):
         linked = self.base / "linked"
@@ -628,8 +656,10 @@ nested.flag = true''')
         linked = self.base / "linked"
         self.git(self.app, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
         mapping = f"app={linked}"
-        row, = self.run_cli("scan", "--repo", mapping)["relations"]
+        row, = self.run_cli("scan", "--repo", f"app={self.app}")["relations"]
         self.assertEqual(row["usage"]["path"], "main.py")
+        # Even with tracked files only, Git would read the common config.
+        self.assertEqual(self.run_cli("scan", "--repo", mapping, expected=1)["reason"], "unavailable")
         (linked / "probe.py").write_text(DIRECT, encoding="utf-8")
         info = self.app / ".git/info/exclude"
         info.parent.mkdir(exist_ok=True)

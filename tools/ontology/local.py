@@ -259,8 +259,12 @@ class Repository:
                          "core.excludesFile=/dev/null": f"core.excludesFile={excludes}"}
             flags = tuple(overrides.get(flag, flag) for flag in flags)
         try:
+            env = git_env()
+            if cwd is None:
+                # A malformed checkout must not trigger parent discovery.
+                env["GIT_CEILING_DIRECTORIES"] = str(self.root.parent)
             result = subprocess.run(
-                ["git", *flags, *args], cwd=cwd or self.root, env=git_env(),
+                ["git", *flags, *args], cwd=cwd or self.root, env=env,
                 stdin=subprocess.DEVNULL if payload is None else None, input=payload,
                 capture_output=True, timeout=self.budget.remaining(),
             )
@@ -309,32 +313,21 @@ class Repository:
             if key.lower().startswith((b"include.", b"includeif.")) or key.lower() == b"core.worktree":
                 raise unavailable(self.name)
 
-    def check_git_root(self, fd, globs, linked):
-        if not linked:
+    def check_git_root(self, fd, globs):
+        metadata = os.stat(".git", dir_fd=fd, follow_symlinks=False)
+        # A gitfile points at another checkout's administrative area.
+        # Never open that target, even to inspect its config.
+        if stat.S_ISREG(metadata.st_mode):
+            raise unavailable(self.name)
+        if not stat.S_ISDIR(metadata.st_mode):
+            raise MappingError("저장소 루트가 필요합니다")
+        try:
             with directory(".git", fd) as admin:
-                if "commondir" in os.listdir(admin):
+                if any(name.lower() == "commondir" for name in os.listdir(admin)):
                     raise unavailable(self.name)
                 self.check_metadata(admin, globs)
-            return
-        # Only accept the standard linked-worktree layout, with a backlink.
-        marker = metadata_bytes(fd, ".git").rstrip(b"\r\n")
-        admin = physical_path(self.root / os.fsdecode(marker.removeprefix(b"gitdir: ")))
-        if not marker.startswith(b"gitdir: ") or admin.parent.name != "worktrees":
-            raise unavailable(self.name)
-        if admin.parent.parent.name != ".git":
-            raise unavailable(self.name)
-        for name in ("commondir", "gitdir"):
-            if protected(f".git/{name}", globs):
-                raise unavailable(self.name)
-        with absolute_directory(admin) as private:
-            if metadata_bytes(private, "commondir").rstrip(b"\r\n") != b"../..":
-                raise unavailable(self.name)
-            back = os.fsdecode(metadata_bytes(private, "gitdir").rstrip(b"\r\n"))
-            if physical_path(admin / back) != self.root / ".git":
-                raise unavailable(self.name)
-            self.check_metadata(private, globs)
-        with absolute_directory(admin.parent.parent) as common:
-            self.check_metadata(common, globs)
+        except (OSError, RecursionError):
+            raise unavailable(self.name) from None
 
     def pin(self, globs, roots):
         # Git reads the worktree marker and repository metadata on its own.
@@ -351,13 +344,7 @@ class Repository:
                 if identity in roots:
                     raise MappingError("서로 다른 저장소에는 각각 다른 경로가 필요합니다")
                 roots.add(identity)
-                metadata = os.stat(".git", dir_fd=fd, follow_symlinks=False)
-                if not (stat.S_ISDIR(metadata.st_mode) or stat.S_ISREG(metadata.st_mode)):
-                    raise MappingError("저장소 루트가 필요합니다")
-                try:
-                    self.check_git_root(fd, globs, stat.S_ISREG(metadata.st_mode))
-                except (OSError, RecursionError):
-                    raise unavailable(self.name) from None
+                self.check_git_root(fd, globs)
         except FileNotFoundError:
             if self.root.is_dir():
                 raise MappingError("저장소 루트가 필요합니다") from None

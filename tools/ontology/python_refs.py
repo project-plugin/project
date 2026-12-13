@@ -1,7 +1,7 @@
 """Find literal setting references without executing Python source."""
 
 import ast
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import dropwhile
 import os
@@ -15,8 +15,10 @@ class Origin:
     kind: str
     section: str | None = None
     source: ast.AST | None = None
+    possible: frozenset[ast.AST] = frozenset()
 
 
+READ_ONLY = {"get", "keys", "items", "values", "copy", "__contains__", "__getitem__", "__iter__", "__len__"}
 BUILTIN = {"open": Origin("open")}
 TRACKED = {"config", "parameter", "config_section", "parameter_section"}
 
@@ -136,6 +138,7 @@ class Analyzer(ast.NodeVisitor):
         self.references = set()
         self.captured_sources = set()
         self.unstable_sources = set()
+        self.history = defaultdict(set)
         self.external = set()
         self.outer_envs = []
 
@@ -151,6 +154,8 @@ class Analyzer(ast.NodeVisitor):
         value, key = selection(node)
         if isinstance(value, ast.Name) and key is not None:
             base = self.origin(value)
+            if base and base.possible:
+                return base
             if base and base.kind in ("config", "parameter"):
                 return Origin(f"{base.kind}_section", key, base.source)
         if isinstance(node, ast.Call):
@@ -179,7 +184,7 @@ class Analyzer(ast.NodeVisitor):
     def visit_Call(self, node):
         self.generic_visit(node)
         self.record(node)
-        if isinstance(node.func, ast.Attribute) and node.func.attr != "get":
+        if isinstance(node.func, ast.Attribute) and node.func.attr not in READ_ONLY:
             self.invalidate_object(node.func.value)
 
     def visit_Subscript(self, node):
@@ -189,6 +194,8 @@ class Analyzer(ast.NodeVisitor):
 
     def invalidate_object(self, node):
         origin = self.origin(node)
+        if origin and origin.possible:
+            self.unstable_sources.update(origin.possible)
         if origin and origin.kind in TRACKED:
             # A deferred body may mutate a captured dictionary before a read
             # already visited in the enclosing scope or a sibling closure.
@@ -206,6 +213,7 @@ class Analyzer(ast.NodeVisitor):
             self.env.pop(target.id, None)
             if value:
                 self.env[target.id] = value
+                self.remember(target.id, value)
         elif isinstance(target, ast.Starred):
             self.set_target(target.value)
         elif isinstance(target, (ast.List, ast.Tuple)):
@@ -356,8 +364,28 @@ class Analyzer(ast.NodeVisitor):
                 env.pop(argument.arg, None)
         return env
 
+    def remember(self, name, origin):
+        if origin.kind in TRACKED:
+            self.history[name].add(origin.source)
+        if origin.possible:
+            self.history[name].update(origin.possible)
+
+    def deferred_env(self, visible, captured):
+        # A later rebind prevents positive evidence from that name. Keep
+        # previous sources for invalidation only, since an earlier call could
+        # have changed any one of them through the cell or an alias.
+        closure = {key: value for key, value in visible.items()
+                   if captured is None or captured.get(key) == value}
+        for key, sources in self.history.items():
+            if key not in closure:
+                closure[key] = Origin("uncertain", possible=frozenset(sources))
+        return closure
+
     def scope(self, body, env, function):
         saved = self.env, self.function, self.pending, self.external
+        previous_history, self.history = self.history, defaultdict(set)
+        for key, origin in env.items():
+            self.remember(key, origin)
         self.external = external_bindings(body)
         self.env, self.function, self.pending = env, function, []
         for statement in body:
@@ -368,15 +396,14 @@ class Analyzer(ast.NodeVisitor):
             if name not in self.external and counts[name] < 2 and origin.kind != "file"
         }
         for statements, arguments, name, captured in self.pending:
-            closure = visible if captured is None else {
-                key: value for key, value in visible.items() if captured.get(key) == value
-            }
+            closure = self.deferred_env(visible, captured)
             captured_sources = self.captured_sources
             self.captured_sources = {value.source for value in closure.values() if value.kind in TRACKED}
             if arguments is not None:
                 closure = self.function_env(arguments, statements, closure)
             self.scope(statements, closure, name)
             self.captured_sources = captured_sources
+        self.history = previous_history
         self.env, self.function, self.pending, self.external = saved
 
     def visit_If(self, node):
