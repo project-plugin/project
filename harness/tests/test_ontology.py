@@ -290,6 +290,36 @@ class Ontology(unittest.TestCase):
         row, = self.run_cli("scan", "--repo", f"docs={self.docs}")["relations"]
         self.assertEqual(row["declaration"]["head"], self.docs_head)
 
+    def test_f_pl_27_ac2_lambda_uses_stable_closure_bindings(self):
+        prefix = DIRECT.split("flag =")[0]
+        read = 'read = lambda: cfg["data"]["flag"]\n'
+        reset = 'cfg = {"data": {"flag": False}}\n'
+        for suffix in (read + reset, 'def reset():\n    global cfg\n    ' + reset + read,
+                       'refs = [lambda: cfg["data"]["flag"] for cfg in [{}]]\n'):
+            with self.subTest(suffix=suffix):
+                self.source.write_text(prefix + suffix, encoding="utf-8")
+                self.commit(self.app, "[#17] feat: another binding")
+                self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+        self.source.write_text(prefix + read + 'other = lambda cfg: cfg["data"]["flag"]\n',
+                               encoding="utf-8")
+        self.commit(self.app, "[#18] feat: stable and parameter")
+        self.assertEqual([row["confidence"] for row in self.run_cli()["relations"]],
+                         ["confirmed", "candidate"])
+
+    def test_f_pl_27_ac2_lambda_nonlocal_and_defaults(self):
+        self.source.write_text(
+            'def outer(cfg):\n'
+            '    def reset():\n'
+            '        nonlocal cfg\n'
+            '        cfg = {}\n'
+            '    return lambda: cfg["data"]["flag"]\n', encoding="utf-8")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+        self.source.write_text(DIRECT.split("flag =")[0]
+                               + 'read = lambda flag=cfg["data"]["flag"]: flag\ncfg = {}\n',
+                               encoding="utf-8")
+        row, = self.run_cli()["relations"]
+        self.assertEqual((row["usage"]["line"], row["confidence"]), (4, "provisional"))
+
     def test_f_pl_27_ac3_ledger_location_does_not_change_source_repository(self):
         self.config.write_text(CONFIG + '\n[git]\nledger_repo = "app"\n', encoding="utf-8")
         self.commit(self.docs, "[#14] docs: ledger")
@@ -400,6 +430,61 @@ nested.flag = true''')
             self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
         self.git(self.app, "config", "--unset", "core.excludesFile")
         self.assertEqual(len(self.run_cli()["relations"]), 2)
+
+    def test_f_pl_27_ac5_ignore_info_exclude_is_guarded(self):
+        (self.app / "probe.py").write_text(DIRECT, encoding="utf-8")
+        info = self.app / ".git/info/exclude"
+        info.parent.mkdir(exist_ok=True)
+        info.write_text("probe.py\n", encoding="utf-8")
+        self.assertEqual(len(self.run_cli()["relations"]), 1)
+        self.config.write_text(CONFIG.replace('"protected.py"', '".git/info/exclude"'),
+                               encoding="utf-8")
+        for contents in ("", "probe.py\n"):
+            info.write_text(contents, encoding="utf-8")
+            self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+
+    def test_f_pl_27_ac5_ignore_allowed_custom_file_and_precedence(self):
+        (self.app / "probe.py").write_text(DIRECT, encoding="utf-8")
+        rules = self.app / "rules.ignore"
+        for value in (str(rules), "rules.ignore"):
+            self.git(self.app, "config", "core.excludesFile", value)
+            rules.write_text("", encoding="utf-8")
+            self.assertEqual(len(self.run_cli()["relations"]), 2)
+            rules.write_text("probe.py\n", encoding="utf-8")
+            self.assertEqual(len(self.run_cli()["relations"]), 1)
+            negate = self.app / ".gitignore"
+            negate.write_text("!probe.py\n", encoding="utf-8")
+            self.assertEqual(len(self.run_cli()["relations"]), 2)
+            negate.unlink()
+
+    def test_f_pl_27_ac5_ignore_outside_or_linked_rules_are_unavailable(self):
+        (self.app / "probe.py").write_text(DIRECT, encoding="utf-8")
+        outside = self.base / "rules"
+        outside.write_text("probe.py\n", encoding="utf-8")
+        (self.app / "linked").symlink_to(outside)
+        for value in (str(outside), "../rules", "linked"):
+            self.git(self.app, "config", "core.excludesFile", value)
+            result = self.run_cli(expected=1)
+            self.assertEqual(result["reason"], "unavailable")
+            self.assertNotIn(value, json.dumps(result))
+
+    def test_f_pl_27_ac6_ignore_read_failure_discards_tracked_matches(self):
+        (self.app / "probe.py").write_text(DIRECT, encoding="utf-8")
+        ignore = self.app / ".gitignore"
+        ignore.write_text("probe.py\n", encoding="utf-8")
+        self.assertEqual(len(self.run_cli()["relations"]), 1)
+        try:
+            ignore.chmod(0)
+            if not os.access(ignore, os.R_OK):
+                result = self.run_cli(expected=1)
+                self.assertEqual((result["stage"], result["reason"]), ("source", "unavailable"))
+                self.assertNotIn(".gitignore", json.dumps(result))
+        finally:
+            ignore.chmod(0o600)
+        for code in (0, 1):
+            warning = subprocess.CompletedProcess([], code, b"", b"warning: denied")
+            with patch("subprocess.run", return_value=warning), self.assertRaises(Unknown):
+                Repository("app", self.app, Budget()).git("check-ignore", "--stdin", allow_one=True)
 
     def test_f_pl_27_ac5_protected_git_metadata_prevents_blame(self):
         for name in (".mailmap", ".gitattributes"):

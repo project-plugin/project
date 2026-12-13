@@ -218,11 +218,13 @@ class Repository:
     tree: dict = field(default_factory=dict)
     restricted_metadata: set = field(default_factory=set)
 
-    def git(self, *args, allow_one=False, payload=None):
+    def git(self, *args, allow_one=False, payload=None, excludes=os.devnull):
         # check-ignore rejects literal pathspec magic. Feed only ./-prefixed paths via stdin.
         flags = GIT_FLAGS
         if args[0] == "check-ignore":
-            flags = tuple("--no-literal-pathspecs" if f == "--literal-pathspecs" else f for f in flags)
+            overrides = {"--literal-pathspecs": "--no-literal-pathspecs",
+                         "core.excludesFile=/dev/null": f"core.excludesFile={excludes}"}
+            flags = tuple(overrides.get(flag, flag) for flag in flags)
         try:
             result = subprocess.run(
                 ["git", *flags, *args], cwd=self.root, env=git_env(),
@@ -234,6 +236,10 @@ class Repository:
         except OSError:
             raise unavailable(self.name) from None
         self.budget.remaining()
+        # Git may skip an unreadable directory or ignore file with only a warning,
+        # even when check-ignore returns the normal "no match" code.
+        if result.stderr and args[0] in ("check-ignore", "ls-files"):
+            raise unavailable(self.name)
         if result.returncode and not (allow_one and result.returncode == 1):
             raise unavailable(self.name)
         return result.stdout
@@ -281,7 +287,7 @@ class Repository:
                 self.restricted_metadata.add(path)
             if path.endswith(".py") and is_relative_file(path) and not protected(path, globs):
                 (untracked if entry.startswith(b"? ") else tracked).add(path)
-        ignored = self.ignored_paths(untracked)
+        ignored = self.ignored_paths(untracked, globs)
         return sorted(tracked | (untracked - ignored))
 
     def guard_metadata(self, path, filename):
@@ -290,18 +296,57 @@ class Repository:
         ):
             raise unavailable(self.name)
 
-    def ignored_paths(self, paths):
+    def guard_info_exclude(self, globs):
+        # Linked worktrees share the common Git directory. Check the logical
+        # repository name before asking Git for the physical metadata path.
+        if protected(".git/info/exclude", globs):
+            raise unavailable(self.name)
+        raw = self.git("rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
+        path = physical_path(Path(os.fsdecode(raw.removesuffix(b"\n"))))
+        if path.is_relative_to(self.root) and protected(path.relative_to(self.root).as_posix(), globs):
+            raise unavailable(self.name)
+        try:
+            with absolute_directory(path.parent) as fd:
+                os.stat(path.name, dir_fd=fd, follow_symlinks=False)
+                with regular_file(fd, path.name) as file:
+                    if file is None:
+                        raise unavailable(self.name)
+        except FileNotFoundError:
+            return  # info/exclude is optional, including in a template-free repository.
+        except OSError:
+            raise unavailable(self.name) from None
+
+    def custom_excludes(self, globs):
+        # The final value is our -c override. The preceding entry, if present,
+        # is Git's effective setting, including any worktree-specific override.
+        raw = self.git("config", "--null", "--path", "--get-all", "core.excludesFile")
+        values = raw.split(b"\0")
+        if values[-2:] != [os.fsencode(os.devnull), b""]:
+            raise unavailable(self.name)
+        if len(values) == 2 or values[-3] == os.fsencode(os.devnull):
+            return os.devnull
+        path = physical_path(self.root / os.fsdecode(values[-3]))
+        if not path.is_relative_to(self.root):
+            raise unavailable(self.name)
+        relative = path.relative_to(self.root).as_posix()
+        if not is_relative_file(relative) or protected(relative, globs):
+            raise unavailable(self.name)
+        with self.source_file(relative) as file:
+            if file is None:
+                raise unavailable(self.name)
+        return path
+
+    def ignored_paths(self, paths, globs):
         if not paths:
             return set()
-        # An external ignore file could point outside the approved roots. Do not read it
-        # or silently include files it might exclude. Git reads only repository rules.
-        if self.git("config", "--local", "--includes", "--get", "core.excludesFile", allow_one=True):
-            raise unavailable(self.name)
+        self.guard_info_exclude(globs)
+        excludes = self.custom_excludes(globs)
         for path in paths:
             self.budget.remaining()
             self.guard_metadata(path, ".gitignore")
         payload = b"".join(b"./" + os.fsencode(path) + b"\0" for path in sorted(paths))
-        raw = self.git("check-ignore", "-z", "--stdin", payload=payload, allow_one=True)
+        raw = self.git("check-ignore", "-z", "--stdin", payload=payload, allow_one=True,
+                       excludes=excludes)
         return {os.fsdecode(entry[2:]) for entry in raw.split(b"\0") if entry}
 
     @contextmanager

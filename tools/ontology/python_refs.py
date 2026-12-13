@@ -85,6 +85,12 @@ class Bindings(ast.NodeVisitor):
     visit_AsyncFunctionDef = visit_FunctionDef
     visit_ClassDef = visit_FunctionDef
 
+    def visit_Lambda(self, node):
+        # The lambda body has its own locals. Defaults run in this scope.
+        for default in [*node.args.defaults, *node.args.kw_defaults]:
+            if default is not None:
+                self.visit(default)
+
     def visit_Import(self, node):
         for alias in node.names:
             self.names[alias.asname or alias.name.split(".")[0]] += 1
@@ -302,7 +308,7 @@ class Analyzer(ast.NodeVisitor):
             if expression is not None:
                 self.visit(expression)
         self.env.pop(node.name, None)
-        self.pending.append(node)
+        self.pending.append((node.body, node.args, node.name, None))
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
@@ -322,12 +328,12 @@ class Analyzer(ast.NodeVisitor):
         for expression in [*node.args.defaults, *node.args.kw_defaults]:
             if expression is not None:
                 self.visit(expression)
-        self.scope([node.body], self.function_env(node.args, node.body, self.env),
-                   self.function)
+        # Like def, a lambda reads closure cells at call time. Remember which
+        # names were visible here so a comprehension target cannot reappear
+        # as an outer setting after the comprehension scope has been restored.
+        self.pending.append(([node.body], node.args, self.function, self.env.copy()))
 
     def function_env(self, arguments, body, outer):
-        if not isinstance(body, list):
-            body = [body]
         names = Bindings(body).names
         env = {name: value for name, value in outer.items() if name not in names}
         for argument in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]:
@@ -348,8 +354,11 @@ class Analyzer(ast.NodeVisitor):
             name: origin for name, origin in self.env.items()
             if name not in self.external and counts[name] < 2 and origin.kind != "file"
         }
-        for node in self.pending:
-            self.scope(node.body, self.function_env(node.args, node.body, visible), node.name)
+        for statements, arguments, name, captured in self.pending:
+            closure = visible if captured is None else {
+                key: value for key, value in visible.items() if captured.get(key) == value
+            }
+            self.scope(statements, self.function_env(arguments, statements, closure), name)
         self.env, self.function, self.pending, self.external = saved
 
     def visit_If(self, node):
