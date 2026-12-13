@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import sys
 
+from entry import entry
 from planner import plan, require, words
 
 
@@ -132,22 +133,28 @@ def unique(pairs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("route", "plan", "review", "compare"))
-    parser.add_argument("input", type=Path)
+    parser.add_argument("mode", choices=("entry", "route", "plan", "review", "compare"))
+    parser.add_argument("input", type=Path, help="JSON 파일 또는 표준 입력(-)")
     parser.add_argument("--ledger", type=Path)
     args = parser.parse_args()
     try:
-        data = json.loads(
-            args.input.read_text(encoding="utf-8"), object_pairs_hook=unique
+        raw = (
+            sys.stdin.read()
+            if str(args.input) == "-"
+            else args.input.read_text(encoding="utf-8")
         )
+        data = json.loads(raw, object_pairs_hook=unique)
         require(isinstance(data, dict), "JSON 객체 필요")
         if args.mode == "plan":
             require(args.ledger, "--ledger 필요")
             output = plan(args.ledger.read_text(encoding="utf-8"), data)
         else:
-            output = {"route": route, "review": review, "compare": compare}[args.mode](
-                data
-            )
+            output = {
+                "entry": entry,
+                "route": route,
+                "review": review,
+                "compare": compare,
+            }[args.mode](data)
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return int(args.mode == "review" and output["status"] != "통과")
     except (
