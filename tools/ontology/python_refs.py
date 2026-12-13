@@ -20,7 +20,7 @@ class Origin:
 
 READ_ONLY = {"get", "keys", "items", "values", "copy", "__contains__", "__getitem__", "__iter__", "__len__"}
 BUILTIN = {"open": Origin("open")}
-TRACKED = {"config", "parameter", "config_section", "parameter_section"}
+TRACKED = {"shared", "config", "parameter", "config_section", "parameter_section"}
 
 
 def literal(node):
@@ -159,8 +159,39 @@ class Analyzer(ast.NodeVisitor):
             if base and base.kind in ("config", "parameter"):
                 return Origin(f"{base.kind}_section", key, base.source)
         if isinstance(node, ast.Call):
-            return self.call_origin(node)
+            return self.call_origin(node) or self.shared_origin(node)
+        return self.shared_origin(node)
+
+    def shared_origin(self, node):
+        # Copies and views may expose mutable sections. Follow these only for
+        # writes, never as proof that a read came from the original mapping.
+        if isinstance(node, ast.Subscript):
+            return self.shared(self.origin(node.value))
+        if not isinstance(node, ast.Call):
+            return None
+        if isinstance(node.func, ast.Attribute) and node.func.attr in (
+            "copy", "items", "values", "__getitem__", "get"
+        ):
+            return self.shared(self.origin(node.func.value))
+        if isinstance(node.func, ast.Name) and node.func.id in (
+            "dict", "list", "tuple", "next", "iter", "enumerate", "reversed", "sorted"
+        ) and node.args:
+            return self.shared(self.origin(node.args[0]))
         return None
+
+    @staticmethod
+    def shared(origin):
+        if origin and origin.kind in TRACKED:
+            return Origin("shared", source=origin.source)
+        if origin and origin.possible:
+            return origin
+        return None
+
+    def iteration_origin(self, iterable):
+        origin = self.origin(iterable)
+        if origin and (origin.kind == "shared" or origin.possible):
+            return origin
+        return Origin("iteration")
 
     def call_origin(self, node):
         if self.opens_config(node):
@@ -208,6 +239,11 @@ class Analyzer(ast.NodeVisitor):
                     if value.source is origin.source:
                         del env[key]
 
+    def unpack_origin(self, value):
+        if value and value.kind == "iteration":
+            return value
+        return self.shared(value)
+
     def set_target(self, target, value=None):
         if isinstance(target, ast.Name):
             self.env.pop(target.id, None)
@@ -215,10 +251,10 @@ class Analyzer(ast.NodeVisitor):
                 self.env[target.id] = value
                 self.remember(target.id, value)
         elif isinstance(target, ast.Starred):
-            self.set_target(target.value)
+            self.set_target(target.value, self.unpack_origin(value))
         elif isinstance(target, (ast.List, ast.Tuple)):
             for item in target.elts:
-                self.set_target(item)
+                self.set_target(item, self.unpack_origin(value))
         elif isinstance(target, (ast.Subscript, ast.Attribute)):
             self.invalidate_object(target.value)
 
@@ -240,8 +276,9 @@ class Analyzer(ast.NodeVisitor):
             self.assign([node.target], node.value)
 
     def visit_AugAssign(self, node):
-        self.assign([node.target], None)
         self.visit(node.value)
+        self.invalidate_object(node.target)
+        self.assign([node.target], None)
 
     def visit_Delete(self, node):
         self.assign(node.targets, None)
@@ -376,6 +413,10 @@ class Analyzer(ast.NodeVisitor):
         # have changed any one of them through the cell or an alias.
         closure = {key: value for key, value in visible.items()
                    if captured is None or captured.get(key) == value}
+        if captured is not None:
+            for key, value in captured.items():
+                if value.kind in ("iteration", "shared"):
+                    closure[key] = value
         for key, sources in self.history.items():
             if key not in closure:
                 closure[key] = Origin("uncertain", possible=frozenset(sources))
@@ -430,7 +471,7 @@ class Analyzer(ast.NodeVisitor):
         self.env = (outer if enclosing is None else enclosing).copy()
         self.class_outer = None
         for generator in node.generators:
-            self.set_target(generator.target)
+            self.set_target(generator.target, self.iteration_origin(generator.iter))
         expressions = list(first.ifs)
         for generator in rest:
             expressions.extend([generator.iter, *generator.ifs])
@@ -456,7 +497,7 @@ class Analyzer(ast.NodeVisitor):
     visit_DictComp = visit_comprehension_expr
     visit_GeneratorExp = visit_comprehension_expr
 
-    def visit_uncertain_block(self, node, skip=()):
+    def visit_uncertain_block(self, node, skip=(), iteration=None):
         visible = {key: value for key, value in self.env.items() if key not in Bindings([node]).names}
         self.env = visible.copy()
         # Analyze each arm in isolation. Assignments in loops, handlers and match arms
@@ -465,6 +506,8 @@ class Analyzer(ast.NodeVisitor):
             if field in skip:
                 continue
             self.env = visible.copy()
+            if field == "body" and iteration:
+                self.set_target(node.target, iteration)
             for child in children if isinstance(children, list) else [children]:
                 if isinstance(child, ast.AST):
                     self.visit(child)
@@ -473,9 +516,10 @@ class Analyzer(ast.NodeVisitor):
 
     def visit_For(self, node):
         self.visit(node.iter)
+        iteration = self.iteration_origin(node.iter)
         self.visit(node.target)
         self.set_target(node.target)
-        self.visit_uncertain_block(node, skip=("iter", "target"))
+        self.visit_uncertain_block(node, skip=("iter", "target"), iteration=iteration)
 
     visit_AsyncFor = visit_For
     visit_While = visit_uncertain_block

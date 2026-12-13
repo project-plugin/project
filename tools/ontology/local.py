@@ -262,7 +262,7 @@ class Repository:
             env = git_env()
             if cwd is None:
                 # A malformed checkout must not trigger parent discovery.
-                env["GIT_CEILING_DIRECTORIES"] = str(self.root.parent)
+                env.update(GIT_DIR=str(self.root / ".git"), GIT_WORK_TREE=str(self.root))
             result = subprocess.run(
                 ["git", *flags, *args], cwd=cwd or self.root, env=env,
                 stdin=subprocess.DEVNULL if payload is None else None, input=payload,
@@ -294,7 +294,7 @@ class Repository:
             elif name.lower() in ("config", "config.worktree"):
                 check_git_entry(fd, name, path, globs)
                 self.check_config(metadata_bytes(fd, name))
-            elif name.lower() in ("head", "index", "packed-refs", "shallow", "commondir") or name.startswith("sharedindex."):
+            elif name.lower() in ("head", "index", "packed-refs", "shallow", "commondir") or name.lower().startswith("sharedindex."):
                 check_git_entry(fd, name, path, globs)
             elif name.lower() == "info":
                 self.check_info(fd, globs)
@@ -303,7 +303,7 @@ class Repository:
         # info/exclude is optional and guarded separately for untracked files.
         with directory("info", fd) as info:
             for name in os.listdir(info):
-                if name in ("attributes", "grafts", "sparse-checkout"):
+                if name.lower() in ("attributes", "grafts", "sparse-checkout"):
                     check_git_entry(info, name, f".git/info/{name}", globs)
 
     def check_config(self, data):
@@ -378,8 +378,8 @@ class Repository:
         for entry in listing.split(b"\0"):
             self.budget.remaining()
             path = os.fsdecode(entry[2:])
-            if path.endswith((".gitignore", ".gitattributes", ".mailmap")) and protected(path, globs):
-                self.restricted_metadata.add(path)
+            if path.lower().endswith((".gitignore", ".gitattributes", ".mailmap")) and protected(path, globs):
+                self.restricted_metadata.add(path.lower())
             if path.endswith(".py") and is_relative_file(path) and not protected(path, globs):
                 (untracked if entry.startswith(b"? ") else tracked).add(path)
         ignored = self.ignored_paths(untracked, globs)
@@ -387,7 +387,7 @@ class Repository:
 
     def guard_metadata(self, path, filename):
         if self.restricted_metadata and any(
-            str(parent / filename) in self.restricted_metadata for parent in PurePosixPath(path).parents
+            str(parent / filename).lower() in self.restricted_metadata for parent in PurePosixPath(path).parents
         ):
             raise unavailable(self.name)
 

@@ -416,6 +416,32 @@ nested.flag = true''')
         self.commit(self.app, "[#21] feat: inspect keys")
         self.assertEqual(sorted(row["usage"]["line"] for row in self.run_cli()["relations"]), [4, 8])
 
+    def test_f_pl_27_ac2_shared_dictionary_mutations(self):
+        prefix = DIRECT.split("flag =")[0]
+        for change in (
+            'cfg.copy()["data"]["flag"] = False',
+            'temp = cfg.copy()\ntemp["data"].clear()',
+            'cfg.__getitem__("data").update(flag=False)',
+            'for s in cfg.values(): s.clear()',
+            'for _, section in cfg.items(): section.clear()',
+            'for section in list(cfg.values()): section.clear()',
+            'cfg |= {"data": {"flag": False}}',
+            'section = cfg["data"]\nsection |= {"flag": False}',
+            'other = dict(cfg)\nother["data"].clear()',
+        ):
+            with self.subTest(change=change):
+                self.source.write_text(prefix + 'alias = cfg\n' + change + '\nflag = alias["data"]["flag"]\n',
+                                       encoding="utf-8")
+                self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+
+    def test_f_pl_27_ac2_generator_target_cannot_mutate_shadowed_source(self):
+        code = DIRECT + ('gen = (cfg.update(x=1) for cfg in [{}])\n'
+                         'more = (cfg.clear() for a, cfg in [(0, {})])\n')
+        self.source.write_text(code, encoding="utf-8")
+        self.commit(self.app, "[#23] feat: unrelated iterator")
+        row, = self.run_cli()["relations"]
+        self.assertEqual((row["usage"]["line"], row["confidence"]), (4, "confirmed"))
+
     def test_f_pl_27_ac2_mutations_in_other_scopes(self):
         prefix = DIRECT.split("flag =")[0]
         for body in (
@@ -525,6 +551,38 @@ nested.flag = true''')
                          "no_match")
         row, = self.run_cli()["relations"]
         self.assertEqual((row["change_sha"], row["issue"]["id"]), (moved, "app#15"))
+
+    def test_f_pl_27_ac5_case_variants_of_protected_git_inputs(self):
+        (self.app / "probe.py").write_text(DIRECT, encoding="utf-8")
+        for path in (".GITIGNORE", ".GITATTRIBUTES", ".MAILMAP"):
+            with self.subTest(path=path):
+                self.config.write_text(CONFIG.replace('"protected.py"', f'"{path.lower()}"'), encoding="utf-8")
+                # Keep the declaration clean so tracked references invoke blame.
+                self.commit(self.docs, "[#22] docs: protect metadata")
+                marker = self.app / path
+                for contents in ("", "probe.py\n"):
+                    marker.write_text(contents, encoding="utf-8")
+                    self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+                marker.unlink()
+
+    def test_f_pl_27_ac5_git_directory_is_explicit_with_path_separator(self):
+        parent = self.base / "outer:case"
+        self.init(parent)
+        child = parent / "app"
+        child.mkdir()
+        (child / ".git").mkdir()
+        real = subprocess.run
+
+        def confined(command, **options):
+            if options.get("cwd") == child:
+                self.assertEqual(options["env"].get("GIT_DIR"), str(child / ".git"))
+                self.assertEqual(options["env"].get("GIT_WORK_TREE"), str(child))
+            return real(command, **options)
+
+        with patch("local.subprocess.run", side_effect=confined):
+            query = cli.Query(cli.parse_args(self.command("scan", "--repo", f"app={child}"))[1], Budget())
+            with self.assertRaises(Unknown):
+                query.prepare()
 
     def test_f_pl_27_ac5_restricted_ignore_rules_are_not_consulted(self):
         (self.app / "probe.py").write_text(DIRECT, encoding="utf-8")
