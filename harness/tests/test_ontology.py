@@ -617,7 +617,7 @@ nested.flag = true''')
             with self.assertRaises(Unknown):
                 query.prepare()
 
-    def test_f_pl_27_ac5_ignored_directory_pruned_before_access(self):
+    def test_f_pl_27_ac5_ignored_directory_permission_and_tracked_file(self):
         build = self.app / "build"
         build.mkdir()
         (build / "ignored.py").write_text("!invalid", encoding="utf-8")
@@ -636,6 +636,31 @@ nested.flag = true''')
         self.git(self.app, "add", "-f", "build/tracked.py")
         self.assertEqual({row["usage"]["path"] for row in self.run_cli()["relations"]},
                          {"main.py", "build/tracked.py"})
+
+    def test_f_pl_27_ac5_protected_tracked_file_does_not_force_descent(self):
+        build = self.app / "build"
+        build.mkdir()
+        (build / "protected.py").write_text("!invalid", encoding="utf-8")
+        (self.app / ".gitignore").write_text("/build/\n", encoding="utf-8")
+        self.git(self.app, "add", "-f", "build/protected.py")
+        try:
+            build.chmod(0)
+            self.assertEqual(len(self.run_cli()["relations"]), 1)
+        finally:
+            build.chmod(0o700)
+
+    def test_f_pl_27_ac5_ignore_policy_only_needed_for_untracked_python(self):
+        self.config.write_text(CONFIG.replace('"protected.py"', '".git/info/exclude"'), encoding="utf-8")
+        rules = self.app / ".git/info/exclude"
+        rules.parent.mkdir(exist_ok=True)
+        rules.write_text("", encoding="utf-8")
+        scratch = self.app / "scratch"
+        scratch.mkdir()
+        self.assertEqual(len(self.run_cli()["relations"]), 1)
+        (scratch / "memo.txt").write_text("note", encoding="utf-8")
+        self.assertEqual(len(self.run_cli()["relations"]), 1)
+        (scratch / "probe.py").write_text(DIRECT, encoding="utf-8")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
 
     def test_f_pl_27_ac5_nested_gitfile_not_opened_by_enumeration(self):
         self.git(self.app, "worktree", "add", "-q", "--detach", "nested", "HEAD")

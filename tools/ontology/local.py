@@ -376,20 +376,23 @@ class Repository:
             self.restricted_metadata.add(path.lower())
 
     def worktree_files(self, globs, tracked):
-        # Prune ignored directories before opening them, except for ancestors
-        # of tracked Python files. Batch Git checks by depth.
+        # Names alone need no Git ignore decision. Consult the rules only
+        # for untracked Python candidates or an inaccessible directory that
+        # might contain one. An allowed tracked file always requires access.
         required = {parent.as_posix() for path in tracked for parent in PurePosixPath(path).parents}
-        level = [()]
+        pending = [()]
         with absolute_directory(self.root) as root:
-            while level:
-                children = {}
-                for parts in level:
-                    self.budget.remaining()
+            while pending:
+                self.budget.remaining()
+                parts = pending.pop()
+                try:
                     with descend(root, parts, source=True) as fd:
                         if fd is not None:
-                            yield from self.entries(fd, parts, globs, children)
-                ignored = self.ignored_paths(children.keys() - required, globs)
-                level = [parts for path, parts in children.items() if path not in ignored]
+                            yield from self.entries(fd, parts, globs, pending)
+                except PermissionError:
+                    path = "/".join(parts)
+                    if not path or path in required or path not in self.ignored_paths({path}, globs):
+                        raise
 
     def entries(self, fd, parts, globs, children):
         with os.scandir(fd) as entries:
@@ -402,7 +405,7 @@ class Repository:
                 if protected(path, globs):
                     continue
                 if entry.is_dir(follow_symlinks=False):
-                    children[path] = (*parts, entry.name)
+                    children.append((*parts, entry.name))
                 elif path.endswith(".py") and entry.is_file(follow_symlinks=False):
                     yield path
 
@@ -412,7 +415,7 @@ class Repository:
             self.budget.remaining()
             path = os.fsdecode(entry)
             self.check_metadata_path(path, globs)
-            if path.endswith(".py"):
+            if path.endswith(".py") and not protected(path, globs):
                 tracked.add(path)
         try:
             paths = set(self.worktree_files(globs, tracked))
@@ -478,7 +481,7 @@ class Repository:
             self.budget.remaining()
             self.guard_metadata(path, ".gitignore")
         payload = b"".join(b"./" + os.fsencode(path) + b"\0" for path in sorted(paths))
-        raw = self.git("check-ignore", "-z", "--stdin", payload=payload, allow_one=True,
+        raw = self.git("check-ignore", "--no-index", "-z", "--stdin", payload=payload, allow_one=True,
                        excludes=excludes)
         return {os.fsdecode(entry[2:]) for entry in raw.split(b"\0") if entry}
 
