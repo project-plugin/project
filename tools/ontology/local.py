@@ -244,9 +244,21 @@ class Repository:
             raise unavailable(self.name)
         return result.stdout
 
-    def pin(self):
+    def pin(self, globs, roots):
+        # Git reads the worktree marker and repository metadata on its own.
+        # Reject protected inputs before even asking Git to identify HEAD.
+        required = (".git", ".git/config", ".git/HEAD", ".git/index", ".git/objects", ".git/refs")
+        if any(protected(path, globs) for path in required):
+            raise unavailable(self.name)
         try:
             with absolute_directory(self.root) as fd:
+                # Lexically different names can refer to the same directory on
+                # case-insensitive volumes. Compare the opened roots, not labels.
+                root = os.fstat(fd)
+                identity = root.st_dev, root.st_ino
+                if identity in roots:
+                    raise MappingError("서로 다른 저장소에는 각각 다른 경로가 필요합니다")
+                roots.add(identity)
                 metadata = os.stat(".git", dir_fd=fd, follow_symlinks=False)
                 if not (stat.S_ISDIR(metadata.st_mode) or stat.S_ISREG(metadata.st_mode)):
                     raise MappingError("저장소 루트가 필요합니다")

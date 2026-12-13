@@ -57,16 +57,6 @@ def guarded_parameter(node, env):
     return source if source and source.kind == "parameter_section" else None
 
 
-def target_names(node):
-    if isinstance(node, ast.Name):
-        yield node.id
-    elif isinstance(node, ast.Starred):
-        yield from target_names(node.value)
-    elif isinstance(node, (ast.List, ast.Tuple)):
-        for item in node.elts:
-            yield from target_names(item)
-
-
 class Bindings(ast.NodeVisitor):
     """Assignments in one lexical scope, including names Python shadows before assignment."""
 
@@ -145,6 +135,7 @@ class Analyzer(ast.NodeVisitor):
         self.pending = []
         self.references = set()
         self.external = set()
+        self.outer_envs = []
 
     def visit(self, node):
         self.budget.remaining()
@@ -197,14 +188,24 @@ class Analyzer(ast.NodeVisitor):
     def invalidate_object(self, node):
         origin = self.origin(node)
         if origin and origin.kind in TRACKED:
-            self.env = {key: value for key, value in self.env.items() if value.source is not origin.source}
+            # Class bodies and comprehension targets have their own names,
+            # but an assignment through a shared object also affects its aliases.
+            for env in [self.env, *self.outer_envs]:
+                for key, value in list(env.items()):
+                    if value.source is origin.source:
+                        del env[key]
 
     def set_target(self, target, value=None):
-        for name in target_names(target):
-            self.env.pop(name, None)
-        if isinstance(target, ast.Name) and value:
-            self.env[target.id] = value
-        if isinstance(target, (ast.Subscript, ast.Attribute)):
+        if isinstance(target, ast.Name):
+            self.env.pop(target.id, None)
+            if value:
+                self.env[target.id] = value
+        elif isinstance(target, ast.Starred):
+            self.set_target(target.value)
+        elif isinstance(target, (ast.List, ast.Tuple)):
+            for item in target.elts:
+                self.set_target(item)
+        elif isinstance(target, (ast.Subscript, ast.Attribute)):
             self.invalidate_object(target.value)
 
     def assign(self, targets, value):
@@ -319,11 +320,13 @@ class Analyzer(ast.NodeVisitor):
         # A method closes over the enclosing function/module, never its class namespace.
         # Defer its body to the same binding check as a sibling function.
         outer, enclosing = self.env, self.class_outer
+        self.outer_envs.append(outer)
         if enclosing is None:
             self.class_outer = outer
         self.env = self.class_outer.copy()
         for statement in node.body:
             self.visit(statement)
+        self.outer_envs.pop()
         self.env, self.class_outer = outer, enclosing
         self.env.pop(node.name, None)
 
@@ -387,6 +390,7 @@ class Analyzer(ast.NodeVisitor):
         first, *rest = node.generators
         self.visit(first.iter)
         outer, enclosing = self.env, self.class_outer
+        self.outer_envs.append(outer)
         self.env = (outer if enclosing is None else enclosing).copy()
         self.class_outer = None
         for generator in node.generators:
@@ -406,6 +410,7 @@ class Analyzer(ast.NodeVisitor):
         else:
             for expr in expressions:
                 self.visit(expr)
+        self.outer_envs.pop()
         self.env, self.class_outer = outer, enclosing
         for name in Bindings([node]).names:
             self.env.pop(name, None)
@@ -415,12 +420,14 @@ class Analyzer(ast.NodeVisitor):
     visit_DictComp = visit_comprehension_expr
     visit_GeneratorExp = visit_comprehension_expr
 
-    def visit_uncertain_block(self, node):
+    def visit_uncertain_block(self, node, skip=()):
         visible = {key: value for key, value in self.env.items() if key not in Bindings([node]).names}
         self.env = visible.copy()
         # Analyze each arm in isolation. Assignments in loops, handlers and match arms
         # are not carried into other arms or past the compound statement.
-        for _, children in ast.iter_fields(node):
+        for field, children in ast.iter_fields(node):
+            if field in skip:
+                continue
             self.env = visible.copy()
             for child in children if isinstance(children, list) else [children]:
                 if isinstance(child, ast.AST):
@@ -428,8 +435,13 @@ class Analyzer(ast.NodeVisitor):
             visible = {key: value for key, value in visible.items() if key in self.env}
         self.env = visible
 
-    visit_For = visit_uncertain_block
-    visit_AsyncFor = visit_uncertain_block
+    def visit_For(self, node):
+        self.visit(node.iter)
+        self.visit(node.target)
+        self.set_target(node.target)
+        self.visit_uncertain_block(node, skip=("iter", "target"))
+
+    visit_AsyncFor = visit_For
     visit_While = visit_uncertain_block
     visit_Try = visit_uncertain_block
     visit_TryStar = visit_uncertain_block

@@ -103,8 +103,9 @@ class Query:
         snapshot, text, config = read_settings(self.config, self.budget)
         self.globs = protection(config)
         docs, repo_list, registered = repositories(self.config, config, self.args.repo, self.budget)
+        roots = set()
         try:
-            docs.pin()
+            docs.pin(self.globs, roots)
         except Unknown as exc:
             if not registered and exc.reason in ("unavailable", "no_head"):
                 raise Unknown(exc.reason, stage="input") from None
@@ -119,7 +120,7 @@ class Query:
         }
         for repo in repo_list:
             if repo is not docs:
-                repo.pin()
+                repo.pin(self.globs, roots)
         return repo_list
 
     def collect(self, repo, path, snapshot):

@@ -396,6 +396,31 @@ nested.flag = true''')
         row, = self.run_cli()["relations"]
         self.assertEqual((row["key"], row["declaration"]["line"]), ("data.flag", 10))
 
+    def test_f_pl_27_ac2_replaced_section_in_assignment_targets(self):
+        for target in (
+            'cfg["data"], _ = {"flag": False}, 0',
+            '[_, [*cfg["data"]]] = [0, []]',
+            'for cfg["data"] in [{"flag": False}]: pass',
+            'for _, (cfg["data"],) in [(0, ({},))]: pass',
+            '[0 for cfg["data"] in [{"flag": False}]]',
+            'class Local:\n    cfg["data"] = {"flag": False}',
+        ):
+            with self.subTest(target=target):
+                code = DIRECT.split("flag =")[0] + "alias = cfg\n" + target
+                self.source.write_text(code + '\nflag = alias["data"]["flag"]\n', encoding="utf-8")
+                self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+
+    def test_f_pl_27_ac2_for_iterable_read_before_replacement(self):
+        code = DIRECT.split("flag =")[0] + (
+            'for cfg["data"] in [{"flag": cfg["data"]["flag"]}]:\n'
+            '    inside = cfg["data"]["flag"]\n'
+            'after = cfg["data"]["flag"]\n'
+        )
+        self.source.write_text(code, encoding="utf-8")
+        self.commit(self.app, "[#19] feat: read then replace")
+        row, = self.run_cli()["relations"]
+        self.assertEqual((row["usage"]["line"], row["confidence"]), (4, "confirmed"))
+
     def test_f_pl_27_ac2_unrelated_objects_shadowing_and_dynamic_keys(self):
         self.source.write_text(NEGATIVE, encoding="utf-8")
         self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
@@ -495,6 +520,43 @@ nested.flag = true''')
         for contents in ("", "probe.py\n"):
             info.write_text(contents, encoding="utf-8")
             self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+
+    def test_f_pl_27_ac5_protected_git_marker_stops_before_git(self):
+        linked = self.base / "linked"
+        self.git(self.app, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
+        for marker in (".git", ".git/config", ".git/HEAD"):
+            with self.subTest(marker=marker):
+                self.config.write_text(CONFIG.replace('"protected.py"', f'"{marker}"'),
+                                       encoding="utf-8")
+                with patch("local.subprocess.run", side_effect=AssertionError("unexpected Git")):
+                    code, result = self.in_process()
+                self.assertEqual((code, result["reason"], result["relations"]), (1, "unavailable", []))
+                result = self.run_cli("scan", "--repo", f"app={linked}", expected=1)
+                self.assertEqual(result["reason"], "unavailable")
+                self.assertNotIn(marker, json.dumps(result))
+
+    def test_f_pl_27_ac6_duplicate_physical_directory_rejected(self):
+        alias = self.base / "APP"
+        self.config.write_text(CONFIG.replace('"docs", "app"', '"app", "APP"'), encoding="utf-8")
+        if alias.exists() and alias.samefile(self.app):
+            self.run_cli("scan", expected=2)
+        else:
+            self.init(alias)
+            (alias / "other.py").write_text(DIRECT, encoding="utf-8")
+            self.commit(alias, "[#21] feat: distinct root")
+            self.assertEqual({row["usage"]["repo"] for row in self.run_cli()["relations"]},
+                             {"app", "APP"})
+        original = os.fstat
+
+        def same_directory(fd):
+            metadata = original(fd)
+            if metadata.st_ino == self.docs.stat().st_ino:
+                return self.app.stat()
+            return metadata
+
+        with patch("local.os.fstat", side_effect=same_directory):
+            with self.assertRaises(cli.MappingError):
+                cli.Query(cli.parse_args(self.command())[1], Budget()).prepare()
 
     def test_f_pl_27_ac5_info_exclude_missing_is_optional_even_when_protected(self):
         (self.app / "probe.py").write_text(DIRECT, encoding="utf-8")
