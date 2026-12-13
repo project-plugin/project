@@ -209,6 +209,39 @@ GIT_FLAGS = ("--no-pager", "--no-replace-objects", "--literal-pathspecs",
 SHA = re.compile(rb"[a-f0-9]{40}(?:[a-f0-9]{24})?")
 
 
+def metadata_bytes(fd, name):
+    # Only small Git control files enter memory. Git objects and indexes stay
+    # with Git and are not part of the source/config analysis byte count.
+    with regular_file(fd, name) as file:
+        if file is None:
+            raise OSError("invalid Git metadata")
+        data = file.read(1024 * 1024 + 1)
+        if len(data) > 1024 * 1024 or b"\0" in data:
+            raise OSError("invalid Git metadata")
+        return data
+
+
+def check_git_entry(fd, name, path, globs):
+    if protected(path, globs):
+        raise OSError("restricted Git metadata")
+    mode = os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode
+    if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+        raise OSError("invalid Git metadata")
+    return stat.S_ISDIR(mode)
+
+
+def check_git_tree(fd, prefix, globs, budget):
+    # Includes loose and packed object names, symbolic refs and pack indexes.
+    for name in os.listdir(fd):
+        budget.remaining()
+        path = f"{prefix}/{name}"
+        if path.lower() in (".git/objects/info/alternates", ".git/objects/info/http-alternates"):
+            raise OSError("alternate Git object store")
+        if check_git_entry(fd, name, path, globs):
+            with directory(name, fd) as child:
+                check_git_tree(child, path, globs, budget)
+
+
 @dataclass
 class Repository:
     name: str
@@ -218,7 +251,7 @@ class Repository:
     tree: dict = field(default_factory=dict)
     restricted_metadata: set = field(default_factory=set)
 
-    def git(self, *args, allow_one=False, payload=None, excludes=os.devnull):
+    def git(self, *args, allow_one=False, payload=None, excludes=os.devnull, cwd=None):
         # check-ignore rejects literal pathspec magic. Feed only ./-prefixed paths via stdin.
         flags = GIT_FLAGS
         if args[0] == "check-ignore":
@@ -227,7 +260,7 @@ class Repository:
             flags = tuple(overrides.get(flag, flag) for flag in flags)
         try:
             result = subprocess.run(
-                ["git", *flags, *args], cwd=self.root, env=git_env(),
+                ["git", *flags, *args], cwd=cwd or self.root, env=git_env(),
                 stdin=subprocess.DEVNULL if payload is None else None, input=payload,
                 capture_output=True, timeout=self.budget.remaining(),
             )
@@ -243,6 +276,65 @@ class Repository:
         if result.returncode and not (allow_one and result.returncode == 1):
             raise unavailable(self.name)
         return result.stdout
+
+    def check_metadata(self, fd, globs):
+        # Inspect local configuration before any Git process can discover it.
+        # Parse only key names, with includes off, outside the checkout.
+        for name in os.listdir(fd):
+            self.budget.remaining()
+            path = f".git/{name}"
+            if name.lower() in ("refs", "objects", "reftable"):
+                check_git_entry(fd, name, path, globs)
+                with directory(name, fd) as child:
+                    check_git_tree(child, path, globs, self.budget)
+            elif name.lower() in ("config", "config.worktree"):
+                check_git_entry(fd, name, path, globs)
+                self.check_config(metadata_bytes(fd, name))
+            elif name.lower() in ("head", "index", "packed-refs", "shallow", "commondir") or name.startswith("sharedindex."):
+                check_git_entry(fd, name, path, globs)
+            elif name.lower() == "info":
+                self.check_info(fd, globs)
+
+    def check_info(self, fd, globs):
+        # info/exclude is optional and guarded separately for untracked files.
+        with directory("info", fd) as info:
+            for name in os.listdir(info):
+                if name in ("attributes", "grafts", "sparse-checkout"):
+                    check_git_entry(info, name, f".git/info/{name}", globs)
+
+    def check_config(self, data):
+        keys = self.git("config", "--no-includes", "--file", "-", "--null", "--name-only", "--list",
+                        payload=data, cwd=self.root.anchor)
+        for key in keys.split(b"\0"):
+            if key.lower().startswith((b"include.", b"includeif.")) or key.lower() == b"core.worktree":
+                raise unavailable(self.name)
+
+    def check_git_root(self, fd, globs, linked):
+        if not linked:
+            with directory(".git", fd) as admin:
+                if "commondir" in os.listdir(admin):
+                    raise unavailable(self.name)
+                self.check_metadata(admin, globs)
+            return
+        # Only accept the standard linked-worktree layout, with a backlink.
+        marker = metadata_bytes(fd, ".git").rstrip(b"\r\n")
+        admin = physical_path(self.root / os.fsdecode(marker.removeprefix(b"gitdir: ")))
+        if not marker.startswith(b"gitdir: ") or admin.parent.name != "worktrees":
+            raise unavailable(self.name)
+        if admin.parent.parent.name != ".git":
+            raise unavailable(self.name)
+        for name in ("commondir", "gitdir"):
+            if protected(f".git/{name}", globs):
+                raise unavailable(self.name)
+        with absolute_directory(admin) as private:
+            if metadata_bytes(private, "commondir").rstrip(b"\r\n") != b"../..":
+                raise unavailable(self.name)
+            back = os.fsdecode(metadata_bytes(private, "gitdir").rstrip(b"\r\n"))
+            if physical_path(admin / back) != self.root / ".git":
+                raise unavailable(self.name)
+            self.check_metadata(private, globs)
+        with absolute_directory(admin.parent.parent) as common:
+            self.check_metadata(common, globs)
 
     def pin(self, globs, roots):
         # Git reads the worktree marker and repository metadata on its own.
@@ -262,6 +354,10 @@ class Repository:
                 metadata = os.stat(".git", dir_fd=fd, follow_symlinks=False)
                 if not (stat.S_ISDIR(metadata.st_mode) or stat.S_ISREG(metadata.st_mode)):
                     raise MappingError("저장소 루트가 필요합니다")
+                try:
+                    self.check_git_root(fd, globs, stat.S_ISREG(metadata.st_mode))
+                except (OSError, RecursionError):
+                    raise unavailable(self.name) from None
         except FileNotFoundError:
             if self.root.is_dir():
                 raise MappingError("저장소 루트가 필요합니다") from None

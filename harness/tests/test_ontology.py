@@ -396,6 +396,25 @@ nested.flag = true''')
         row, = self.run_cli()["relations"]
         self.assertEqual((row["key"], row["declaration"]["line"]), ("data.flag", 10))
 
+    def test_f_pl_27_ac2_mutations_in_other_scopes(self):
+        prefix = DIRECT.split("flag =")[0]
+        for body in (
+            'def reset():\n    cfg["data"] = {"flag": False}\nreset()\n',
+            'alias = cfg\ndef reset():\n    alias.update(data={})\nreset()\n',
+            'def reader():\n    return cfg["data"]["flag"]\n'
+            'def reset():\n    del cfg["data"]\nreset()\n',
+            'reset = lambda: cfg.clear()\nreset()\n',
+            'changes = (cfg.clear() for _ in [0])\nnext(changes)\n',
+        ):
+            with self.subTest(body=body):
+                self.source.write_text(prefix + body + 'flag = cfg["data"]["flag"]\n', encoding="utf-8")
+                self.assertEqual(self.run_cli(expected=1)["reason"], "no_match")
+        code = prefix + 'def reset(cfg):\n    cfg["data"] = {}\nflag = cfg["data"]["flag"]\n'
+        self.source.write_text(code, encoding="utf-8")
+        self.commit(self.app, "[#20] feat: separate parameter")
+        row, = self.run_cli()["relations"]
+        self.assertEqual((row["usage"]["line"], row["confidence"]), (6, "confirmed"))
+
     def test_f_pl_27_ac2_replaced_section_in_assignment_targets(self):
         for target in (
             'cfg["data"], _ = {"flag": False}, 0',
@@ -520,6 +539,42 @@ nested.flag = true''')
         for contents in ("", "probe.py\n"):
             info.write_text(contents, encoding="utf-8")
             self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+
+    def test_f_pl_27_ac5_packed_and_loose_refs_respect_protection(self):
+        branch = self.git(self.app, "symbolic-ref", "HEAD").strip()
+        for marker in (f".git/{branch}", ".git/packed-refs"):
+            with self.subTest(marker=marker):
+                if marker.endswith("packed-refs"):
+                    self.git(self.app, "pack-refs", "--all", "--prune")
+                    self.assertEqual(len(self.run_cli()["relations"]), 1)
+                self.config.write_text(CONFIG.replace('"protected.py"', f'"{marker}"'), encoding="utf-8")
+                self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+                self.config.write_text(CONFIG, encoding="utf-8")
+
+    def test_f_pl_27_ac5_config_include_blocked_before_repository_git(self):
+        extra = self.base / "extra"
+        extra.write_text("", encoding="utf-8")
+        self.git(self.app, "config", "include.path", str(extra))
+        self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+        extra.write_text("[broken", encoding="utf-8")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+        extra.write_text("", encoding="utf-8")
+        self.git(self.app, "config", "--unset", "include.path")
+        self.git(self.app, "config", "includeIf.gitdir:**.path", str(extra))
+        self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+
+    def test_f_pl_27_ac5_linked_config_and_alternate_objects(self):
+        linked = self.base / "linked"
+        self.git(self.app, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
+        self.assertEqual(len(self.run_cli("scan", "--repo", f"app={linked}")["relations"]), 1)
+        extra = self.base / "extra"
+        extra.write_text("", encoding="utf-8")
+        self.git(self.app, "config", "include.path", str(extra))
+        self.assertEqual(self.run_cli("scan", "--repo", f"app={linked}", expected=1)["reason"], "unavailable")
+        self.git(self.app, "config", "--unset", "include.path")
+        pointer = self.app / ".git/objects/info/alternates"
+        pointer.write_text(str(self.docs / ".git/objects") + "\n", encoding="utf-8")
+        self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
 
     def test_f_pl_27_ac5_protected_git_marker_stops_before_git(self):
         linked = self.base / "linked"

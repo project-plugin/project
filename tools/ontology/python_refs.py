@@ -134,6 +134,8 @@ class Analyzer(ast.NodeVisitor):
         self.class_outer = None
         self.pending = []
         self.references = set()
+        self.captured_sources = set()
+        self.unstable_sources = set()
         self.external = set()
         self.outer_envs = []
 
@@ -171,8 +173,8 @@ class Analyzer(ast.NodeVisitor):
             return
         origin = self.origin(base)
         if origin and origin.kind in ("config_section", "parameter_section"):
-            self.references.add((origin.section, key, node.lineno, self.function,
-                                 origin.kind == "parameter_section"))
+            row = (origin.section, key, node.lineno, self.function, origin.kind == "parameter_section")
+            self.references.add((origin.source, row))
 
     def visit_Call(self, node):
         self.generic_visit(node)
@@ -188,6 +190,10 @@ class Analyzer(ast.NodeVisitor):
     def invalidate_object(self, node):
         origin = self.origin(node)
         if origin and origin.kind in TRACKED:
+            # A deferred body may mutate a captured dictionary before a read
+            # already visited in the enclosing scope or a sibling closure.
+            if origin.source in self.captured_sources:
+                self.unstable_sources.add(origin.source)
             # Class bodies and comprehension targets have their own names,
             # but an assignment through a shared object also affects its aliases.
             for env in [self.env, *self.outer_envs]:
@@ -365,9 +371,12 @@ class Analyzer(ast.NodeVisitor):
             closure = visible if captured is None else {
                 key: value for key, value in visible.items() if captured.get(key) == value
             }
+            captured_sources = self.captured_sources
+            self.captured_sources = {value.source for value in closure.values() if value.kind in TRACKED}
             if arguments is not None:
                 closure = self.function_env(arguments, statements, closure)
             self.scope(statements, closure, name)
+            self.captured_sources = captured_sources
         self.env, self.function, self.pending, self.external = saved
 
     def visit_If(self, node):
@@ -465,4 +474,5 @@ def references(source, root, config, budget):
     tree = ast.parse(source)
     analyzer = Analyzer(root, config, budget)
     analyzer.scope(tree.body, BUILTIN.copy(), None)
-    return sorted(analyzer.references, key=lambda row: (row[2], row[:2], row[3] or "", row[4]))
+    stable = {row for source, row in analyzer.references if source not in analyzer.unstable_sources}
+    return sorted(stable, key=lambda row: (row[2], row[:2], row[3] or "", row[4]))
