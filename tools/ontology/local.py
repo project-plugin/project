@@ -375,18 +375,23 @@ class Repository:
         if path.lower().endswith((".gitignore", ".gitattributes", ".mailmap")) and protected(path, globs):
             self.restricted_metadata.add(path.lower())
 
-    def worktree_files(self, globs):
-        # Git's --others probes gitfiles in nested worktrees before a caller
-        # can filter names. Walk by directory descriptor and prune them first.
-        stack = [()]
+    def worktree_files(self, globs, tracked):
+        # Prune ignored directories before opening them, except for ancestors
+        # of tracked Python files. Batch Git checks by depth.
+        required = {parent.as_posix() for path in tracked for parent in PurePosixPath(path).parents}
+        level = [()]
         with absolute_directory(self.root) as root:
-            while stack:
-                parts = stack.pop()
-                with descend(root, parts, source=True) as fd:
-                    if fd is not None:
-                        yield from self.entries(fd, parts, globs, stack)
+            while level:
+                children = {}
+                for parts in level:
+                    self.budget.remaining()
+                    with descend(root, parts, source=True) as fd:
+                        if fd is not None:
+                            yield from self.entries(fd, parts, globs, children)
+                ignored = self.ignored_paths(children.keys() - required, globs)
+                level = [parts for path, parts in children.items() if path not in ignored]
 
-    def entries(self, fd, parts, globs, stack):
+    def entries(self, fd, parts, globs, children):
         with os.scandir(fd) as entries:
             for entry in entries:
                 self.budget.remaining()
@@ -397,7 +402,7 @@ class Repository:
                 if protected(path, globs):
                     continue
                 if entry.is_dir(follow_symlinks=False):
-                    stack.append((*parts, entry.name))
+                    children[path] = (*parts, entry.name)
                 elif path.endswith(".py") and entry.is_file(follow_symlinks=False):
                     yield path
 
@@ -410,7 +415,7 @@ class Repository:
             if path.endswith(".py"):
                 tracked.add(path)
         try:
-            paths = set(self.worktree_files(globs))
+            paths = set(self.worktree_files(globs, tracked))
         except OSError:
             raise unavailable(self.name) from None
         return sorted(paths - self.ignored_paths(paths - tracked, globs))

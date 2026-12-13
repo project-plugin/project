@@ -19,6 +19,9 @@ class Origin:
 
 
 READ_ONLY = {"get", "keys", "items", "values", "copy", "__contains__", "__getitem__", "__iter__", "__len__"}
+# A public string method on a possible leaf (e.g. view["data"]["key"].strip())
+# cannot mutate a TOML dictionary, even if the view's depth is uncertain.
+READ_ONLY.update(name for name in vars(str) if not name.startswith("_") and name not in vars(dict))
 BUILTIN = {"open": Origin("open")}
 TRACKED = {"shared", "config", "parameter", "config_section", "parameter_section"}
 

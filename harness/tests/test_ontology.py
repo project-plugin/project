@@ -433,6 +433,15 @@ nested.flag = true''')
         self.assertEqual(sorted(row["usage"]["line"] for row in rows), [4, 6, 8, 11, 12])
         self.assertEqual({row["confidence"] for row in rows}, {"confirmed"})
 
+    def test_f_pl_27_ac2_string_methods_on_uncertain_and_copied_values(self):
+        for body in ('    view = cfg.copy()\n    return view["data"]["flag"].strip()\n',
+                     '    return cfg["data"]["flag"].strip()\ncfg = None\n'):
+            with self.subTest(body=body):
+                self.source.write_text(DIRECT + "def show():\n" + body, encoding="utf-8")
+                self.commit(self.app, "[#25] feat: trim text")
+                row, = self.run_cli()["relations"]
+                self.assertEqual((row["usage"]["line"], row["confidence"]), (4, "confirmed"))
+
     def test_f_pl_27_ac2_loop_closure_sees_later_binding(self):
         for body in ('    reset = lambda: cfg.clear()', '    def reset(): cfg.clear()'):
             with self.subTest(body=body):
@@ -607,6 +616,26 @@ nested.flag = true''')
             query = cli.Query(cli.parse_args(self.command("scan", "--repo", f"app={child}"))[1], Budget())
             with self.assertRaises(Unknown):
                 query.prepare()
+
+    def test_f_pl_27_ac5_ignored_directory_pruned_before_access(self):
+        build = self.app / "build"
+        build.mkdir()
+        (build / "ignored.py").write_text("!invalid", encoding="utf-8")
+        rules = self.app / ".gitignore"
+        rules.write_text("/build/\n", encoding="utf-8")
+        try:
+            build.chmod(0)
+            self.assertEqual(len(self.run_cli()["relations"]), 1)
+            rules.write_text("", encoding="utf-8")
+            if not os.access(build, os.R_OK):
+                self.assertEqual(self.run_cli(expected=1)["reason"], "unavailable")
+        finally:
+            build.chmod(0o700)
+        rules.write_text("/build/\n", encoding="utf-8")
+        (build / "tracked.py").write_text(DIRECT, encoding="utf-8")
+        self.git(self.app, "add", "-f", "build/tracked.py")
+        self.assertEqual({row["usage"]["path"] for row in self.run_cli()["relations"]},
+                         {"main.py", "build/tracked.py"})
 
     def test_f_pl_27_ac5_nested_gitfile_not_opened_by_enumeration(self):
         self.git(self.app, "worktree", "add", "-q", "--detach", "nested", "HEAD")
