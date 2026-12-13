@@ -63,7 +63,7 @@ def select(skill):
 
 
 def resume(data):
-    slugs = words(data.get("candidates", []))
+    slugs = list(dict.fromkeys(words(data.get("candidates", []))))
     require(
         all(re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+){1,3}", s) for s in slugs),
         "복원 후보 slug 오류",
@@ -90,8 +90,12 @@ def package(data):
     goal = data["goal"]
     if goal == "close" and stage not in (8, 9):
         return wait("종료 단계 확인")
-    if stage is None or stage == 0:
+    if stage is None:
         return select("intake")
+    if stage == 0:
+        if data.get("start_ref"):
+            return wait("승인 후 원장 단계 확인")
+        return select("intake") if data.get("drafting") else wait("착수 승인 대기")
     if stage == 1:
         return design(data)
     if goal == "design":

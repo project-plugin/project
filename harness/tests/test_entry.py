@@ -163,3 +163,19 @@ class Entry(unittest.TestCase):
         )
         self.assertEqual((result.returncode, result.stdout), (2, ""))
         self.assertNotIn("Traceback", result.stderr)
+
+    def test_ac01_pending_intake_does_not_restart(self):
+        self.assertEqual(self.entry("change", stage=0)["reason"], "착수 승인 대기")
+        self.assertEqual(
+            self.entry("change", stage=0, drafting=True)["skill"], "intake"
+        )
+        self.assertEqual(
+            self.entry("change", stage=0, drafting=True, start_ref="notes#4")["action"],
+            "wait",
+        )
+
+    def test_ac02_same_work_from_two_sources(self):
+        self.assertEqual(
+            self.entry("resume", candidates=["filter-ui", "filter-ui"])["slug"],
+            "filter-ui",
+        )
