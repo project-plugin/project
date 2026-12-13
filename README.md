@@ -78,10 +78,10 @@ flowchart TD
 3. “`app#12`를 닫은 MR과 수정 전후 테스트를 대조해 줘”라고 요청한다. 스킬이 현재 GitLab 읽기 권한을 확인한 뒤 커밋, MR, 이슈, 완료 조건과 테스트를 대조한다. 현재 작업 파일에 지정한 테스트 함수가 남아 있는지 확인한다. 과거 통과와 현재 재실행 여부는 기존 기록으로 구분하며 조회 중에는 테스트를 실행하지 않는다.
 4. 남겨 둘 근거가 있으면 “확인한 관계와 미확인 항목을 기존 설계 문서에 기록해 줘”라고 요청한다. 기록 전에는 쓰기 승인과 문서의 독자 범위를 확인한다.
 
-직접 조회하려면 먼저 과제의 작업 저장소에서 `git config --path --get project.config`로 설정 위치를 확인한다. 설정이 없을 때만 해당 저장소 기준 `../docs/project.toml`을 확인한다. Plugin을 다른 위치에 설치했다면 아래 `CFG`를 확인한 설정의 절대 경로로 바꾼다. 아래 명령은 위 폴더 구성의 Plugin 루트에서 Python 3.11 이상으로 실행한다. 형제 디렉터리 밖의 저장소는 등록된 이름과 절대 경로를 매 호출에 같은 `--repo NAME=절대경로`로 넘긴다.
+직접 조회하려면 먼저 과제의 작업 저장소 루트에서 `git config --path --get project.config`로 설정 위치를 확인한다. 설정이 없을 때만 해당 저장소 기준 `../docs/project.toml`을 확인한다. 상대 경로는 작업 저장소 루트 기준으로 절대 경로로 바꿔 둔다. 아래 `CFG`에 확인한 설정의 절대 경로를 넣고 Plugin 루트에서 Python 3.11 이상으로 실행한다. 형제 디렉터리 밖의 저장소는 등록된 이름과 절대 경로를 매 호출에 같은 `--repo NAME=절대경로`로 넘긴다.
 
 ```sh
-CFG="$(cd ../docs && pwd -P)/project.toml"
+CFG="/absolute/path/to/project.toml"
 python3 tools/ontology/cli.py scan --config "$CFG" --json
 python3 tools/ontology/cli.py impact --config "$CFG" --key data.protected_globs --json
 python3 tools/ontology/cli.py history --config "$CFG" --issue 'app#12' --json
