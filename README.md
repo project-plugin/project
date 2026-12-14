@@ -16,7 +16,7 @@ Plugin 자신의 설계·결정 기록은 문서 저장소 [project-plugin/docs]
 
 ## 1.1 실행 흐름
 
-처음이라면 [설치와 초기 설정](#새-과제에-붙이기)부터 한다. **1.1.0-rc.1**은 작업별 세션과 로컬 설정·이슈 조회를 제공하는 후보판이다. 진행 중인 워크 패키지는 시작할 때 고정한 판본으로 마친다. 설치한 툴에서 `sessions`가 보이지 않으면 설치판과 clone의 두 plugin.json 버전을 먼저 비교한다.
+처음이라면 [설치와 초기 설정](#새-과제에-붙이기)부터 한다. **1.1.0-rc.2**은 작업별 세션과 로컬 설정·이슈 조회를 제공하는 후보판이다. 진행 중인 워크 패키지는 시작할 때 고정한 판본으로 마친다. 설치한 툴에서 `sessions`가 보이지 않으면 설치판과 clone의 두 plugin.json 버전을 먼저 비교한다.
 
 ```mermaid
 flowchart TD
@@ -223,6 +223,7 @@ python3 tools/sessions/cli.py plan tools/sessions/tasks.json --ledger tools/sess
 | [Draft 게이트](milestone/draft-gate.md#draft-게이트) (`harness/checks/draft_gate.py`, 면제는 미확인·빈 판정만) | K4 | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 | `[git] host`·`group`·`ledger_repo` | 게이트 exit 1·2, 원장 Draft 게이트 줄의 스냅숏 sha256 |
 | 원장 스키마: `## 일감` 표 열·`유형`·`상태`·`MR`, `### MR별 판정 head` `관계`, `## AC 판정 표 (정본)` 열·`판정` (`milestone/templates/milestone-ledger.md` 머리 주석의 형식 번호별 스키마 블록) | K3 | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 (Draft 게이트 `원장 스키마`) | `[git] host`·`group`·`ledger_repo` | 게이트 exit 2, 메시지에 허용 값 |
 | [merge는 사람이 (보호 branch)](rules/git-workflow.md#merge는-사람이) | K5 | 서버 | 마스터 쓰기·push (봇 토큰 요청만) | `agent_token_item` (`user.toml`) | GitLab 거부 응답, 기록 0절 `GitLab 주체`와 다른 작성자 |
+| [검토 호출 모델 검사](council/models.md#검토-역할-호출) | K4 | Claude Code 플러그인 PreToolUse | project 검토 Agent 실행 직전 | `[roles]` (`models.toml`) | Agent 호출 거절 사유 |
 | [단계별로 정한 자료만 복사하고 규칙 사본을 센다](council/isolation.md#절차) (`harness/checks/bundle.py`) | K4 | 스크립트 (손으로) | 격리 호출, 묶음 만들 때 마스터 | - | 묶음 사본 목록 대조 |
 | [읽는 컨텍스트마다 빠진 것·안 쓰는 것·중복 0, 분량 예산](milestone/README.md#단계-파일) (`harness/checks/stage_read.py`) | K7 | 스크립트 (손으로) | Plugin 규칙 파일을 바꾸는 변경의 구동 측정, 마스터 | - | exit 1 `빠진 것`·`예외 필요`, exit 2 |
 | [QA 시나리오 "없음" 행의 표지와 대조 짝](milestone/stages/1-design.md#완료-조건과-qa-시나리오) (`harness/checks/scenario_ctrl.py`, 낱말·0 밖 "없음" 표현은 못 잡음, 대조의 실효성은 못 봄) | K4 | 스크립트 (손으로) | 1단계 QA 시나리오 작성 뒤 마스터 | - | exit 1 걸린 행 줄, exit 2 |
