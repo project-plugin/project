@@ -14,14 +14,15 @@ Plugin 자신의 설계·결정 기록은 문서 저장소 [project-plugin/docs]
 
 에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 워크 패키지(안건 검토부터 merge·회고까지)는 [milestone/README.md](milestone/README.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다. 설계·구현·리뷰·검증·QA가 함께 쓰는 구조 기준(추상화 조건, 변경 예상 지점, 공통 질문 8개, ADR)은 [rules/engineering-principles.md](rules/engineering-principles.md)에, 데이터 분석·모델링·평가가 함께 쓰는 신뢰 기준(누수·분할·베이스라인, 정답 없는 평가, 같은 조건 비교, 모델 결정 기록)은 [rules/data-ai-principles.md](rules/data-ai-principles.md)에 있다.
 
-## 1.0 실행 흐름
+## 1.1 실행 흐름
 
-처음이라면 [설치와 초기 설정](#새-과제에-붙이기)부터 한다. **1.0.0-rc.2**는 작업별 세션을 사용하는 후보판이다. 진행 중인 워크 패키지는 시작할 때 고정한 판본으로 마친다. 설치한 툴에서 `sessions`가 보이지 않으면 설치판과 clone의 두 plugin.json 버전을 먼저 비교한다.
+처음이라면 [설치와 초기 설정](#새-과제에-붙이기)부터 한다. **1.1.0-rc.1**은 작업별 세션과 로컬 설정·이슈 조회를 제공하는 후보판이다. 진행 중인 워크 패키지는 시작할 때 고정한 판본으로 마친다. 설치한 툴에서 `sessions`가 보이지 않으면 설치판과 clone의 두 plugin.json 버전을 먼저 비교한다.
 
 ```mermaid
 flowchart TD
     A[자연어 요청] --> S{요청 범위}
-    S -->|조회만| T[읽기 전용 답변 후 종료]
+    S -->|설정·이슈 근거 조회| O[ontology 조회]
+    S -->|일반 조회| T[읽기 전용 답변 후 종료]
     S -->|이어하기| U{복원 후보 하나인가}
     U -->|아니오| V[단서 또는 선택 요청]
     U -->|예| W[기존 단계와 승인 기록 복원]
@@ -45,7 +46,7 @@ flowchart TD
 
 ### 목표로 시작하기
 
-스킬을 자동 선택하는 도구에서는 **평소처럼 목표와 맡길 범위를 말한다.** 명령어나 스킬 이름을 외울 필요가 없다. 설치한 1.0 후보의 스킬 목록에 `sessions`가 있어야 한다. 자동 선택이 되지 않으면 `/project:sessions` 다음에 같은 문장을 붙인다.
+스킬을 자동 선택하는 도구에서는 **평소처럼 목표와 맡길 범위를 말한다.** 명령어나 스킬 이름을 외울 필요가 없다. 설치한 1.1 후보의 스킬 목록에 `sessions`가 있어야 한다. 자동 선택이 되지 않으면 `/project:sessions` 다음에 같은 문장을 붙인다.
 
 | 이렇게 말하면 | 다음 동작 |
 | --- | --- |
@@ -67,6 +68,30 @@ flowchart TD
 ```
 
 첫 요청은 API·화면 체크리스트를 같은 세션에서 읽는다. 이후 구현에서는 빈 값의 의미를 새로 정해야 하면 그 부분만 승인 대기한다. 공용 필터가 준비된 뒤 화면과 파일 출력을 분리하고, 최종 SHA에서 두 결과의 ID를 다시 비교한다. 중단 뒤에는 원장과 실제 작업 공간을 대조하고 미완료분만 이어 간다.
+
+### 설정 사용처와 이슈 근거 확인하기
+
+“`data.protected_globs`는 어디서 읽고 검사에 어떻게 쓰여?” 또는 “`app#12`의 코드와 테스트 근거를 찾아줘”라고 말한다. 명시 호출은 `/project:ontology data.protected_globs 사용처를 찾아줘`다. [ontology 스킬](skills/ontology/SKILL.md)이 과제 설정을 찾아 조회하고 근거 수준을 설명한다.
+
+1. 처음에는 `/project:init`으로 과제를 준비하고 `docs/project.toml`의 `workspace.repos`에 함께 볼 저장소가 있는지 확인한다.
+2. 코드를 고친 뒤 “이 설정을 읽는 저장소와 바뀐 행을 찾아줘”라고 요청한다. 조회할 때마다 현재 파일을 다시 읽는다. 별도 색인이나 백그라운드 감시는 없다.
+3. “`app#12`를 닫은 MR과 수정 전후 테스트를 대조해 줘”라고 요청한다. 스킬이 현재 GitLab 읽기 권한을 확인한 뒤 커밋, MR, 이슈, 완료 조건과 테스트를 대조한다. 현재 작업 파일에 지정한 테스트 함수가 남아 있는지 확인한다. 과거 통과와 현재 재실행 여부는 기존 기록으로 구분하며 조회 중에는 테스트를 실행하지 않는다.
+4. 남겨 둘 근거가 있으면 “확인한 관계와 미확인 항목을 기존 설계 문서에 기록해 줘”라고 요청한다. 기록 전에는 쓰기 승인과 문서의 독자 범위를 확인한다.
+
+직접 조회하려면 먼저 과제의 작업 저장소 루트에서 `git config --path --get project.config`로 설정 위치를 확인한다. 설정이 없을 때만 해당 저장소 기준 `../docs/project.toml`을 확인한다. 상대 경로는 작업 저장소 루트 기준으로 절대 경로로 바꿔 둔다. 아래 `CFG`에 확인한 설정의 절대 경로를 넣고 Plugin 루트에서 Python 3.11 이상으로 실행한다. 형제 디렉터리 밖의 저장소는 등록된 이름과 절대 경로를 매 호출에 같은 `--repo NAME=절대경로`로 넘긴다.
+
+```sh
+CFG="/absolute/path/to/project.toml"
+python3 tools/ontology/cli.py scan --config "$CFG" --json
+python3 tools/ontology/cli.py impact --config "$CFG" --key data.protected_globs --json
+python3 tools/ontology/cli.py history --config "$CFG" --issue 'app#12' --json
+```
+
+예를 들어 `docs/project.toml`의 `data.flag`를 `app/main.py`와 `lib/local.py`에서 읽으면 `impact --key data.flag`에 두 사용처가 나온다. 두 저장소에 모두 12번 이슈가 있어도 `history --issue 'app#12'`는 app에서 현재 남은 행만 보여 준다. 보호된 이전 경로의 근거가 섞이지 않도록 파일명 변경 전으로 거슬러 올라가지 않는다.
+
+설정 파일을 직접 연 Python 코드의 정적 참조는 `confirmed`, 해당 파일이나 설정이 작업 중이면 `provisional`, 함수 인자처럼 출처를 더 확인해야 하는 참조는 `candidate`다. 결과에는 선언과 사용처의 HEAD가 있다. 설정 파일이나 사용 파일이 HEAD와 다르면 해당 관계에 과거 커밋과 이슈를 붙이지 않는다. `history`가 성공해도 `working_excluded`가 참이면 작업 중인 관계가 빠져 있다. 상대 경로는 저장소 루트 기준이며 실행 시 작업 위치는 미확인이다. 사본이나 여러 이름을 거친 값의 변경 여부를 구분하기 어려우면 정상 참조도 빠질 수 있다. 예를 들어 함수 안에서 얕은 사본으로 꺼낸 값에 `+=`를 쓰는 경우다. 조회 결과가 비어 있어도 사용처가 없다고 단정할 수 없다. CLI의 이슈 후보와 실제 실행 효과는 별도로 대조한다. 기존 AC 검증은 [추적표](milestone/deliverables.md)를 따른다.
+
+조회가 `unknown`이면 근거를 확정할 수 없다는 뜻이다. `unavailable`이면 먼저 등록된 경로와 읽기 권한을 확인한다. 미추적 Python 파일은 Git의 제외 규칙을 적용한다. `core.excludesFile`은 해당 저장소 안에서 읽을 수 있는 일반 파일만 사용한다. 저장소 안에 선택 파일인 `.git/info/exclude`가 없어도 조회할 수 있다. 필요한 제외 규칙이 보호 대상이거나 읽을 수 없으면 전체 조회를 보류한다. 연결된 작업 트리처럼 `.git`이 파일이거나 `commondir`로 공용 경로를 지정한 경우에도 보류한다. 이때는 등록된 기본 체크아웃에서 다시 조회한다. 연결된 작업 트리에만 있는 변경은 기본 체크아웃의 결과에 포함되지 않는다. 로컬 Git 설정에 다른 파일을 불러오는 `include`·`includeIf`, 별도 작업 경로(`core.worktree`), 커밋 속 작성자 매핑(`mailmap.blob`)이나 외부 객체 저장소가 있으면 조회를 보류한다. Git의 참조·객체 파일이 보호 대상인 경우에도 마찬가지다. 보호 설정을 그대로 두고 허용된 범위에서 확인한다.
 
 ### 로컬에서 계획 확인하기
 
@@ -168,6 +193,7 @@ python3 tools/sessions/cli.py plan tools/sessions/tasks.json --ledger tools/sess
 | `intake` | 워크 패키지 0단계: 안건 검토와 착수안 컨펌(요청서가 아니면 먼저 `brief`) |
 | `design` | 워크 패키지 1단계: 기능 명세·AC 표·QA 시나리오, 1단계 끝 승인 |
 | `sessions` | 자연어 요청으로 다음 스킬 선택, 작업별 관점·세션·동시 실행·독립 판정과 복구 |
+| `ontology` | 설정 키의 Python 사용처와 저장소별 이슈 근거를 로컬에서 조회 |
 | `run` | 워크 패키지 2~7단계: 원장 → 구현 → 검수 → MR → 구동·검증 → QA, 멈춤 조건에서만 멈춤 |
 | `close` | 워크 패키지 8~9단계: merge(결과 데모 포함)·인수인계서 → 회고 |
 | `milestone` | 멈춘 워크 패키지를 `이어서 <slug>`로 복원해 입구 스킬로 넘김. 새 안건은 `intake`로 넘김 |

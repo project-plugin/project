@@ -46,6 +46,13 @@ class Sessions(unittest.TestCase):
     def actions(self):
         return [r["action"] for r in self.call("plan", self.spec)["tasks"]]
 
+    def test_f_pl_27_ac8_ontology_entry(self):
+        for mode in ("read", "auto", "consult"):
+            self.assertEqual(self.call("entry", {"goal": "ontology", "mode": mode}),
+                             {"action": "skill", "skill": "ontology", "mode": mode})
+        self.assertEqual(self.call("entry", {"goal": "answer", "mode": "read"}),
+                         {"action": "answer", "mode": "read"})
+
     def test_ac01_authority_and_risk(self):
         del self.a["approval"]
         a, b, c = self.call("plan", self.spec)["tasks"]
