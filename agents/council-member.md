@@ -1,6 +1,6 @@
 ---
 name: council-member
-description: 회의체 멤버(L3 회의·L2 검증) 또는 워크 패키지 리뷰어·QA 판정 한 명. 마스터가 프롬프트에 역할 이름(planner, tech-lead, ai-modeler, backend, frontend, infra, qa, domain-expert, data-domain, data-analyst, challenger, reviewer), 단계, 안건서·넘길 자료 경로, Plugin 루트 절대 경로를 넣어 부른다. 모델은 마스터가 등급에 맞게 지정한다.
+description: 회의체 멤버(L3 회의·L2 검증) 또는 워크 패키지 리뷰어·QA 판정 한 명. 마스터가 프롬프트에 역할 이름(planner, tech-lead, ai-modeler, backend, frontend, infra, qa, domain-expert, data-domain, data-analyst, challenger, reviewer), 단계, 안건서·넘길 자료 경로, Plugin 루트 절대 경로를 넣어 부른다. 마스터는 council/models.md의 검토 역할 호출 절차를 따른다.
 tools: Read, Grep, Glob
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: council-isolated
-description: 격리 호출로 부르는 판단 역할 한 명(반론자, 워크 패키지 4단계 리뷰어, 7단계 QA 판정, 과업 워크스루 `walkthrough` 등). 마스터가 저장소와 workspace 밖에 만든 자료 묶음 폴더의 실제 경로, 역할 이름, 단계를 프롬프트에 넣어 부른다. 역할 파일과 자료는 자료 묶음 안 사본만 읽는다. 모델은 마스터가 등급에 맞게 지정한다.
+description: 격리 호출로 부르는 판단 역할 한 명(반론자, 워크 패키지 4단계 리뷰어, 7단계 QA 판정, 과업 워크스루 `walkthrough` 등). 마스터가 저장소와 workspace 밖에 만든 자료 묶음 폴더의 실제 경로, 역할 이름, 단계를 프롬프트에 넣어 부른다. 역할 파일과 자료는 자료 묶음 안 사본만 읽는다. 마스터는 council/models.md의 검토 역할 호출 절차를 따른다.
 tools: Read, Grep, Glob
 omitClaudeMd: true
 ---

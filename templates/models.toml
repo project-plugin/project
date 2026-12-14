@@ -23,3 +23,10 @@ mid = [
   { model = "<일반 코딩 모델>",  alias = "<이름>", effort = "medium" },  # 구현 에이전트
   { model = "<경량 모델>",       alias = "<이름>" },                      # 조회·사실 확인
 ]
+
+# 선택. 지정한 검토 역할은 아래 도구와 모델로 첫 검토와 재확인을 한다.
+# tool 생략 = Claude Code. Codex 사용자는 tool = "codex"를 지정한다.
+# [roles]
+# challenger = { tool = "codex", model = "<사용자 모델 ID>", effort = "high" }
+# frontend = { tool = "codex", model = "<사용자 모델 ID>", effort = "medium" }
+# code_review = { model = "<사용자 모델 ID>", alias = "<툴 별칭>", effort = "high" }
