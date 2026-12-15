@@ -1,22 +1,190 @@
-# project — 들고 다니는 작업 방식
+# project
 
-과제가 바뀌어도 그대로 쓰는 작업 방식(규칙·회의체·워크 패키지·스킬·하네스)이다. 새 과제에서는 이 폴더를 가져오고 **무엇을 만드는가**(과제 설정 + 문서)만 새로 쓴다.
+**project**는 Claude Code와 Codex에서 코드 조사, 기능 개발, 리뷰와 테스트를 돕는 플러그인입니다. 여러 저장소에 걸친 문제도 한 번에 조사할 수 있습니다.
 
+> 목록에는 120건인데 내려받은 파일에는 118건이야. 빠진 두 건의 원인만 찾아줘. 코드는 아직 고치지 마.
+
+이렇게 요청하면 목록과 파일에 적용된 필터를 비교해 대화로 답합니다. 원인이 확인되면 같은 대화에서 수정 범위를 정하고, 두 결과에 같은 항목이 담기는지 검증까지 맡길 수 있습니다.
+
+[처음 설치하기](#새-과제에-붙이기) · [요청 예시](#목표로-시작하기) · [스킬 목록](#스킬-목록) · [설정과 이슈 조회](#설정-사용처와-이슈-근거-확인하기) · [강제 장치](#강제-장치)
+
+## 새 과제에 붙이기
+
+플러그인을 처음 연결한다면 **3번까지** 진행하세요. 4번과 5번은 필요할 때만 설정하세요.
+
+1. **이 저장소를 복제합니다.** `project/`는 과제 폴더 밖에 두어도 됩니다.
+2. **사용할 도구에 플러그인을 설치합니다.**
+
+   **Claude Code**에서 두 명령을 차례로 실행합니다. 첫 명령에 복제한 폴더의 절대 경로를 넣으세요.
+
+   1. `/plugin marketplace add <project 폴더의 절대 경로>`
+   2. `/plugin install project@project`
+
+   **Codex**용 [플러그인 매니페스트](.codex-plugin/plugin.json)는 복제한 폴더에 있습니다. Codex 설치 절차는 아직 검증하지 않았습니다.
+
+3. **과제 폴더에서 [`/project:init`](skills/init/SKILL.md)을 실행합니다.** 작업 폴더와 문서 저장소를 지정하면 로컬 설정과 Git 훅이 준비됩니다. 원격 변경은 계정과 변경 계획을 확인한 뒤 승인하세요. 마지막 보고에서 **사람 몫**을 확인합니다.
+4. **화면 시안이나 QA가 필요하면** 플러그인 환경에서 `pip install playwright`를 실행합니다. [시안 제작](tools/mockup/README.md)에는 `tools/mockup/`에서 `npm install`도 실행합니다. [화면 QA](milestone/screen-qa.md)에는 설치된 Chrome을 사용합니다.
+5. **GitLab 봇을 쓰려면** macOS 키체인에 토큰을 저장하고 `~/.config/project/user.toml`의 `agent_token_item`에 항목 이름만 적습니다.
+
+<details>
+<summary>GitLab 봇 토큰을 키체인에 등록하는 방법</summary>
+
+Developer 권한의 봇 토큰을 준비합니다. **별도 터미널 앱**에서 아래 명령을 실행하세요. Claude Code의 `!`에서는 입력을 받을 수 없어 빈 값이 저장될 수 있습니다.
+
+```bash
+ITEM="project-gitlab-bot"
+security add-generic-password -a "$USER" -s "$ITEM" -w
 ```
-<workspace>/
-├── project/            # 이 폴더: 어떻게 (과제 무관)
-├── docs/               # 무엇을: project.toml, 제약·설계·계약·계획
-│   └── project.toml
-└── <구현 저장소들>/
+
+`-w` 뒤에 값을 붙이지 않으면 토큰을 두 번 묻습니다. 같은 터미널에서 아래 명령으로 접두사 일치 여부(1 또는 0)와 길이만 확인할 수 있습니다.
+
+```bash
+security find-generic-password -s "$ITEM" -w |
+  awk '{print (substr($0,1,6)=="glpat-"), length($0)}'
 ```
 
-Plugin 자신의 설계·결정 기록은 문서 저장소 [project-plugin/docs](https://gitlab.am.micube.dev/project-plugin/docs)에 있다([ADR-021](https://gitlab.am.micube.dev/project-plugin/docs/-/blob/dev/adr/ADR-021-plugin-group-docs-repo.md)). Plugin을 고칠 때 hook·verify는 그 저장소의 `project.toml`을 읽는다(`git config project.config`).
+위 예시의 항목 이름은 `project-gitlab-bot`입니다. [GitLab 쓰기 자격 증명](rules/git-workflow.md#마스터의-gitlab-쓰기-자격-증명)에서 계정과 권한 확인 절차를 볼 수 있습니다.
 
-에이전트 규칙은 [AGENTS.md](AGENTS.md)에, 워크 패키지(안건 검토부터 merge·회고까지)는 [milestone/README.md](milestone/README.md)에, 회의체는 [council/README.md](council/README.md)에, Git 절차는 [rules/git-workflow.md](rules/git-workflow.md)와 [rules/git-identity.md](rules/git-identity.md)에 있다. 설계·구현·리뷰·검증·QA가 함께 쓰는 구조 기준(추상화 조건, 변경 예상 지점, 공통 질문 8개, ADR)은 [rules/engineering-principles.md](rules/engineering-principles.md)에, 데이터 분석·모델링·평가가 함께 쓰는 신뢰 기준(누수·분할·베이스라인, 정답 없는 평가, 같은 조건 비교, 모델 결정 기록)은 [rules/data-ai-principles.md](rules/data-ai-principles.md)에 있다.
+</details>
 
-## 1.1 실행 흐름
+<details>
+<summary>과제 폴더 구성과 Git 훅 확인</summary>
 
-처음이라면 [설치와 초기 설정](#새-과제에-붙이기)부터 한다. **1.1.0-rc.2**은 작업별 세션과 로컬 설정·이슈 조회를 제공하는 후보판이다. 진행 중인 워크 패키지는 시작할 때 고정한 판본으로 마친다. 설치한 툴에서 `sessions`가 보이지 않으면 설치판과 clone의 두 plugin.json 버전을 먼저 비교한다.
+플러그인은 여러 과제에 공통으로 쓰는 작업 절차를 담습니다. 과제마다 달라지는 설정과 요구사항은 각 과제의 문서 저장소에서 관리합니다.
+
+```text
+<과제 폴더>/
+├── docs/
+│   ├── project.toml    # 함께 작업할 저장소와 검증 명령
+│   └── work-method/    # 초기 설정 때 복사한 공통 규칙
+├── app/                # 구현 저장소 예시
+└── lib/                # 구현 저장소 예시
+```
+
+작업 저장소에서 아래 명령으로 설정 파일과 Git 훅 경로를 확인합니다.
+
+```sh
+git config --path --get project.config
+git config --path --get core.hooksPath
+```
+
+훅 경로가 플러그인의 `harness/hooks`를 가리키지 않으면 플러그인 루트에서 [설치 스크립트](harness/install.py)를 다시 실행합니다. 아래 경로는 과제 설정 파일의 절대 경로로 바꾸세요.
+
+```sh
+python3 harness/install.py "/absolute/path/to/docs/project.toml"
+```
+
+</details>
+
+<details>
+<summary>도구별 지시 파일과 리뷰 격리 확인 결과</summary>
+
+초기 설정은 문서 저장소에 `work-method/AGENTS.md`를 둡니다. Claude Code에서는 저장소의 `CLAUDE.md`가 이 파일을 `@`로 불러옵니다. Codex에서는 저장소의 `AGENTS.md` 첫머리에서 이 파일을 먼저 읽도록 안내합니다.
+
+| 도구 | 지시 파일 이름 |
+| --- | --- |
+| Claude Code | `CLAUDE.md`, `CLAUDE.local.md`, `.claude/` |
+| Codex | `AGENTS.md` |
+
+Claude Code로 파일을 읽으면 해당 폴더와 상위 폴더의 `CLAUDE.md`가 함께 들어옵니다. 출력 원문은 하위 에이전트 대화 기록의 마지막 응답입니다. Codex의 출력 원문 위치는 아직 정하지 않았습니다.
+
+| 도구 | 격리 | 못 막음 |
+| --- | --- | --- |
+| Claude Code | 확인함(2.1.326 (Claude Code), 툴 확인 시험) | 작업 경로 등 환경 정보, MCP 서버 지시문 |
+| Codex | 미확인 | 환경 정보, MCP 지시문 (추정) |
+
+[격리 수단과 호출 기록 위치](council/isolation.md#툴별-수단) · [툴 확인 시험](council/tool-check.md)
+
+</details>
+
+### 스킬 목록
+
+목표를 말하면 [`sessions`](skills/sessions/SKILL.md)가 다음에 쓸 스킬을 고릅니다. 직접 지정하려면 스킬 이름 앞에 `/project:`를 붙이세요.
+
+설치 후 `sessions`나 `ontology`가 보이지 않으면 사용 중인 도구의 매니페스트([Claude Code](.claude-plugin/plugin.json) 또는 [Codex](.codex-plugin/plugin.json))에서 설치본과 복제한 저장소의 `version`을 비교하세요.
+
+<details>
+<summary>작업별 스킬 13개 보기</summary>
+
+| 스킬 | 언제 쓰나요? |
+| --- | --- |
+| `init` | 새 과제를 설정하거나 `--check`로 설정을 점검할 때 |
+| `sessions` | 요청에 맞는 작업과 검증 방법을 고를 때 |
+| `ontology` | 설정을 읽는 Python 코드나 이슈와 연결된 근거를 찾을 때 |
+| `brief` | 막연한 요청을 문서와 코드에 근거한 설계 요청서로 정리할 때 |
+| `plan` | 계획 파일을 점검하고 GitLab과 로컬 PM 도구를 연결할 때 |
+| `council` | 제안한 안을 검증하거나 여러 대안을 논의할 때 |
+| `ui-mockup` | 화면 시안을 HTML, PNG, 검토용 PPT로 만들 때 |
+| `intake` | 안건을 검토하고 착수안을 확인받을 때 (0단계) |
+| `design` | 기능 명세, 완료 조건, QA 시나리오를 작성하고 승인받을 때 (1단계) |
+| `run` | 일감을 등록하고 구현, 검수, MR 작성, 검증과 QA를 진행할 때 (2~7단계) |
+| `close` | 결과 시연, 병합, 인수인계와 회고를 진행할 때 (8~9단계) |
+| `milestone` | 중단한 작업을 `이어서 <slug>`로 복원할 때 |
+| `integration-test` | 개발이 끝난 뒤 여러 영역을 함께 구동하고 결과를 `integration-tests.md`에 남길 때 |
+
+통합 테스트는 사용자가 직접 요청할 때 실행합니다. 워크 패키지에 자동으로 포함되지는 않습니다.
+
+</details>
+
+## 목표로 시작하기
+
+목록과 다운로드 결과가 서로 다른 상황을 예로 들어 보겠습니다. **작업을 어디까지 맡길지** 한 문장으로 알려 주세요.
+
+**원인만 조사하고 싶을 때**
+
+> 화면과 다운로드에서 적용하는 필터를 비교해 줘. 지금은 분석만 해 줘.
+
+파일을 고치거나 이슈에 댓글을 남기지 않고 차이를 설명합니다. 스킬이 자동으로 선택되지 않으면 요청 앞에 `/project:sessions`를 붙이세요.
+
+**관련 설정과 테스트를 찾을 때**
+
+> 빈 값 처리 설정을 어디서 읽어? app#12에서 추가한 테스트가 지금도 남아 있어?
+
+[설정 사용처와 이슈를 조회](#설정-사용처와-이슈-근거-확인하기)해 설정을 읽는 코드와 현재 남아 있는 테스트를 찾습니다. 테스트 실행 기록이 있으면 어느 커밋에서 나온 결과인지 함께 알려 줍니다.
+
+**규칙을 함께 정하고 싶을 때**
+
+> 필터가 비어 있으면 전체를 보여 줄지, 결과를 비울지 같이 정하자.
+
+각 선택이 화면과 다운로드에 미치는 영향을 설명하고 결정을 기다립니다. “시안만 만들어 줘”라고 요청하면 구현에 들어가지 않습니다.
+
+**승인한 설계를 구현할 때**
+
+> 승인한 필터 규칙을 적용하고, 목록과 파일에 같은 ID가 들어가는지 검증해 줘.
+
+현재 단계와 승인 기록을 확인합니다. 공통 필터가 준비되면 독립적인 작업을 나눠 진행할 수 있습니다. 마지막에는 같은 커밋에서 양쪽의 ID를 대조합니다.
+
+**중단한 작업을 이어갈 때**
+
+> 어제 하던 필터 작업 이어서 해 줘.
+
+기록과 실제 작업 폴더를 대조합니다. 후보가 하나면 남은 작업부터 이어갑니다. 여러 개면 선택지를 보여 주고, 없으면 단서를 묻습니다. 진행 중인 워크 패키지는 시작할 때 고정한 플러그인 버전으로 마칩니다.
+
+<details>
+<summary>같은 작업을 명령으로 요청하는 예시</summary>
+
+```text
+/project:sessions 목록과 파일의 필터 차이를 분석만 해 줘.
+/project:intake 빈 값 처리 규칙을 통일하고 양쪽의 ID를 비교해 줘.
+/project:run 승인한 설계대로 구현하고 검증해 줘.
+/project:milestone 이어서 <slug>
+```
+
+`<slug>`는 작업을 식별하는 이름입니다. 예시에 인용된 명령은 실행하지 않습니다. 서로 다른 대상에 대한 요청은 각각 처리하고, 한 대상에 대한 지시가 충돌하면 먼저 확인합니다.
+
+</details>
+
+## 구현과 리뷰 진행 방식
+
+1. **착수와 설계** — 변경 범위를 정해 착수안을 승인받습니다. 이어서 완료 조건과 검증 방법을 담은 설계를 작성하고 승인을 받습니다.
+2. **구현과 검증** — 승인한 범위에서 코드를 수정하고 완료 조건에 맞춰 테스트를 실행합니다.
+3. **리뷰와 QA** — 작성자와 분리된 세션에서 코드와 검증 결과를 검토합니다. 수정이 필요하면 고친 커밋을 기준으로 다시 확인합니다.
+4. **병합** — 검증 결과가 갖춰지면 사람이 변경 내역을 확인하고 병합합니다.
+
+검토 역할마다 사용할 도구와 모델은 [개인 설정 예시](templates/models.toml)를 참고해 `~/.config/project/models.toml`의 `[roles]`에 지정할 수 있습니다. 예를 들어 `code_review`에 모델을 지정하면 첫 코드 리뷰와 수정 후 재검토에 같은 배정을 적용합니다. 배정이 없는 역할만 [모델 등급](council/models.md)에 따라 선택합니다.
+
+<details>
+<summary>요청부터 병합까지 흐름도 보기</summary>
 
 ```mermaid
 flowchart TD
@@ -44,80 +212,140 @@ flowchart TD
     J -->|통과| L[Draft 게이트 · 사람이 merge]
 ```
 
-### 목표로 시작하기
+</details>
 
-스킬을 자동 선택하는 도구에서는 **평소처럼 목표와 맡길 범위를 말한다.** 명령어나 스킬 이름을 외울 필요가 없다. 설치한 1.1 후보의 스킬 목록에 `sessions`가 있어야 한다. 자동 선택이 되지 않으면 `/project:sessions` 다음에 같은 문장을 붙인다.
+### council과 milestone
 
-| 이렇게 말하면 | 다음 동작 |
+어떤 결정을 내려야 할 때는 [회의체(council)](council/README.md)를 사용합니다. 하나의 기능을 설계부터 병합과 회고까지 관리하는 작업 단위는 [워크 패키지(milestone)](milestone/README.md#단계-파일)입니다. 워크 패키지를 시작할 때 필요한 검토 수준을 정합니다.
+
+| 지금 필요한 일 | 시작하는 방법 |
 | --- | --- |
-| 목록과 다운로드 파일의 필터 차이를 분석만 해줘. | 자료를 읽고 대화로 답한다. 파일·댓글·작업 기록을 만들지 않는다. |
-| 빈 값 처리 규칙은 나랑 상의하면서 정해줘. | 선택지와 영향을 설명하고 결정이 필요한 부분을 기다린다. |
-| 승인한 설계대로 구현하고 검증까지 알아서 해줘. | 해당 작업의 승인 근거와 단계를 확인한 후 진행한다. 근거가 없으면 승인 대기다. |
-| 어제 하던 필터 작업 이어서 해줘. | 후보 하나면 복원하고 여럿이면 선택지를 보여 준다. 후보가 없으면 단서를 묻는다. |
-| 아직 개발하지 말고 화면 시안만 만들어줘. | 시안만 만든다. 구현은 시작하지 않는다. |
+| 막연한 요구를 요청서로 정리 | `/project:brief` |
+| 대안을 비교하거나 제안한 안을 검증 | `/project:council <안건>` |
+| 요청서나 설계 문서로 개발 시작 | `/project:intake <문서>` |
+| 화면 시안만 제작 | `/project:ui-mockup` |
+| 워크 패키지 밖에서 수정 한 건을 검증 | 변경 전에 [짧은 경로](milestone/short-path.md) 확인 |
+| 멈춘 작업 복원 | `/project:milestone 이어서 <slug>` |
 
-“알아서”로도 필수 승인이나 사람이 하는 merge를 건너뛸 수 없다. 작업 설명에 인용된 명령은 실행하지 않는다. “보고서만 저장”과 “분석만”처럼 허용 범위가 서로 다르면 대상별로 나누고, 같은 대상에서 충돌하면 먼저 확인한다.
+<details>
+<summary>검토 단계와 사람이 결정할 일</summary>
 
-직접 스킬을 지정하는 기존 방식도 유지한다.
+핵심 사실이 불분명하면 먼저 확인합니다. 그다음 [검토 단계](council/README.md#단계-고르기)를 고릅니다.
+
+- **L0 실행** — 오타나 링크처럼 판단 없이 고칠 수 있으면 [Git 절차](rules/git-workflow.md)를 따릅니다.
+- **L1 검토** — 이미 승인한 안의 범위와 착수 조건을 확인합니다.
+- **L2 검증** — 새로 정할 사항에 대해 사람이 제시한 안을 검증하고 지적을 표로 정리합니다.
+- **L3 회의** — 방향이 열려 있으면 대안을 비교하고 회의 결과를 요약합니다. 최종 결정은 사람이 내립니다.
+
+[회의](council/meeting.md)에는 읽기 전용 `council-member`와 반론자 `council-isolated`가 참여합니다. 구현은 `implementer`, 실행과 측정은 `runner`, 시안은 `designer`가 맡습니다.
+
+사람은 착수안과 설계, 병합, 회고, 예외를 결정합니다. 데이터 삭제, 인프라 변경, 고객에게 전달할 산출물처럼 되돌리기 어렵거나 비용이 큰 작업은 어느 단계에서든 먼저 사람의 승인을 받습니다. “알아서 해 줘”라는 요청으로 필수 승인을 생략할 수 없습니다.
+
+</details>
+
+## 설정 사용처와 이슈 근거 확인하기
+
+[`ontology`](skills/ontology/SKILL.md)는 과제 설정의 `workspace.repos`에 등록된 저장소를 조회합니다. 매번 현재 파일을 읽으므로 별도 색인이 필요 없습니다.
 
 ```text
-/project:sessions 목록과 다운로드 파일의 필터 차이를 조사해 줘. 코드는 아직 고치지 마.
-/project:intake 빈 값 처리 규칙을 통일하고 목록과 파일의 ID가 같은지 검증해 줘.
-/project:run 승인된 설계로 진행해. 화면과 파일 출력 경로가 독립적일 때만 병렬로 처리해.
-/project:milestone 이어서 <slug>
+/project:ontology data.protected_globs를 어디서 읽고 검사에 어떻게 써?
+/project:ontology app#12를 닫은 MR과 수정 전후의 테스트 근거를 찾아줘.
 ```
 
-첫 요청은 API·화면 체크리스트를 같은 세션에서 읽는다. 이후 구현에서는 빈 값의 의미를 새로 정해야 하면 그 부분만 승인 대기한다. 공용 필터가 준비된 뒤 화면과 파일 출력을 분리하고, 최종 SHA에서 두 결과의 ID를 다시 비교한다. 중단 뒤에는 원장과 실제 작업 공간을 대조하고 미완료분만 이어 간다.
+첫 요청은 설정을 읽는 Python 파일과 행을 찾습니다. 두 번째 요청은 GitLab 읽기 권한을 확인하고 이슈, 병합 요청(MR), 커밋과 테스트 기록을 대조합니다. **과거에 통과했는지, 지금도 테스트가 있는지, 다시 실행했는지**를 구분합니다. 조회 중에는 테스트를 실행하지 않습니다.
 
-### 설정 사용처와 이슈 근거 확인하기
+결과를 문서에 남기려면 기록할 문서를 지정하세요. 쓰기 승인과 문서의 독자 범위를 확인한 뒤 확인된 사실과 미확인 항목을 나눠 기록합니다.
 
-“`data.protected_globs`는 어디서 읽고 검사에 어떻게 쓰여?” 또는 “`app#12`의 코드와 테스트 근거를 찾아줘”라고 말한다. 명시 호출은 `/project:ontology data.protected_globs 사용처를 찾아줘`다. [ontology 스킬](skills/ontology/SKILL.md)이 과제 설정을 찾아 조회하고 근거 수준을 설명한다.
+<details>
+<summary>터미널에서 직접 조회하기</summary>
 
-1. 처음에는 `/project:init`으로 과제를 준비하고 `docs/project.toml`의 `workspace.repos`에 함께 볼 저장소가 있는지 확인한다.
-2. 코드를 고친 뒤 “이 설정을 읽는 저장소와 바뀐 행을 찾아줘”라고 요청한다. 조회할 때마다 현재 파일을 다시 읽는다. 별도 색인이나 백그라운드 감시는 없다.
-3. “`app#12`를 닫은 MR과 수정 전후 테스트를 대조해 줘”라고 요청한다. 스킬이 현재 GitLab 읽기 권한을 확인한 뒤 커밋, MR, 이슈, 완료 조건과 테스트를 대조한다. 현재 작업 파일에 지정한 테스트 함수가 남아 있는지 확인한다. 과거 통과와 현재 재실행 여부는 기존 기록으로 구분하며 조회 중에는 테스트를 실행하지 않는다.
-4. 남겨 둘 근거가 있으면 “확인한 관계와 미확인 항목을 기존 설계 문서에 기록해 줘”라고 요청한다. 기록 전에는 쓰기 승인과 문서의 독자 범위를 확인한다.
-
-직접 조회하려면 먼저 과제의 작업 저장소 루트에서 `git config --path --get project.config`로 설정 위치를 확인한다. 설정이 없을 때만 해당 저장소 기준 `../docs/project.toml`을 확인한다. 상대 경로는 작업 저장소 루트 기준으로 절대 경로로 바꿔 둔다. 아래 `CFG`에 확인한 설정의 절대 경로를 넣고 Plugin 루트에서 Python 3.11 이상으로 실행한다. 형제 디렉터리 밖의 저장소는 등록된 이름과 절대 경로를 매 호출에 같은 `--repo NAME=절대경로`로 넘긴다.
+1. 과제의 작업 저장소 루트에서 `git config --path --get project.config`를 실행합니다. 값이 없을 때만 같은 루트 기준으로 `../docs/project.toml`을 확인합니다.
+2. 상대 경로는 작업 저장소 루트를 기준으로 절대 경로로 바꿉니다. 아래 `CFG`에 그 경로를 넣습니다.
+3. 플러그인 루트에서 Python 3.11 이상으로 실행합니다. 형제 폴더 밖에 있는 등록 저장소는 매번 같은 `--repo NAME=절대경로`를 추가합니다.
 
 ```sh
-CFG="/absolute/path/to/project.toml"
+CFG="/absolute/path/to/docs/project.toml"
 python3 tools/ontology/cli.py scan --config "$CFG" --json
 python3 tools/ontology/cli.py impact --config "$CFG" --key data.protected_globs --json
 python3 tools/ontology/cli.py history --config "$CFG" --issue 'app#12' --json
 ```
 
-예를 들어 `docs/project.toml`의 `data.flag`를 `app/main.py`와 `lib/local.py`에서 읽으면 `impact --key data.flag`에 두 사용처가 나온다. 두 저장소에 모두 12번 이슈가 있어도 `history --issue 'app#12'`는 app에서 현재 남은 행만 보여 준다. 보호된 이전 경로의 근거가 섞이지 않도록 파일명 변경 전으로 거슬러 올라가지 않는다.
+- `scan`은 전체 사용처를, `impact`는 지정한 설정 키의 사용처를 찾습니다.
+- `history`는 지정한 저장소의 현재 경로에 남은 행을 추적합니다. `app#12`와 `lib#12`를 구분합니다. 이름 변경 전 경로와 삭제된 참조는 추적 범위에서 빠집니다.
 
-설정 파일을 직접 연 Python 코드의 정적 참조는 `confirmed`, 해당 파일이나 설정이 작업 중이면 `provisional`, 함수 인자처럼 출처를 더 확인해야 하는 참조는 `candidate`다. 결과에는 선언과 사용처의 HEAD가 있다. 설정 파일이나 사용 파일이 HEAD와 다르면 해당 관계에 과거 커밋과 이슈를 붙이지 않는다. `history`가 성공해도 `working_excluded`가 참이면 작업 중인 관계가 빠져 있다. 상대 경로는 저장소 루트 기준이며 실행 시 작업 위치는 미확인이다. 사본이나 여러 이름을 거친 값의 변경 여부를 구분하기 어려우면 정상 참조도 빠질 수 있다. 예를 들어 함수 안에서 얕은 사본으로 꺼낸 값에 `+=`를 쓰는 경우다. 조회 결과가 비어 있어도 사용처가 없다고 단정할 수 없다. CLI의 이슈 후보와 실제 실행 효과는 별도로 대조한다. 기존 AC 검증은 [추적표](milestone/deliverables.md)를 따른다.
+</details>
 
-조회가 `unknown`이면 근거를 확정할 수 없다는 뜻이다. `unavailable`이면 먼저 등록된 경로와 읽기 권한을 확인한다. 미추적 Python 파일은 Git의 제외 규칙을 적용한다. `core.excludesFile`은 해당 저장소 안에서 읽을 수 있는 일반 파일만 사용한다. 저장소 안에 선택 파일인 `.git/info/exclude`가 없어도 조회할 수 있다. 필요한 제외 규칙이 보호 대상이거나 읽을 수 없으면 전체 조회를 보류한다. 연결된 작업 트리처럼 `.git`이 파일이거나 `commondir`로 공용 경로를 지정한 경우에도 보류한다. 이때는 등록된 기본 체크아웃에서 다시 조회한다. 연결된 작업 트리에만 있는 변경은 기본 체크아웃의 결과에 포함되지 않는다. 로컬 Git 설정에 다른 파일을 불러오는 `include`·`includeIf`, 별도 작업 경로(`core.worktree`), 커밋 속 작성자 매핑(`mailmap.blob`)이나 외부 객체 저장소가 있으면 조회를 보류한다. Git의 참조·객체 파일이 보호 대상인 경우에도 마찬가지다. 보호 설정을 그대로 두고 허용된 범위에서 확인한다.
+<details>
+<summary>조회 결과 읽기와 누락 원인 확인</summary>
 
-### 로컬에서 계획 확인하기
+| 표시 | 의미 |
+| --- | --- |
+| `confirmed` | 고정된 커밋에서 설정을 직접 읽는 코드가 확인됨 |
+| `provisional` | 설정이나 사용 파일이 작업 중이라 현재 파일 기준으로만 확인됨 |
+| `candidate` | 함수 인자처럼 출처나 이슈 연결을 추가로 확인해야 함 |
+| `unknown` | 근거를 확정할 수 없음 |
+| `unavailable` | 등록 경로와 읽기 권한부터 확인해야 함 |
 
-Python 3.11 이상으로 Plugin 루트에서 실행한다. 샘플은 의존 관계가 있는 합성 일감 세 개다. 실제 원장의 전체 형식 검사는 기존 Draft 게이트에서 한다.
+**작업 중인 파일이 있다면** 설정 선언과 사용처의 HEAD를 확인하세요. 설정이나 사용 파일이 HEAD와 다르면 해당 관계에 과거 커밋과 이슈를 연결하지 않습니다. `history`에서 `working_excluded`가 참이면 작업 중인 관계가 빠진 결과입니다.
+
+**사용처가 비어 있을 때**는 사본이나 여러 변수명을 거쳐 값이 바뀌는지 확인하세요. 예를 들어 얕은 사본에서 꺼낸 값에 `+=`를 쓰면 참조가 누락될 수 있습니다. 상대 경로는 저장소 루트 기준이며 실행 시 작업 위치는 미확인입니다. 실제 동작과 이슈 연결은 별도로 대조합니다. 완료 조건(AC)은 [추적표](milestone/deliverables.md)에서 확인합니다.
+
+**연결된 작업 트리**처럼 `.git`이 파일이거나 `commondir`가 있으면 조회를 보류합니다. 등록한 기본 체크아웃에서 다시 확인하세요. 연결된 작업 트리에만 있는 변경은 결과에서 빠집니다.
+
+**Git 설정과 보호 규칙**도 조회 범위를 제한합니다.
+
+- 미추적 Python 파일에는 Git 제외 규칙을 적용합니다. `core.excludesFile`은 저장소 안에서 읽을 수 있는 일반 파일만 사용합니다. 선택 파일인 `.git/info/exclude`는 없어도 됩니다.
+- 필요한 제외 규칙을 읽을 수 없거나 보호 대상이면 전체 조회를 보류합니다. Git 참조나 객체 파일이 보호 대상인 경우도 같습니다.
+- 로컬 Git 설정에 `include`, `includeIf`, `core.worktree`, `mailmap.blob` 또는 외부 객체 저장소가 있어도 조회를 보류합니다. 보호 설정을 유지하고 허용된 범위에서 확인하세요.
+
+</details>
+
+## 로컬에서 계획 확인하기
+
+플러그인 루트에서 Python 3.11 이상으로 아래 예시를 실행하면 세 일감 중 지금 시작할 수 있는 일을 확인할 수 있습니다.
 
 ```sh
 python3 tools/sessions/cli.py plan tools/sessions/tasks.json --ledger tools/sessions/ledger.md
 ```
 
-`demo#1`과 `demo#2`는 시작, `demo#3`은 선행 대기다. 두 번째 일감은 기승인된 고위험 변경이라 강화 검증이 붙는다. 두 번째 경로를 `ui/export/`로 바꾼 사본을 넣으면 첫 번째와 겹쳐 대기한다.
+`demo#1`과 `demo#2`는 바로 시작할 수 있고, `demo#3`은 선행 작업이 끝날 때까지 기다립니다. 이미 승인한 고위험 변경인 `demo#2`에는 강화 검증이 붙습니다. [입력 예시](tools/sessions/tasks.json)를 복사해 두 번째 경로를 `ui/export/`로 바꾸면 첫 번째 경로와 겹쳐 대기합니다.
 
 ### 세션 도구 입력
 
-`python3 tools/sessions/cli.py <모드> <입력.json>`은 읽기 전용이다. CLI는 계획과 판정 근거를 대조하고, 실제 도구 호출·worktree 준비·원장 갱신은 [sessions Skill](skills/sessions/SKILL.md)을 따르는 주 세션이 수행한다. 계산 성공(exit 0)이 모든 작업의 승인이나 테스트 통과를 뜻하지 않는다. review 미통과는 1, 잘못된 입력은 2다.
+`python3 tools/sessions/cli.py <모드> <입력.json>`은 읽기 전용입니다. 실제 도구 호출, 작업 트리 준비와 원장 갱신은 [주 세션](skills/sessions/SKILL.md)이 맡습니다. 원장은 일감별 진행 상태와 검증 결과를 모은 기록입니다.
 
-| 모드 | 입력과 확인할 결과 |
-| --- | --- |
-| entry | 주 세션이 [자연어 해석 규약](skills/sessions/SKILL.md)에 따라 만든 목표와 진행 방식을 받아 다음 스킬 하나, 답변, 대기 또는 L0 절차를 반환한다. 입력 파일 대신 `-`를 주면 표준 입력을 읽는다. |
-| route | `{"purpose":"work","needs":["backend","frontend"]}` → inline, 두 체크리스트. 대안 탐색의 Fork는 `alternative`와 `copy_allowed:true`일 때만 허용한다. |
-| plan | `--ledger <원장.md>`와 [실행 시점 입력](tools/sessions/tasks.json). 원장의 `## 일감` 표에서 단계·상태·결과·의존성을 읽고 이번에 시작할 행만 계산한다. |
-| review | 아래 예시에서 작성 모델을 제외한 허용 후보를 고른다. 호출 후 같은 입력에 evidence를 추가해 판정 대상과 대조한다. |
-| compare | 과제 하나의 `{"B":{"minutes":10},"C":{"minutes":13},"Cprime":{"minutes":14},"D":{"minutes":8}}` → 독립 판정 +3분, 세션 분리 +1분, 병렬화 −6분. 누락값은 미측정이다. |
+<details>
+<summary>다섯 가지 모드와 종료 코드</summary>
 
-**plan**에서 각 issue의 `paths`는 저장소 기준 상대 경로다. `resources`에는 원장 실행 메모의 공유 자원 식별자를 그대로 쓴다. 같은 DB·포트는 저장소가 달라도 같은 이름을 사용한다. 빈 배열은 공유 자원이 없다는 확인, 생략은 직렬 실행이다. `approval`은 승인 원문 또는 기존 근거의 참조로, 없으면 대기한다. `risk`는 normal 또는 high다. `state`는 idle(미실행·종료), running(활성), unknown(소유 불명), interrupted(환경 중단 후 종료 확인), failed(검증 실패)다. 첫 패키지와 복구는 `parallel:false`로 실행한다. 중단된 일감부터 복구하며 검증 실패 또는 검수부터 merge 직전까지의 미완료 일감과 겹치는 경로·자원은 계속 대기한다. 순환·누락은 입력을 고친 뒤 다시 계산한다.
+- **entry** — [자연어 해석 규약](skills/sessions/SKILL.md)에 따라 작성한 목표와 진행 방식으로 다음 스킬, 답변, 대기 또는 L0 절차를 고릅니다. 파일 대신 `-`를 주면 표준 입력을 읽습니다.
+- **route** — `{"purpose":"work","needs":["backend","frontend"]}`이면 한 세션에서 두 체크리스트를 읽습니다. 대안 탐색용 Fork는 `alternative`와 `copy_allowed:true`일 때만 허용합니다.
+- **plan** — `--ledger <원장.md>`와 실행 시점 입력으로 시작 가능한 일감을 계산합니다. 원장 전체의 형식 검사는 [Draft 게이트](milestone/draft-gate.md)에서 합니다.
+- **review** — 리뷰 후보를 고르고, 호출 후에는 같은 입력에 `evidence`를 추가해 판정 대상과 대조합니다.
+- **compare** — 같은 조건에서 실행 방식에 따른 시간과 비용 차이를 계산합니다.
 
-**review**의 예시는 합성 이름을 쓴다. 실제로는 개인 설정에서 허용한 모델과 사용 가능한 모델을 각각 넣는다. `exclude`는 none, model, family 중 하나이며 family는 `families`에 모델별 계열 이름이 필요하다. `isolated`는 [격리 호출](council/isolation.md)의 자료·호출 경로를 확인해 기입한다. JSON 입력 자체는 격리나 증거의 진위를 보장하지 않는다.
+종료 코드 0은 계산 성공을 뜻합니다. 작업 승인과 테스트 결과는 따로 확인하세요. `review` 미통과는 1, 입력 오류는 2입니다.
+
+</details>
+
+<details>
+<summary>plan 입력과 대기 조건</summary>
+
+원장의 `## 일감` 표에서 단계, 상태, 결과와 의존성을 읽습니다. [입력 파일](tools/sessions/tasks.json)에는 일감별로 다음 값을 넣습니다.
+
+- `paths` — 저장소 루트 기준 상대 경로
+- `resources` — 원장 실행 메모의 공유 자원 이름. 같은 DB나 포트는 저장소가 달라도 같은 이름을 씁니다. 빈 배열은 공유 자원이 없음을 확인했다는 뜻입니다. 생략하면 직렬로 실행합니다.
+- `approval` — 승인 원문 또는 기존 근거의 참조. 없으면 대기합니다.
+- `risk` — 일반 변경은 `normal`, 고위험 변경은 `high`
+- `state` — `idle`(미실행 또는 종료), `running`(실행 중), `unknown`(소유 불명), `interrupted`(환경 중단 후 종료 확인), `failed`(검증 실패)
+
+첫 패키지와 복구는 `parallel:false`로 실행합니다. 중단된 일감부터 복구합니다. 검증에 실패했거나 검수부터 병합 직전까지 미완료인 일감과 경로 또는 자원이 겹치면 계속 기다립니다. 의존성이 순환하거나 누락되면 입력을 고친 뒤 다시 계산합니다.
+
+</details>
+
+<details>
+<summary>review 입력 예시와 격리 확인</summary>
+
+아래 이름은 예시입니다. `allowed`에는 개인 설정에서 허용한 모델을, `available`에는 실제로 쓸 수 있는 모델을 넣습니다. 이 예시는 작성 모델을 후보에서 제외합니다.
 
 ```json
 {
@@ -131,100 +359,96 @@ python3 tools/sessions/cli.py plan tools/sessions/tasks.json --ledger tools/sess
 }
 ```
 
-**compare**에서는 동일 기준 커밋·요구사항·모델·예산으로 A(현행 재실행), B(단일 세션), C(B에 독립 검증), Cprime(일감별 세션 직렬), D(같은 일감 병렬)를 대조한다. minutes, tokens, retries, interventions, defects의 차이는 뒤 군에서 앞 군을 뺀 값이다. 실제 판정에는 AC와 중대 결함 누락도 따로 확인한다. B는 폐쇄 실험 전용이며 운영 게이트를 생략할 수 없다.
+`exclude`는 `none`, `model`, `family` 중 하나입니다. `family`를 선택하면 `families`에 모델별 계열 이름도 넣습니다. `isolated`는 [격리 호출](council/isolation.md)의 자료와 호출 경로를 직접 확인한 뒤 적습니다. JSON만으로 격리 여부와 증거의 진위를 확인할 수 없습니다.
 
-## council과 milestone
+</details>
 
-한 줄로: **council은 정하고, milestone은 만든다.** milestone이 진행 중에 council을 불러 쓴다.
+<details>
+<summary>compare로 작업 시간 비교하기</summary>
 
-| | council (회의체) | milestone (워크 패키지) |
-| --- | --- | --- |
-| 목적 | 안건 하나를 **결정·검토**한다 | 기능·모델 하나를 **merge까지 완성**한다 |
-| 결과물 | 지적 표(L2) 또는 요약 회의록·리포트(L3) | 설계(AC 표·QA 시나리오), 원장·저장소 issue, 코드, MR, QA 판정, 기록, 회고 |
-| 에이전트 | `council-member`(읽기 전용), 반론자는 `council-isolated` | 그 둘 + `implementer`(구현) + `runner`(실행·측정) + `designer`(시안) |
-| 사람 | 결론 중 최종 결정 | 착수안 컨펌, 1단계 끝 승인, merge, 회고 승인, 예외 |
-| 원본 문서 | [council/README.md](council/README.md), [회의 절차](council/meeting.md) | [milestone/README.md](milestone/README.md#단계-파일) |
+같은 기준 커밋, 요구사항, 모델과 예산으로 실행 방식을 비교합니다.
 
-| 상황 | 쓰는 것 |
-| --- | --- |
-| 바꾸는 것 없이 묻거나 설명을 원한다 | 답변 |
-| 판단이 필요 없는 수정 (오타, 링크, 설정 한 줄) | L0, [Git 절차](rules/git-workflow.md)만 |
-| 판단의 핵심 사실이 아직 확인되지 않았다 | council → **확인 먼저** (회의 안 함) |
-| "어떻게 할까"처럼 열려 있고 대안이 둘 이상 | **council L3 회의** |
-| 새로 정할 것이 있는데 사람이 안을 만들어 왔다 | **council L2 검증** |
-| 결과가 merge돼야 한다 (기능·모델 구현) | **milestone** (0단계에서 council 단계 판단, 승인된 안이면 L1) |
+- A는 현행 방식 재실행, B는 단일 세션, C는 B에 독립 검증을 추가한 경우입니다.
+- Cprime은 일감별 세션을 직렬로, D는 같은 일감을 병렬로 실행합니다.
 
-들어갈 때는 가진 것에 맞는 입구를 고른다. 들어간 뒤의 단계 안내는 `run`·`milestone`이 한다.
+```json
+{"B":{"minutes":10},"C":{"minutes":13},"Cprime":{"minutes":14},"D":{"minutes":8}}
+```
 
-| 가진 것·원하는 것 | 시작 | 건너뛰는 것 |
-| --- | --- | --- |
-| 막연한 요청 | `brief` → merge가 필요하면 `/project:intake <요청서>`, 결정만 필요하면 `/project:council <요청서>` | - |
-| 설계 문서·안이 이미 있고 merge까지 간다 | `/project:intake <설계 문서>` (brief를 "그냥 진행"으로 거부) | brief |
-| 회의·검증만 열고 싶다 | `/project:council <안건>` (워크 패키지·init 검사 없이 돎) | brief, 워크 패키지 |
-| 화면 시안만 | `ui-mockup` | 워크 패키지 |
-| 워크 패키지 없이 구현 저장소 수정 하나를 merge 전 리뷰·QA까지 | [짧은 경로](milestone/short-path.md) (고치기 전에 시나리오를 올림. 이미 연 MR은 새 MR로 옮김) | 워크 패키지 |
-| 멈춘 워크 패키지 | `/project:milestone 이어서 <slug>` | - |
+이 예시에서 독립 검증은 3분, 세션 분리는 1분이 더 걸립니다. 병렬 실행은 직렬 실행보다 6분 짧습니다.
 
-되돌리기 어렵거나 비용이 큰 일(데이터·파일 삭제, 인프라 변경, 고객에게 나가는 산출물)은 어느 단계든 **⚠ 사람 승인**을 한 번 받는다. 단계 기준의 원본은 [단계 고르기](council/README.md#단계-고르기)다. 방향이 열려 있으면 council(L3)로 먼저 정하고 그 결론으로 milestone을 시작한다.
+`minutes`, `tokens`, `retries`, `interventions`, `defects`는 뒤 그룹에서 앞 그룹의 값을 뺍니다. 누락한 값은 미측정입니다. 완료 조건 충족 여부와 중대 결함 누락도 따로 확인합니다. B는 폐쇄 실험 전용이며 운영 검증 절차는 생략할 수 없습니다.
 
-## 새 과제에 붙이기
-
-1. `project/`를 이 PC 아무 곳에 clone한다(과제 workspace 안이 아니어도 된다. 과제 저장소에는 Plugin 경로가 들어가지 않는다).
-2. 아래 표에 따라 그 clone을 사용하는 툴에 Plugin으로 설치한다.
-3. [`/project:init`](skills/init/SKILL.md)을 부르고 셋팅이 끝나면 보고의 사람 몫을 확인한다.
-
-| 툴 | 규칙 | 스킬·역할 | 지시 파일 이름 | 출력 원문 위치 | 못 막음 | 격리 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Claude Code | 저장소 `CLAUDE.md`가 `/project:init`이 문서 저장소에 깐 사본 `work-method/AGENTS.md`를 `@`로 불러옴 | plugin 설치: `/plugin marketplace add <Plugin clone 경로>` → `/plugin install project@project` | `CLAUDE.md`, `CLAUDE.local.md`, `.claude/` (파일을 Read하면 그 폴더와 위쪽의 `CLAUDE.md`가 들어온다) | 하위 에이전트 대화 기록의 마지막 응답 | 환경 정보(작업 폴더 경로 등), MCP 서버 지시문 | 확인함(2.1.326 (Claude Code), 툴 확인 시험) |
-| Codex | 저장소 `AGENTS.md` 첫머리에 문서 저장소 사본 `work-method/AGENTS.md`를 먼저 읽으라고 적음 | plugin 설치 (`.codex-plugin/plugin.json`) | `AGENTS.md` | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
-| Antigravity | 저장소 `AGENTS.md`(위와 같음) | 저장소 `.agents/skills`를 `<Plugin clone 경로>/skills`로 연결(junction) | `AGENTS.md`, `GEMINI.md`, `.agents/` | 정하지 않음 | 환경 정보, MCP 지시문 (추정) | 미확인 |
-
-격리 수단과 호출 기록 위치는 [격리 호출](council/isolation.md#툴별-수단)에 있다. 격리 칸 값과 시험 방법은 [툴 확인 시험](council/tool-check.md)을 따른다(통과면 `확인함(<버전>, 툴 확인 시험)`, 시험 안 함이면 `미확인`).
-
-4. 화면 시안·QA 도구는 Plugin 쪽에서 `pip install playwright`로 준비한다. 시안은 `cd <Plugin clone 경로>/tools/mockup && npm install`도 돌리고([시안 도구](tools/mockup/README.md)), 화면 QA는 설치된 Chrome을 쓴다([screen-qa](milestone/screen-qa.md)).
-5. (선택, macOS) 마스터의 GitLab 쓰기·push를 봇(Developer) 토큰으로 보내려면 키체인에 토큰을 한 번 넣고 항목 이름만 `user.toml`의 `agent_token_item`에 적는다. 아래 명령은 **Claude Code `!`가 아니라 별도 터미널 앱에서** 실행한다(`!`에는 TTY가 없어 값을 물을 수 없고 빈 값이 저장된다). `-w`를 맨 끝에 값 없이 두면 `security`가 값을 두 번 물어 셸 기록에 남지 않는다. 확인은 값 없이 접두사 일치(1/0)와 길이만 본다: `security find-generic-password -s <항목 이름> -w | awk '{print (substr($0,1,6)=="glpat-"), length($0)}'`. 쓰는 법은 [Git 절차](rules/git-workflow.md#마스터의-gitlab-쓰기-자격-증명) 6절이다.
-
-   ```bash
-   security add-generic-password -a "$USER" -s <항목 이름> -w
-   ```
-
-| 스킬 | 언제 |
-| --- | --- |
-| `intake` | 워크 패키지 0단계: 안건 검토와 착수안 컨펌(요청서가 아니면 먼저 `brief`) |
-| `design` | 워크 패키지 1단계: 기능 명세·AC 표·QA 시나리오, 1단계 끝 승인 |
-| `sessions` | 자연어 요청으로 다음 스킬 선택, 작업별 관점·세션·동시 실행·독립 판정과 복구 |
-| `ontology` | 설정 키의 Python 사용처와 저장소별 이슈 근거를 로컬에서 조회 |
-| `run` | 워크 패키지 2~7단계: 원장 → 구현 → 검수 → MR → 구동·검증 → QA, 멈춤 조건에서만 멈춤 |
-| `close` | 워크 패키지 8~9단계: merge(결과 데모 포함)·인수인계서 → 회고 |
-| `milestone` | 멈춘 워크 패키지를 `이어서 <slug>`로 복원해 입구 스킬로 넘김. 새 안건은 `intake`로 넘김 |
-| `council` | 검토 단계 판단과 L2 검증·L3 회의 |
-| `ui-mockup` | 화면 시안 HTML → PNG → 검토용 PPT |
-| `brief` | 대충 말한 요청을 현재 문서·코드에 근거한 설계 요청서로 바꿔 `[docs] briefs`에 저장. 요청서가 아닌 안건이면 `intake`가 부른다. 요청서는 merge가 필요하면 `/project:intake`, 결정만 필요하면 `/project:council`로 넘긴다 |
-| `plan` | 과제 계획 점검과 계획 파일·GitLab·로컬 PM 연결 |
-| `init` | 새 과제의 설정·문서·지시 파일·하네스 셋팅, 승인 뒤 원격 셋팅(라벨·`dev`·보호·셋팅 MR), `--check` 셋팅 검사 |
-| `integration-test` | 개발을 다 마친 뒤 사용자가 직접 불러 여러 영역을 함께 띄워 시험하고 결과를 `integration-tests.md`에 남긴다(워크 패키지는 부르지 않음) |
-
-툴별 plugin 형식은 자주 바뀐다. 설치할 때 각 툴 문서로 매니페스트 형식을 다시 확인한다(마지막 확인 2026-11-14, Codex 매니페스트는 미검증).
+</details>
 
 ## 강제 장치
 
-규칙을 기계가 막는지, 지시문인지 한곳에서 본다. 행은 강제 장치가 있는 규칙만 둔다. 어겨진 지시문은 관찰 파일에 쓴다([AGENTS.md](AGENTS.md) 원칙 6). `개념`은 [STRUCTURE.md](STRUCTURE.md)의 개념 ID다. 표 행과 본문 표시는 규칙 칸의 `파일#절` 링크로 짝짓는다. 절은 본문 표시가 있는 줄에서 가장 가까운 위쪽 heading이다. 본문에 규칙 문장이 없는 행은 링크를 두지 않는다.
+커밋이 거부되면 **Git 훅**, 병합 요청이 막히면 **CI와 서버**, 검토 호출이 거절되면 **모델 배정**을 확인하세요. 수동 검사는 담당자가 해당 단계에서 직접 실행합니다.
 
-| 규칙 | 개념 | 강제 장치 | 시점 | 설정 키 | 위반이 보이는 곳 |
-| --- | --- | --- | --- | --- | --- |
-| [보호 branch 직접 커밋 금지](rules/git-workflow.md#2-기준-branch) | K5 | `하네스` | pre-commit | `[git] protected_branches` | 커밋 거부 메시지 |
-| [커밋 메시지 형식](rules/git-workflow.md#4-커밋-메시지) | K5 | `하네스` | commit-msg | `[git] commit_pattern` | 커밋 거부 메시지 |
-| [커밋 신원 일치](rules/git-workflow.md#4-커밋-메시지) | K5 | `하네스` | pre-commit | `[git] identity` | 커밋 거부 메시지 |
-| [보호 데이터 파일(확장자·경로) stage 금지](rules/git-workflow.md#4-커밋-메시지) | K5 | `하네스` | pre-commit | `[data] protected_globs` | 커밋 거부 메시지 |
-| 큰 파일 커밋 금지 | K5 | `하네스` | pre-commit | `[data] max_file_mb` | 커밋 거부 메시지 |
-| [branch 이름 형식](rules/git-workflow.md#3-branch-이름) | K5 | `하네스` | pre-commit | - | 커밋 거부 메시지 |
-| [MR 설명의 영역 산출물 줄](milestone/stages/3-5-build.md#5-mr) | K3 | `CI` | MR 파이프라인 (`ci/mr-body.yml`을 불러 쓴 구현 저장소) | - | MR 파이프라인 실패 |
-| [테스트 AC마다 통과한 테스트](milestone/stages/3-5-build.md#4-검수) (`harness/checks/ac_ids.py`) | K4 | 스크립트 (손으로) | 4단계 실행자, merge 뒤 검증 | `[verify]` | AC ID 검사 exit 1·2 |
-| [Draft 게이트](milestone/draft-gate.md#draft-게이트) (`harness/checks/draft_gate.py`, 면제는 미확인·빈 판정만) | K4 | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 | `[git] host`·`group`·`ledger_repo` | 게이트 exit 1·2, 원장 Draft 게이트 줄의 스냅숏 sha256 |
-| 원장 스키마: `## 일감` 표 열·`유형`·`상태`·`MR`, `### MR별 판정 head` `관계`, `## AC 판정 표 (정본)` 열·`판정` (`milestone/templates/milestone-ledger.md` 머리 주석의 형식 번호별 스키마 블록) | K3 | 스크립트 (손으로) | 7단계 끝·Draft 해제 직전 마스터 (Draft 게이트 `원장 스키마`) | `[git] host`·`group`·`ledger_repo` | 게이트 exit 2, 메시지에 허용 값 |
-| [merge는 사람이 (보호 branch)](rules/git-workflow.md#merge는-사람이) | K5 | 서버 | 마스터 쓰기·push (봇 토큰 요청만) | `agent_token_item` (`user.toml`) | GitLab 거부 응답, 기록 0절 `GitLab 주체`와 다른 작성자 |
-| [검토 호출 모델 검사](council/models.md#검토-역할-호출) | K4 | Claude Code 플러그인 PreToolUse | project 검토 Agent 실행 직전 | `[roles]` (`models.toml`) | Agent 호출 거절 사유 |
-| [단계별로 정한 자료만 복사하고 규칙 사본을 센다](council/isolation.md#절차) (`harness/checks/bundle.py`) | K4 | 스크립트 (손으로) | 격리 호출, 묶음 만들 때 마스터 | - | 묶음 사본 목록 대조 |
-| [읽는 컨텍스트마다 빠진 것·안 쓰는 것·중복 0, 분량 예산](milestone/README.md#단계-파일) (`harness/checks/stage_read.py`) | K7 | 스크립트 (손으로) | Plugin 규칙 파일을 바꾸는 변경의 구동 측정, 마스터 | - | exit 1 `빠진 것`·`예외 필요`, exit 2 |
-| [QA 시나리오 "없음" 행의 표지와 대조 짝](milestone/stages/1-design.md#완료-조건과-qa-시나리오) (`harness/checks/scenario_ctrl.py`, 낱말·0 밖 "없음" 표현은 못 잡음, 대조의 실효성은 못 봄) | K4 | 스크립트 (손으로) | 1단계 QA 시나리오 작성 뒤 마스터 | - | exit 1 걸린 행 줄, exit 2 |
-| [판 고정 대조](milestone/stages/0-intake.md#0-안건-검토-확정) (`harness/checks/fixed_tag.sh`) | K7 | 스크립트 (손으로) | 0단계 첫머리 마스터 | `[plugin] fixed_tag` | exit 1 `판 고정: 다름`·`태그 없음`·`설치판 어긋남`·`설정 못 읽음` |
+<details>
+<summary>Git 훅이 커밋을 거부할 때</summary>
+
+거부 메시지에서 규칙을 확인하고 과제의 `project.toml`과 대조하세요.
+
+| 규칙 | 개념 | 강제 장치 | 시점 |
+| --- | --- | --- | --- |
+| [보호 branch 직접 커밋 금지](rules/git-workflow.md#2-기준-branch) | K5 | `하네스` | pre-commit |
+| [커밋 메시지 형식](rules/git-workflow.md#4-커밋-메시지) | K5 | `하네스` | commit-msg |
+| [커밋 신원 일치](rules/git-workflow.md#4-커밋-메시지) | K5 | `하네스` | pre-commit |
+| [보호 데이터 파일(확장자·경로) stage 금지](rules/git-workflow.md#4-커밋-메시지) | K5 | `하네스` | pre-commit |
+| 큰 파일 커밋 금지 | K5 | `하네스` | pre-commit |
+| [branch 이름 형식](rules/git-workflow.md#3-branch-이름) | K5 | `하네스` | pre-commit |
+
+- `[git]`의 `protected_branches`, `commit_pattern`, `identity`가 보호 브랜치, 메시지, 신원을 정합니다.
+- `[data]`의 `protected_globs`와 `max_file_mb`가 보호 파일과 크기 제한을 정합니다.
+- 브랜치 이름은 [Git 절차](rules/git-workflow.md#3-branch-이름)에서 확인합니다.
+
+</details>
+
+<details>
+<summary>CI와 서버에서 병합 요청이나 push를 거부할 때</summary>
+
+- **[MR 설명의 영역 산출물 줄](milestone/stages/3-5-build.md#5-mr) · K3** — [CI 템플릿](ci/mr-body.yml)을 사용하는 구현 저장소에서는 이 줄을 MR 파이프라인에서 검사합니다. 실패한 작업의 로그를 확인하세요.
+- **[보호 브랜치 병합 권한](rules/git-workflow.md#merge는-사람이) · K5** — 마스터가 봇 토큰으로 쓰거나 push할 때 적용되는 서버 제한입니다. `user.toml`의 `agent_token_item`, GitLab 거부 응답과 기록 0절의 GitLab 주체를 실제 작성자와 대조하세요.
+
+</details>
+
+<details>
+<summary>Claude Code에서 검토 호출이 거절될 때</summary>
+
+[검토 호출 모델 검사](council/models.md#검토-역할-호출) · K4 — Claude Code의 [PreToolUse 훅](hooks/hooks.json)은 `project:council-member`와 `project:council-isolated`가 실행되기 전에 배정을 확인합니다. `[roles]`를 설정했다면 호출에 역할 표시가 있는지, 요청한 도구와 모델이 해당 역할의 배정과 일치하는지 확인하세요.
+
+</details>
+
+<details>
+<summary>단계별 수동 검사와 오류 확인</summary>
+
+검사 스크립트는 [harness/checks](harness/checks/)에 있습니다.
+
+**착수와 설계**
+
+- [판 고정 대조](milestone/stages/0-intake.md#0-안건-검토-확정) · K7 — 0단계 시작 때 마스터가 `fixed_tag.sh`로 `[plugin] fixed_tag`를 확인합니다. 종료 코드 1이면 판 차이, 태그 누락, 설치판 불일치 또는 설정 읽기 오류를 확인합니다.
+- [QA 시나리오 대조](milestone/stages/1-design.md#완료-조건과-qa-시나리오) · K4 — 1단계에서 시나리오 작성 후 마스터가 `scenario_ctrl.py`로 ‘없음’ 표시와 대조 짝을 검사합니다. 종료 코드 1이면 해당 행을 확인합니다. 다양한 문구와 대조의 실효성은 사람이 확인합니다.
+
+**검토와 테스트**
+
+- [격리 자료 준비](council/isolation.md#절차) · K4 — 마스터가 격리 호출용 묶음을 만들 때 `bundle.py`로 단계에 필요한 자료만 복사하고 규칙 사본 목록과 개수를 대조합니다.
+- [완료 조건별 테스트](milestone/stages/3-5-build.md#4-검수) · K4 — 4단계 실행자와 병합 후 검증 담당자가 `ac_ids.py`로 `[verify]`의 테스트와 AC ID를 대조합니다. 종료 코드 1 또는 2이면 검사 출력을 확인합니다.
+- [규칙 파일 분량과 누락](milestone/README.md#단계-파일) · K7 — 플러그인 규칙을 바꾸면 구동 측정 때 마스터가 `stage_read.py`를 실행합니다. 종료 코드 1이면 빠진 것, 안 쓰는 것, 중복과 분량 예외를 확인합니다. 종료 코드 2는 입력 오류입니다.
+
+**7단계 종료 후 Draft 해제 직전**
+
+- [Draft 게이트](milestone/draft-gate.md#draft-게이트) · K4 — 마스터가 `draft_gate.py`로 `[git]`의 `host`, `group`, `ledger_repo`를 사용해 검사합니다. 종료 코드 1 또는 2이면 출력과 원장 Draft 게이트 줄의 스냅숏 SHA-256을 확인합니다. 면제 대상은 미확인 또는 빈 판정뿐입니다.
+- [원장 스키마](milestone/templates/milestone-ledger.md) · K3 — 같은 검사에서 템플릿 머리말의 형식별 스키마를 적용합니다. `일감` 표의 열과 유형·상태·MR, `MR별 판정 head`의 관계, `AC 판정 표 (정본)`의 열과 판정을 확인합니다. 종료 코드 2이면 메시지의 허용 값을 확인합니다.
+
+</details>
+
+개념 번호(K1~K7)는 [구조 문서](STRUCTURE.md)를 따릅니다. 강제 장치가 없는 지시문을 어긴 경우에는 [작업 헌법](AGENTS.md) 원칙 6에 따라 관찰 파일에 기록합니다.
+
+## 플러그인 개발 참고 자료
+
+- [작업 헌법](AGENTS.md) · [워크 패키지](milestone/README.md) · [구조와 확장 지점](STRUCTURE.md) · [Git 절차](rules/git-workflow.md) · [커밋 신원](rules/git-identity.md)
+- [설계·구현·리뷰 원칙](rules/engineering-principles.md) · [데이터 분석과 AI 평가 원칙](rules/data-ai-principles.md)
+- [플러그인 설계와 결정 기록](https://gitlab.am.micube.dev/project-plugin/docs) · [문서 저장소 분리 결정](https://gitlab.am.micube.dev/project-plugin/docs/-/blob/dev/adr/ADR-021-plugin-group-docs-repo.md)
+
+플러그인 자체를 수정할 때 Git 훅과 검증 명령은 문서 저장소의 `project.toml`을 사용합니다. 경로는 `git config project.config`로 확인하세요.
