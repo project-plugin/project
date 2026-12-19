@@ -8,7 +8,6 @@ from __future__ import annotations
 import argparse
 from datetime import date
 import json
-import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -21,8 +20,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "harness/checks"))
-from pre_commit import data_rules, protected_rule
+from local import GIT_FLAGS, data_rules, git_env, protected
 
 SCHEMA = json.loads((HERE / "note.schema.json").read_text(encoding="utf8"))
 VALIDATE = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
@@ -49,16 +47,12 @@ def validate_path(cfg, name, file):
                                    ".rs", ".cs", ".kt", ".cpp", ".vue", ".css", ".html"}, "소스 파일만 지원")
     # 링크만으로도 보호 경로가 노출된다. Git에서 파일을 읽기 전에 상위 폴더까지 검사하고 커밋 허용 예외는 쓰지 않는다.
     globs, _ = data_rules(cfg)
-    paths = [file] + [p.as_posix() for p in path.parents]
-    require(globs is not None and not protected_rule(paths, globs, []), "보호 정책 또는 읽기 범위 확인 필요")
+    require(globs is not None and not protected(file, globs), "보호 정책 또는 읽기 범위 확인 필요")
 
 
 def git(root, *args):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_LAZY_FETCH="1",
-               GIT_ALLOW_PROTOCOL="", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
-    return subprocess.check_output(["git", "--no-replace-objects", "--literal-pathspecs", "-C", str(root),
-                                    *args], env=env, stderr=subprocess.DEVNULL, timeout=15).decode("utf8", "replace")
+    return subprocess.check_output(["git", *GIT_FLAGS, "-C", str(root), *args], env=git_env(),
+                                   stderr=subprocess.DEVNULL, timeout=15).decode("utf8", "replace")
 
 
 def gitlab(cfg, repo):
@@ -179,7 +173,12 @@ def check(path, obj, body, config):
         require(valid_link(path, link), f"{path.name} — 내부 링크 확인 필요")
     if obj["type"] == "change":
         # 본문의 링크를 신뢰하기 전에 Git 이력에서 부모 SHA와 변경 행을 다시 구해 대조한다.
-        fields, links = evidence(config, obj["repo"], obj["commit"], obj["file"], obj["line"])
+        try:
+            fields, links = evidence(config, obj["repo"], obj["commit"], obj["file"], obj["line"])
+        except (OSError, subprocess.SubprocessError, KeyError, TypeError, tomllib.TOMLDecodeError):
+            raise ValueError(f"{path.name} — 과제 설정, 복제본과 Git 이력을 확인하세요") from None
+        except ValueError as error:
+            raise ValueError(f"{path.name} — {error}") from None
         require(fields["parent"] == obj["parent"], f"{path.name} — 부모 SHA 불일치")
         require(all(x.split("](", 1)[1] in body for x in links), f"{path.name} — 고정 링크 누락")
 
@@ -236,6 +235,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Windows의 기본 파이프 인코딩으로 표현할 수 없는 노트 제목도 보존한다.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     try:
         sys.exit(main())
     except (OSError, subprocess.SubprocessError, KeyError, TypeError, tomllib.TOMLDecodeError):

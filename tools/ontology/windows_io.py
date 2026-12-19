@@ -48,7 +48,7 @@ def open_entry(path, *, folder):
     if not path.is_absolute() or len(path.drive) != 2 or path.drive[1] != ":":
         raise OSError("local drive required")
     flags = OPEN_REPARSE_POINT | (BACKUP_SEMANTICS if folder else 0)
-    handle = create_file(str(path), 0 if folder else GENERIC_READ, SHARE_READ_WRITE,
+    handle = create_file(str(path), GENERIC_READ, SHARE_READ_WRITE,
                          None, OPEN_EXISTING, flags, None)
     if handle == INVALID_HANDLE:
         raise ctypes.WinError(ctypes.get_last_error())

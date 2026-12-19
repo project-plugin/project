@@ -212,6 +212,28 @@ class Ontology(unittest.TestCase):
         _winapi.CreateJunction(str(self.app), str(alias))
         result = self.run_cli("scan", "--repo", f"app={alias}", expected=1)
         self.assertEqual(result["reason"], "unavailable")
+        external = self.base / "external"
+        external.mkdir()
+        (external / "outside.py").write_text(DIRECT, encoding="utf8")
+        _winapi.CreateJunction(str(external), str(self.app / "nested"))
+        self.assertEqual([r["usage"]["path"] for r in self.run_cli()["relations"]], ["main.py"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows checkout")
+    def test_f_pl_27_ac4_crlf_and_executable_checkout(self):
+        self.git(self.app, "update-index", "--chmod=+x", "main.py")
+        self.git(self.app, "commit", "-qm", "[#12] feat: executable")
+        for path in (self.config, self.source):
+            path.write_bytes(path.read_text(encoding="utf8").replace("\n", "\r\n").encode())
+        history = self.run_cli("history", "--issue", "app#12")
+        self.assertEqual(history["relations"][0]["issue"]["id"], "app#12")
+        self.source.write_bytes(self.source.read_bytes() + b"# edited\r\n")
+        self.assertTrue(self.run_cli("scan")["relations"][0]["working"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows directory handles")
+    def test_f_pl_27_ac5_windows_directory_lock(self):
+        from local import directory
+        with directory(self.app), self.assertRaises(PermissionError):
+            self.app.rename(self.base / "moved")
 
     def test_f_pl_27_ac1_declaration_direct_get_and_parameter(self):
         (self.app / "get.py").write_text(DIRECT_GET, encoding="utf-8")

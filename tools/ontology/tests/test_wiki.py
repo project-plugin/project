@@ -102,6 +102,16 @@ class WikiTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 wiki.check(*row, self.cfg)
 
+    def test_protected_ancestors_and_error_location(self):
+        cfg = {"workspace": {"repos": ["app"]}, "data": {"protected_globs": [".*", "secret"]}}
+        wiki.validate_path(cfg, "app", "src/a.py")
+        with self.assertRaises(ValueError):
+            wiki.validate_path(cfg, "app", "secret/a.py")
+        fields, links = self.sample()
+        row = self.write(dict(fields, line=2), "\n".join(links))
+        with self.assertRaisesRegex(ValueError, "note.md"):
+            wiki.check(*row, self.cfg)
+
     def test_invalid_properties(self):
         for header in ["id: one\nid: two", "status: -", "type: feature", "title: [broken"]:
             self.page.write_text("---\n"+header+"\n---\n",encoding="utf8")

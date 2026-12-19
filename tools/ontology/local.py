@@ -419,6 +419,11 @@ class Repository:
                 self.check_metadata_path(path, globs)
                 if protected(path, globs):
                     continue
+                # 저장소 내부의 정션은 POSIX의 심볼릭 링크와 같이 탐색에서 제외한다.
+                # 명시한 저장소 루트나 Git 메타데이터의 정션은 여전히 조회 전체를 중단한다.
+                if os.name == "nt" and (entry.stat(follow_symlinks=False).st_file_attributes
+                                        & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                    continue
                 if entry.is_dir(follow_symlinks=False):
                     children.append((*parts, entry.name))
                 elif path.endswith(".py") and entry.is_file(follow_symlinks=False):
@@ -540,10 +545,25 @@ class Repository:
 
     def changed(self, path, snapshot):
         data, executable = snapshot
+        entry = self.tree.get(path)
+        if not entry or entry[0] not in (b"100644", b"100755"):
+            return True
+        # Windows 작업 트리에서는 Git 실행 비트가 보존되지 않는다. POSIX에서는 모드도 대조한다.
+        if os.name != "nt" and executable != (entry[0] == b"100755"):
+            return True
         algorithm = "sha1" if len(self.head) == 40 else "sha256"
-        digest = hashlib.new(algorithm, f"blob {len(data)}\0".encode("ascii"))
-        digest.update(data)
-        return self.tree.get(path) != (b"100755" if executable else b"100644", digest.hexdigest())
+
+        def matches(content):
+            digest = hashlib.new(algorithm, f"blob {len(content)}\0".encode("ascii"))
+            digest.update(content)
+            return digest.hexdigest() == entry[1]
+
+        if matches(data):
+            return False
+        # Windows의 전체 CRLF 변환은 행과 코드가 동일하다. 혼합 줄바꿈과 실제 편집은 제외한다.
+        if os.name == "nt" and b"\r\n" in data and data.count(b"\n") == data.count(b"\r\n"):
+            return not matches(data.replace(b"\r\n", b"\n"))
+        return True
 
     def blame(self, path, lines):
         """Read only blame metadata for the matched lines at the pinned revision."""
