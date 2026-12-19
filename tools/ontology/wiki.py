@@ -145,6 +145,7 @@ def note(path):
 def notes(folder):
     require(folder.is_dir() and plain(folder), "코드 노트 폴더가 필요합니다")
     seen = set()
+    changes_by_line = {}
     for path in sorted(folder.glob("*.md")):
         try:
             obj, body = note(path)
@@ -154,6 +155,11 @@ def notes(folder):
         key = obj["id"].casefold()
         require(key not in seen, f"{path.name} — ID 중복")
         seen.add(key)
+        # 파일명이나 ID를 바꿔도 같은 Git 변경 행을 두 번 기록하지 않는다.
+        if obj["type"] == "change":
+            location = tuple(obj[k] for k in ("repo", "commit", "file", "line"))
+            other = changes_by_line.setdefault(location, path)
+            require(other == path, f"{path.name} — 변경 위치 중복 ({other.name})")
         yield path, obj, body
     require(seen, "검사할 노트 없음")
 

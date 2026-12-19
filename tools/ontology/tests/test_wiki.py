@@ -82,6 +82,17 @@ class WikiTest(unittest.TestCase):
         self.assertEqual(wiki.search([row], "other#12"), 1)
         self.assertEqual(wiki.search([row], self.sha[:8]), 0)
 
+    def test_change_identity_is_independent_of_note_id(self):
+        fields, links = self.sample()
+        self.write(fields, "\n".join(links))
+        other = self.folder / "other.md"
+        text = self.page.read_text(encoding="utf8").replace("change-a", "change-b")
+        other.write_text(text, encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "변경 위치 중복"):
+            list(wiki.notes(self.folder))
+        other.write_text(text.replace('"line": 1', '"line": 3'), encoding="utf8")
+        self.assertEqual(len(list(wiki.notes(self.folder))), 2)
+
     def test_missing_link_and_wrong_parent(self):
         fields, links = self.sample()
         for extra in ["", "[a](gone.md)", "[a](../gone%20(topic).md)"]:

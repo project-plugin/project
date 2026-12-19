@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import re
 import sys
 import tomllib
@@ -363,7 +364,8 @@ def copy_link(source: str, target: str, plugin: Path) -> str:
     if target.startswith("#") or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target):
         return target
     path, mark, anchor = target.partition("#")
-    resolved = os.path.normpath(os.path.join(os.path.dirname(source), path))
+    # 원본과 대상은 Markdown 경로다. Windows에서도 복사 대상 키와 GitLab URL은 /를 쓴다.
+    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(source), path))
     if resolved.startswith(".."):
         return target
     if resolved in COPY_FILES:

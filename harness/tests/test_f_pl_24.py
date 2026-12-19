@@ -629,6 +629,7 @@ class InitTests(unittest.TestCase):
             self.assert_links_resolve(self.docs / "work-method" / name)
             for link in re.findall(r"\]\(([^)]+)\)", body):
                 if link.startswith("https://"):
+                    self.assertNotIn("\\", link)
                     self.assertTrue(link.startswith("https://gitlab.am.micube.dev/project-plugin/project/-/"), link)
         self.assertIn("](git-workflow.md)", self.read("docs/work-method/AGENTS.md"))
         self.assertIn("/-/blob/dev/rules/git-identity.md)", self.read("docs/work-method/git-workflow.md"))

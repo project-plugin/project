@@ -1,6 +1,6 @@
 """Read bounded snapshots and pinned Git evidence for an ontology query."""
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 import errno
 import hashlib
@@ -91,12 +91,29 @@ def physical_path(path):
     return path
 
 
-DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+if os.name == "nt":
+    import windows_io
+else:
+    DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+
+
+def entry_stat(fd, name):
+    if os.name == "nt":
+        return windows_io.metadata(windows_io.child(fd, name))
+    return os.stat(name, dir_fd=fd, follow_symlinks=False)
 
 
 @contextmanager
 def directory(path, parent=None):
+    if os.name == "nt":
+        target = windows_io.directory_path(path, parent)
+        handle = windows_io.open_entry(target, folder=True)
+        try:
+            yield target
+        finally:
+            windows_io.close_handle(handle)
+        return
     fd = os.open(path, DIR_FLAGS, dir_fd=parent)
     try:
         yield fd
@@ -106,7 +123,7 @@ def directory(path, parent=None):
 
 def has_git(fd):
     try:
-        os.stat(".git", dir_fd=fd, follow_symlinks=False)
+        entry_stat(fd, ".git")
     except FileNotFoundError:
         return False
     return True
@@ -118,34 +135,32 @@ def descend(fd, parts, *, source):
         yield fd
         return
     # Iterate so deep source trees do not consume the Python recursion limit.
-    opened = []
-    try:
+    with ExitStack() as opened:
         for part in parts:
             try:
-                fd = os.open(part, DIR_FLAGS, dir_fd=fd)
+                fd = opened.enter_context(directory(part, fd))
             except OSError as exc:
                 if source and exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
                     yield None
                     return
                 raise
-            opened.append(fd)
             if source and has_git(fd):
                 yield None
                 return
         yield fd
-    finally:
-        for child in reversed(opened):
-            os.close(child)
 
 
 @contextmanager
 def regular_file(fd, name):
     try:
-        metadata = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        metadata = entry_stat(fd, name)
         if not stat.S_ISREG(metadata.st_mode):
             yield None
             return
-        descriptor = os.open(name, FILE_FLAGS, dir_fd=fd)
+        if os.name == "nt":
+            descriptor = windows_io.open_entry(windows_io.child(fd, name), folder=False)
+        else:
+            descriptor = os.open(name, FILE_FLAGS, dir_fd=fd)
     except (FileNotFoundError, IsADirectoryError):
         yield None
         return
@@ -224,7 +239,7 @@ def metadata_bytes(fd, name):
 def check_git_entry(fd, name, path, globs):
     if protected(path, globs):
         raise OSError("restricted Git metadata")
-    mode = os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode
+    mode = entry_stat(fd, name).st_mode
     if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
         raise OSError("invalid Git metadata")
     return stat.S_ISDIR(mode)
@@ -314,7 +329,7 @@ class Repository:
                 raise unavailable(self.name)
 
     def check_git_root(self, fd, globs):
-        metadata = os.stat(".git", dir_fd=fd, follow_symlinks=False)
+        metadata = entry_stat(fd, ".git")
         # A gitfile points at another checkout's administrative area.
         # Never open that target, even to inspect its config.
         if stat.S_ISREG(metadata.st_mode):
@@ -339,7 +354,7 @@ class Repository:
             with absolute_directory(self.root) as fd:
                 # Lexically different names can refer to the same directory on
                 # case-insensitive volumes. Compare the opened roots, not labels.
-                root = os.fstat(fd)
+                root = fd.stat() if os.name == "nt" else os.fstat(fd)
                 identity = root.st_dev, root.st_ino
                 if identity in roots:
                     raise MappingError("서로 다른 저장소에는 각각 다른 경로가 필요합니다")
@@ -441,7 +456,7 @@ class Repository:
             with absolute_directory(path.parent) as fd:
                 # Stat without following links. Absent optional rules have no
                 # effect, but even a dangling link must not be treated as absent.
-                os.stat(path.name, dir_fd=fd, follow_symlinks=False)
+                entry_stat(fd, path.name)
                 if protected(".git/info/exclude", globs) or protected(relative, globs):
                     raise unavailable(self.name)
                 with regular_file(fd, path.name) as file:
@@ -457,10 +472,10 @@ class Repository:
         # is Git's effective setting, including any worktree-specific override.
         raw = self.git("config", "--null", "--path", "--get-all", "core.excludesFile")
         values = raw.split(b"\0")
-        if values[-2:] != [os.fsencode(os.devnull), b""]:
+        if values[-2:] != [b"/dev/null", b""]:
             raise unavailable(self.name)
-        if len(values) == 2 or values[-3] == os.fsencode(os.devnull):
-            return os.devnull
+        if len(values) == 2 or values[-3] in (b"/dev/null", os.fsencode(os.devnull)):
+            return "/dev/null"
         path = physical_path(self.root / os.fsdecode(values[-3]))
         if not path.is_relative_to(self.root):
             raise unavailable(self.name)

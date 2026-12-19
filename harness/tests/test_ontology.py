@@ -205,6 +205,14 @@ class Ontology(unittest.TestCase):
             code = cli.main(self.command(config=config), budget=budget)
         return code, json.loads(out.getvalue())
 
+    @unittest.skipUnless(os.name == "nt", "Windows junction")
+    def test_f_pl_27_ac5_windows_junction_is_not_a_source_root(self):
+        import _winapi
+        alias = self.base / "alias"
+        _winapi.CreateJunction(str(self.app), str(alias))
+        result = self.run_cli("scan", "--repo", f"app={alias}", expected=1)
+        self.assertEqual(result["reason"], "unavailable")
+
     def test_f_pl_27_ac1_declaration_direct_get_and_parameter(self):
         (self.app / "get.py").write_text(DIRECT_GET, encoding="utf-8")
         (self.app / "param.py").write_text(CANDIDATE, encoding="utf-8")
