@@ -123,6 +123,7 @@ const KINDS = {
     if (!fs.existsSync(file)) throw new Error("PNG 없음: " + file + " (shoot.py 를 먼저 실행)");
     const [pw, ph] = pngSize(file);
     const bw = 9.5, bh = 5.9;
+    // 가로와 세로가 모두 들어가는 배율을 써야 화면을 자르지 않고 오른쪽 설명 공간을 확보할 수 있다.
     const k = Math.min(bw / pw, bh / ph), w = pw * k, h = ph * k;
     const x = 0.4, y = 0.98;
     // 흰 바탕에 흰 화면이라 테두리를 진하게, 그림자를 짙고 넓게 둔다

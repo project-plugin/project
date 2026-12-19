@@ -63,6 +63,7 @@ def http_status(result: subprocess.CompletedProcess) -> int:
 
 
 def hooks_connected(repo: Path, plugin: Path, config: Path) -> bool:
+    # 훅과 설정이 모두 같은 과제를 가리켜야 한다. 상대 경로와 절대 경로는 실제 파일을 기준으로 비교한다.
     for key, expected in (("core.hooksPath", plugin / "harness/hooks"), ("project.config", config)):
         actual = git(repo, "config", "--path", "--get", key)
         try:

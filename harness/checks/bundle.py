@@ -301,6 +301,7 @@ def build(args: argparse.Namespace, problems: Problems) -> tuple[list[Item], int
     total = check_items(items, args.limit_approved, problems)
     check_assets(items, problems)
     if problems.code == 0:
+        # 쓰다가 실패하면 이번에 만든 파일을 정리한다. 사용자가 미리 만든 출력 폴더는 남겨야 한다.
         existed = out.exists()
         try:
             write_bundle(out, items, total, args.limit_approved)

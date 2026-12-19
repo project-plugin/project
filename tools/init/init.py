@@ -649,11 +649,13 @@ def initialize(args: argparse.Namespace, run: dict, report: list[str]) -> None:
     config = docs / "project.toml"
     save_file(docs, config, project_text, f"{docs.name}/project.toml", report)
     config_created = report[-1] == f"만듦 {docs.name}/project.toml"
+    # 새 설정으로 계획했는데 파일을 만들지 못했다면 멈춘다. 다른 설정을 가리키는 훅이 설치될 수 있다.
     if project_text and not config_created:
         report.append("실패 새 project.toml 확인")
         return
     config_kept = config_created or report[-1] == f"건너뜀 {docs.name}/project.toml"
     repos = git_repos(run["workspace"], run["names"], report)
+    # 플러그인 복제본은 훅을 제공한다. 과제의 원격 저장소에 반영할 파일을 고를 때는 제외한다.
     targets = write_targets(repos, plugin)
     candidates = write_documents(docs, repos, plugin, settings, report)
     write_copies(docs, plugin, args.update_copy, report, candidates[docs])

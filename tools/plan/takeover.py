@@ -68,6 +68,7 @@ def _package_conditions(
 def _gitlab_condition(
     state: gitlab_cmd.GitLabState, slug: str, package: dict | None, ledger_repo: str,
 ) -> str:
+    # 같은 제목의 마일스톤이 여러 개면 어느 작업을 인계할지 확정할 수 없다. 첫 항목으로 추측하지 않는다.
     matches = state.milestones.get(slug, [])
     if len(matches) > 1:
         return f"같은 제목 {len(matches)}개"

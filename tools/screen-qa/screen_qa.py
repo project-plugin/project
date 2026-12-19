@@ -242,6 +242,7 @@ def track_network(page):
         started_at = monotonic()
         deadline = started_at + NETWORK_TIMEOUT_SECONDS
         while (now := monotonic()) < deadline:
+            # 마지막 응답 직후에 후속 요청이 생길 수 있다. 진행 중인 요청이 없고 조용한 시간까지 지나야 측정한다.
             if not pending and now - max(started_at, last_activity) >= NETWORK_QUIET_SECONDS:
                 return True
             # Give Playwright time to dispatch request and console events.
@@ -273,6 +274,7 @@ def login_page(page, login: Login, timeout_error, records: list[ErrorRecord]) ->
 
 
 def screenshot(page, out: Path, name: str, login: Login | None = None) -> str:
+    # 로그인 입력값이 캡처에 남지 않도록 두 칸을 가린다. 다른 화면 속 민감 정보는 별도로 확인해야 한다.
     masks = [page.locator(login.selectors[key]) for key in ("사용자칸", "비밀번호칸")] if login else []
     page.screenshot(path=str(out / name), mask=masks)
     return name
@@ -381,6 +383,7 @@ def observe_page(page, args, login, timeout_error, screen, steps, items, number)
             raise BrowserError("조합 조작 뒤 네트워크 유휴 시간 초과")
     check_page_port(page, args.url)
     shot = screenshot(page, args.out, f"combo-{number}.png", login)
+    # 빈 화면에서도 ‘없음’ 검사는 성공할 수 있다. 기준 요소가 안 보이면 캡처만 남기고 모든 항목을 미확인으로 둔다.
     if not visible(page, screen.basis):
         return [("미확인", "— 기준 없음", shot) for _ in items]
     results = [measure(page, item, records) for item in items]
@@ -401,6 +404,7 @@ def observe_rows(engine, error, timeout_error, browsers, args, port, login, scre
     for number, row in enumerate(rows, 1):
         steps = combo_steps(screen, row)
         headful = args.headful or any(step.kind == "headful" for step in steps)
+        # 스크롤바는 실제 창에서만 측정한다. 창을 띄우지 못한 경우에도 측정값을 추정해 통과시키지 않는다.
         items = [item for item in screen.items if headful or item.step.kind != "스크롤바"]
         browser = headful_browser(engine, error, browsers) if headful else browsers[False]
         if browser is None:

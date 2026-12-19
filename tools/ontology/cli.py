@@ -70,6 +70,7 @@ def relation(repo, path, ref, declaration, working, blame):
     section, key, line, function, candidate = ref
     usage = position(repo, path, line)
     usage["function"] = function
+    # 커밋 제목에서 추출한 번호는 이슈 후보로만 표시한다. 여기서는 원격 이슈와의 연결을 검증하지 않는다.
     change, issue = blame.get(line, (None, None))
     return {
         "key": f"{section}.{key}",
@@ -132,6 +133,7 @@ class Query:
         history = self.args.mode == "history"
         if history and repo.name != self.args.issue.partition("#")[0]:
             return
+        # 설정 또는 소스가 수정 중이면 현재 행 번호를 커밋에 귀속할 수 없다. 이력에서 제외한 사실을 조회 결과에 남긴다.
         if history and working:
             self.working_excluded = True
             return

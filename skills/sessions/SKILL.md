@@ -21,7 +21,7 @@ description: 자연어로 분석만 해줘, 상의하며 만들어줘, 알아서
 | goal | 의미와 다음 경로 |
 | --- | --- |
 | answer / clarify | 일반 답변 / 범위나 선택지 질문 |
-| ontology | 설정 키 사용처·변경 또는 저장소#번호의 코드·검증 근거는 [ontology](../ontology/SKILL.md). 예시 “data.flag를 어디서 읽어?”, “app#12에 연결된 코드와 테스트를 찾아줘”. |
+| ontology | 설정 키 사용처·변경, 함수와 이슈의 근거, 코드 변경 이유와 Obsidian 위키 연결은 [ontology](../ontology/SKILL.md). 예시 “data.flag를 어디서 읽어?”, “app#12에 연결된 코드와 테스트를 찾아줘”. |
 | setup | 새 과제 초기 설정을 직접 요청했을 때만 explicit=true로 [init](../init/SKILL.md) |
 | brief / plan | 요청서 작성 [brief](../brief/SKILL.md) / 계획 수립·갱신 [plan](../plan/SKILL.md) |
 | debate / mockup | 명시한 회의·대안 검증 [council](../council/SKILL.md) / 시안만 [ui-mockup](../ui-mockup/SKILL.md) |

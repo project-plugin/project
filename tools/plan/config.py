@@ -55,6 +55,7 @@ class ProjectConfig:
         path = PurePosixPath(workspace_path)
         if path.is_absolute() or len(path.parts) < 2 or ".." in path.parts or "\\" in workspace_path:
             raise ConfigError("문서 경로 형식")
+        # 계획 파일은 워크스페이스 기준으로 설정하지만 Git은 문서 저장소 루트부터 경로를 해석한다.
         return Path(*path.parts[1:])
 
     @property

@@ -54,6 +54,7 @@ def is_our_hooks(path: Path) -> bool:
 
 def install(repo: Path, config: Path) -> None:
     current = read_config(repo, HOOKS_KEY)
+    # 최초 설치 전의 경로만 보관한다. 재설치 때 덮어쓰면 제거 후에도 이 하네스가 실행된다.
     if read_config(repo, PREVIOUS_HOOKS_KEY) is None:
         current_path = read_config(repo, HOOKS_KEY, "--path") if current is not None else None
         if current_path is None or not is_our_hooks(repo / current_path):

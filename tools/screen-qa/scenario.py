@@ -126,6 +126,7 @@ def parse_screen(lines: list[str]) -> Screen:
     for axis, value, raw, _ in table(lines, AXES):
         if not axis or not value or value in axes.get(axis, {}) or any(c in axis + value for c in "\t="):
             raise InputError("축 이름·값 누락, 중복 또는 형식 오류")
+        # 조합 생성기는 축과 값의 입력 순서를 사용한다. 시나리오 표 순서를 유지해야 보고서에서 같은 조합을 찾을 수 있다.
         axes.setdefault(axis, {})[value] = action(raw)
     items = [item(*row) for row in table(lines, ITEMS)]
     if len({row.name for row in items}) != len(items):

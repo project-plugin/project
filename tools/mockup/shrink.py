@@ -75,6 +75,7 @@ def notices(preserved):
 
 def _nearest(palette, others):
     """팔레트에 없는 색마다 가장 가까운 팔레트 번호를 돌려준다."""
+    # 빈 팔레트 칸이 검정으로 채워지면 원치 않는 색이 선택될 수 있다. 마지막 유효 색으로 남은 칸을 채운다.
     flat = [v for rgb in palette + [palette[-1]] * (LIMIT - len(palette)) for v in rgb]
     ref = Image.new("P", (1, 1))
     ref.putpalette(flat)

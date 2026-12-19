@@ -195,6 +195,7 @@ def read_merged_plan(settings: config.ProjectConfig) -> MergedPlan:
     if not isinstance(branch, str) or not branch.strip() or "\0" in branch:
         raise GitLabReadError(path)
     ref = f"refs/remotes/origin/{branch}"
+    # 편집 중인 계획이 원격 일정에 섞이지 않도록 로컬에 마지막으로 가져온 기본 브랜치의 SHA로 판을 고정한다.
     raw_sha = _local_git(settings, "show-ref", "--verify", "--hash", ref)
     if raw_sha is None:
         raise config.ConfigError(f"기본 branch 판 없음 {ref}")
@@ -538,6 +539,7 @@ def _apply(
     settings: config.ProjectConfig, plan: MergedPlan, actions: list[Action],
     today: str, approved: bool, token_item: str | None,
 ) -> int:
+    # 생성과 원장 표시는 바로 쓸 수 있다. 기존 날짜 변경과 마감만 남았다면 승인 전에는 쓰기 토큰도 읽지 않는다.
     env = _write_environment(token_item) if any(_needs_write(a, approved) for a in actions) else {}
     path = _group_milestones_path(settings)
     failed = False

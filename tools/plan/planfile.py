@@ -408,6 +408,7 @@ def validate_base(base: dict, current: dict) -> list[Diagnostic]:
     for slug, row in packages.items():
         _work_package_change(row, previous.get(slug, {}), slug, version, errors)
     current_packages = current.get("work_packages", [])
+    # 중복되거나 잘못된 키는 색인에서 행을 누락시킬 수 있다. 모든 행이 식별될 때만 이전 판과 삭제 여부를 비교한다.
     if _array(current_packages) and len(packages) == len(current_packages):
         for slug in previous:
             if slug not in packages:

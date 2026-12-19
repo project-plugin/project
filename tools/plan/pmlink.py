@@ -305,6 +305,7 @@ class Outcome:
 def _outcome(pair: Pair, snapshot: Snapshot) -> Outcome | None:
     if pair.pm_id is None:
         return Outcome("연결 안 함", f"연결 안 함 {pair.slug} pm_milestone_id 없음")
+    # 사람이 PM에서 지정한 연결을 우선한다. 계획과 달라도 기존 연결은 보존하고 차이만 보고한다.
     if pair.gitlab_id in snapshot.links:
         if snapshot.links[pair.gitlab_id] == pair.pm_id:
             return Outcome("같음", f"같음 {pair.slug}")
@@ -317,6 +318,7 @@ def _outcome(pair: Pair, snapshot: Snapshot) -> Outcome | None:
 
 
 def _create(client: PMClient, pair: Pair) -> tuple[Outcome, Snapshot]:
+    # 조회와 생성 사이에 다른 사용자가 먼저 연결할 수 있다. 409가 오면 한 번만 다시 읽고 생성 여부를 재판단한다.
     for attempt in range(2):
         snapshot = client.bootstrap()
         outcome = _outcome(pair, snapshot)
@@ -364,6 +366,7 @@ def _apply_snapshot(
     pending = []
     for pair in pairs:
         outcome = _outcome(pair, snapshot)
+        # GitLab 작업이 PM에 늦게 들어올 수 있다. 사본이 없는 항목만 다음 조회로 넘겨 완료 건이 중복 집계되지 않게 한다.
         if outcome is not None and outcome.kind == "사본 없음":
             pending.append(pair)
             continue

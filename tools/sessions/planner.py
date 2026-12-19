@@ -167,6 +167,7 @@ def schedule(tasks, inputs, parallel):
     occupied = [inputs[k] for k in running]
     unfinished = {k for k, row in tasks.items() if not row["결과"]}
     implementing = {k for k in unfinished if tasks[k]["단계"] == "3"}
+    # 원장의 구현 단계와 실행 상태가 어긋나면 어느 파일을 다른 작업이 쓰는지 확정할 수 없다.
     uncertain = any(
         v["state"] == "unknown" or (k in implementing and v["state"] == "idle")
         for k, v in inputs.items()

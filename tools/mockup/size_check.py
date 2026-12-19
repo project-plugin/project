@@ -25,6 +25,7 @@ def limit_of(folder):
     if path is None:
         return None, "과제 설정(project.toml)을 찾지 못했습니다"
     with path.open("rb") as f:
+        # 시안 생성 위치에서 커밋할 때와 같은 용량 기준을 쓰도록 하네스의 단위 변환을 공유한다.
         limit = max_file_bytes(tomllib.load(f).get("data", {}))
     return (limit or None), f"과제 설정 {path}에 [data] max_file_mb가 없거나 0입니다"
 

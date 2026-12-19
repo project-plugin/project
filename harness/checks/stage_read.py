@@ -270,6 +270,7 @@ def check_context(ctx: Context, inputs: Inputs, report: Report) -> None:
         report.add(2, f"없는 파일: {ctx.name} {rel}")
     counts = (check_missing(ctx, inputs, report), check_unused(ctx, inputs, report),
               check_duplicates(ctx, inputs, report))
+    # 조건부 문서까지 읽는 경우를 기준으로 분량을 잰다. 여러 경로로 참조한 같은 문서는 한 번만 센다.
     total = sum(len(inputs.text(rel) or "") for rel in unique(ctx.files + ctx.conditional))
     if total > ctx.limit:
         report.add(1, f"예외 필요: {ctx.name} {total - ctx.limit}")

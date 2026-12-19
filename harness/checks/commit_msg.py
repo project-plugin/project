@@ -18,6 +18,7 @@ def main() -> None:
     # 저장소 첫 커밋은 예외
     if not git("rev-parse", "--verify", "-q", "HEAD"):
         sys.exit(0)
+    # Git 편집기가 붙인 안내문과 빈 줄을 건너뛰어 사용자가 쓴 첫 줄에만 형식 규칙을 적용한다.
     lines = [
         line
         for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()

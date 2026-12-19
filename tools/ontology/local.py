@@ -572,6 +572,7 @@ def blame_entries(raw):
             first, count = int(fields[2]), int(fields[3])
         elif row.startswith(b"summary "):
             match = ISSUE_PREFIX.match(row[8:])
+            # 같은 커밋이 여러 행 묶음에 등장해도 blame은 요약을 한 번만 줄 수 있다. 커밋별로 이슈 번호를 기억한다.
             summaries[oid] = match[1].decode("ascii") if match else None
         elif row.startswith(b"filename "):
             entries.update((line, (oid, summaries.get(oid))) for line in range(first, first + count))

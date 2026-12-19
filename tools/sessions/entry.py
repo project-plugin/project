@@ -114,6 +114,7 @@ def package(data):
 
 def choose(data):
     goal = data["goal"]
+    # 조회 요청은 읽기 모드에서도 출처 추적이 필요하다. 조회 범위를 정해야 할 때만 먼저 사용자에게 묻는다.
     if goal == "ontology":
         return wait(data.get("question", "조회 범위 확인")) if data.get("decision") else select("ontology")
     if data["mode"] == "read" or goal == "answer":

@@ -94,6 +94,7 @@ def registered_repositories(config):
 def overrides(specs, names):
     result = {}
     for spec in specs:
+        # 경로 재지정은 등록된 저장소를 다른 위치에서 찾기 위한 기능이다. 조회 범위에 새 저장소를 추가하지 않는다.
         name, sep, directory = spec.partition("=")
         if not sep or name not in names or name in result or not os.path.isabs(directory):
             raise MappingError("--repo에는 등록된 이름과 절대 경로를 한 번씩 지정하세요")

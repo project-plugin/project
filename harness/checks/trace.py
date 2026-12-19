@@ -501,6 +501,7 @@ def read_log(path: str, notes: list[str]) -> str | None:
 def provenance(path: str, sha: str, repo: str, info: LedgerInfo) -> bool:
     """파일 이름 끝 SHA7 = `--sha` 앞 7자, 원장에 `--repo`의 그 40자 SHA (4단계 MR별 판정 head, 8단계 merge 뒤 검증)."""
     name = Path(path).name
+    # 파일명에 붙은 짧은 SHA는 단서일 뿐이다. 검토 시점의 head와 병합 후 커밋을 나눠 원장의 전체 SHA를 확인한다.
     stage4, stage8 = LOG_STAGE4.match(name), LOG_STAGE8.match(name)
     if stage4:
         return stage4.group(1) == sha[:7] and any(

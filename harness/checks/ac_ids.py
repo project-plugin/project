@@ -356,6 +356,7 @@ class Count:
 def count_results(counted: list[str], listed: list[str], results: list[ResultLine]) -> tuple[list[Count], dict[str, int]]:
     """(센 AC별 건수, 목록 밖 AC별 줄 수). 목록 밖은 issue 표 어디에도 없는 AC다."""
     keys = [name_key(a) for a in counted]
+    # 목록에는 있지만 이번 집계에서 뺀 AC도 있다. 이 항목을 명세 밖 테스트로 잘못 보고하지 않도록 구분한다.
     listed_keys = {name_key(a) for a in listed}
     counts = {k: Count() for k in keys}
     outside: dict[str, int] = {}

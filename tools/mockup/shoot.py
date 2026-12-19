@@ -55,6 +55,7 @@ def main():
         for sid in screens_of(deck):
             errors.clear()
             page.goto((src / "index.html").as_uri() + f"?s={sid}")
+            # 대체 글꼴로 먼저 그린 화면을 캡처하면 줄바꿈과 버튼 폭이 실제 시안과 달라진다.
             page.evaluate("document.fonts.ready")
             page.wait_for_timeout(200)
             text = page.evaluate("document.body.innerText.trim().length")

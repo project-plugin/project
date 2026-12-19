@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Project Markdown notes v1",
+  "description": "Obsidian YAML properties. Keep explanations and typed links in Markdown.",
+  "type": "object",
+  "required": ["id", "type", "title", "updated", "security"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
+    "type": {"enum": ["feature", "decision", "change"]},
+    "title": {"$ref": "#/$defs/text"},
+    "updated": {"type": "string", "format": "date"},
+    "security": {"enum": ["internal", "restricted"]},
+    "aliases": {"$ref": "#/$defs/list"},
+    "tags": {"$ref": "#/$defs/list"},
+    "symbols": {"$ref": "#/$defs/list"},
+    "repo": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
+    "commit": {"$ref": "#/$defs/sha"},
+    "parent": {"$ref": "#/$defs/sha"},
+    "file": {"$ref": "#/$defs/text"},
+    "line": {"type": "integer", "minimum": 1},
+    "issue": {"type": "integer", "minimum": 1},
+    "mr": {"type": "integer", "minimum": 1},
+    "verification": {"enum": ["source", "passed", "failed", "unknown"]},
+    "status": {"enum": ["proposed", "accepted", "rejected", "superseded"]}
+  },
+  "allOf": [
+    {"if": {"properties": {"type": {"const": "change"}}},
+     "then": {"required": ["repo", "file", "line", "commit", "parent", "verification"]}},
+    {"if": {"properties": {"type": {"const": "decision"}}},
+     "then": {"required": ["status"]}}
+  ],
+  "additionalProperties": {"oneOf": [{"type": ["string", "number", "boolean"]}, {"$ref": "#/$defs/list"}]},
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "list": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+    "sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+  }
+}

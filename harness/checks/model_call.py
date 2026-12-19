@@ -137,6 +137,7 @@ def isolated_cwd(path):
     import bundle
 
     problems = bundle.Problems()
+    # 상위 폴더의 지시나 저장소 문맥이 섞이면 검토자에게 선별한 자료만 전달한다는 전제가 깨진다.
     bundle.check_upward(path, problems)
     if problems.code or any((folder / ".git").exists() for folder in (path, *path.parents)):
         raise ValueError("격리 검토 작업 폴더 위에 Git 또는 툴 지시 파일이 있습니다")
@@ -162,6 +163,7 @@ def check_round(round_id):
         raise ValueError("회차는 영문, 숫자, 하이픈이나 밑줄로 적습니다")
 
 
+# 검토 기록은 새 파일로만 만든다. 같은 경로로 재시도할 때 이전 호출의 근거가 사라지는 일을 막는다.
 def run_codex(args, role):
     check_round(args.round)
     with args.record.open("x", encoding="utf-8") as record:
