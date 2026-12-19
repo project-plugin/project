@@ -221,6 +221,9 @@ GIT_FLAGS = ("--no-pager", "--no-replace-objects", "--literal-pathspecs",
              "-c", "core.fsmonitor=false", "-c", "core.attributesFile=/dev/null",
              "-c", "core.excludesFile=/dev/null", "-c", "core.untrackedCache=false",
              "-c", "mailmap.file=/dev/null", "-c", "blame.ignoreRevsFile=")
+if os.name == "nt":
+    # Python이 읽은 긴 경로를 Git의 ignore 검사와 blame에서도 같은 범위로 취급한다.
+    GIT_FLAGS += ("-c", "core.longpaths=true")
 SHA = re.compile(rb"[a-f0-9]{40}(?:[a-f0-9]{24})?")
 
 

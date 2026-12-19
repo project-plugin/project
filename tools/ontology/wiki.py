@@ -128,8 +128,10 @@ def note(path):
     require(isinstance(node, yaml.MappingNode), "속성 형식 오류")
     obj = yaml.safe_load(header)
     require(len(obj) == len(node.value), "중복 속성")
-    if type(obj.get("updated")) is date:
-        obj["updated"] = obj["updated"].isoformat()
+    # YAML 날짜를 JSON에 맞춘다. 임의의 날짜가 필수 문자열 필드를 대신하면 안 된다.
+    for key, value in obj.items():
+        if type(value) is date and (key == "updated" or key not in SCHEMA["properties"]):
+            obj[key] = value.isoformat()
     for error in VALIDATE.iter_errors(obj):
         field = ".".join(map(str, error.path))
         raise ValueError(f"속성 {field or error.validator} 형식 오류")
@@ -162,8 +164,10 @@ def valid_link(path, link):
     relative = unquote(link)
     if "\\" in relative or ":" in relative or relative.startswith("/"):
         return False
-    target = (path.parent / relative).resolve()
-    return target.is_relative_to(path.parent.parent.resolve()) and target.is_file()
+    # 상대 경로의 parent를 두 번 구하면 '.'에서 멈추므로 실제 노트 폴더부터 확정한다.
+    folder = path.parent.resolve()
+    target = (folder / relative).resolve()
+    return target.is_relative_to(folder.parent) and target.is_file()
 
 
 def check(path, obj, body, config):

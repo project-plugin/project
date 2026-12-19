@@ -235,6 +235,14 @@ class Ontology(unittest.TestCase):
         with directory(self.app), self.assertRaises(PermissionError):
             self.app.rename(self.base / "moved")
 
+    @unittest.skipUnless(os.name == "nt", "Windows extended paths")
+    def test_f_pl_27_ac5_windows_long_path(self):
+        target = Path("\\\\?\\" + str(self.app)) / ("a" * 125) / ("b" * 125) / "long.py"
+        target.parent.mkdir(parents=True)
+        target.write_text(DIRECT, encoding="utf8")
+        paths = [row["usage"]["path"] for row in self.run_cli()["relations"]]
+        self.assertTrue(any(len(path) > 250 and path.endswith("/long.py") for path in paths))
+
     def test_f_pl_27_ac1_declaration_direct_get_and_parameter(self):
         (self.app / "get.py").write_text(DIRECT_GET, encoding="utf-8")
         (self.app / "param.py").write_text(CANDIDATE, encoding="utf-8")

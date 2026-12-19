@@ -1,5 +1,6 @@
 """Run with uv run --with pyyaml --with jsonschema python -m unittest discover -s tools/ontology/tests."""
 import json
+from contextlib import chdir
 from pathlib import Path
 import subprocess
 import sys
@@ -111,6 +112,19 @@ class WikiTest(unittest.TestCase):
         row = self.write(dict(fields, line=2), "\n".join(links))
         with self.assertRaisesRegex(ValueError, "note.md"):
             wiki.check(*row, self.cfg)
+
+    def test_relative_folder_and_custom_date(self):
+        fields, links = self.sample()
+        (self.folder.parent / "index.md").write_text("index", encoding="utf8")
+        self.write(fields, "\n".join(links) + "\n[index](../index.md)")
+        text = self.page.read_text(encoding="utf8")
+        # 실제 사용자가 입력한 따옴표 없는 날짜를 시험한다.
+        self.page.write_text(text.replace('{"id"', '{created: 2026-12-01, "id"'), encoding="utf8")
+        with chdir(self.folder.parent):
+            row = next(wiki.notes(Path("notes")))
+            self.assertEqual(row[1]["created"], "2026-12-01")
+            wiki.check(*row, self.cfg)
+            self.assertFalse(wiki.valid_link(row[0], "../missing.md"))
 
     def test_invalid_properties(self):
         for header in ["id: one\nid: two", "status: -", "type: feature", "title: [broken"]:

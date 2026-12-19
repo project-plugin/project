@@ -45,8 +45,6 @@ def metadata(path):
 def open_entry(path, *, folder):
     # 디렉터리를 내려가는 동안 이름 교체를 허용하지 않는다. 링크 자체를 열고
     # 핸들을 유지한 채 재분석 지점을 거부하므로 링크 대상의 내용을 읽지 않는다.
-    if not path.is_absolute() or len(path.drive) != 2 or path.drive[1] != ":":
-        raise OSError("local drive required")
     flags = OPEN_REPARSE_POINT | (BACKUP_SEMANTICS if folder else 0)
     handle = create_file(str(path), GENERIC_READ, SHARE_READ_WRITE,
                          None, OPEN_EXISTING, flags, None)
@@ -65,4 +63,11 @@ def open_entry(path, *, folder):
 
 
 def directory_path(path, parent):
-    return child(parent, path) if parent is not None else Path(path)
+    if parent is not None:
+        return child(parent, path)
+    # 검증한 로컬 드라이브에만 확장 경로 접두어를 붙인다. 경로 길이 때문에
+    # 실제 파일을 '조회 도중 사라짐'으로 오인하지 않도록 열기와 열거에 같이 쓴다.
+    root = Path(path)
+    if not root.is_absolute() or len(root.drive) != 2 or root.drive[1] != ":" or ".." in root.parts:
+        raise OSError("local drive required")
+    return Path("\\\\?\\" + str(root))
