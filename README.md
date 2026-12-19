@@ -40,7 +40,7 @@
 | --- | --- |
 | `init` | 새 과제를 설정하거나 `--check`로 설정을 점검할 때 |
 | `sessions` | 요청에 맞는 작업과 검증 방법을 고를 때 |
-| `ontology` | 설정을 읽는 Python 코드나 이슈와 연결된 근거를 찾을 때 |
+| `ontology` | 설정·이슈·함수의 근거를 찾거나 [Markdown 위키](skills/ontology/wiki.md)에 변경 이유와 Git diff를 연결할 때 |
 | `brief` | 막연한 요청을 문서와 코드에 근거한 설계 요청서로 정리할 때 |
 | `plan` | 계획 파일을 점검하고 GitLab과 로컬 PM 도구를 연결할 때 |
 | `council` | 제안한 안을 검증하거나 여러 대안을 논의할 때 |

@@ -1,4 +1,5 @@
 #!/bin/sh
 here=$(dirname "$0")
+# 보호 브랜치에서 곧바로 중단해야 작업 브랜치 이름 오류가 실제 차단 사유를 가리지 않는다.
 sh "$here/../py" "$here/../checks/pre_commit.py" || exit 1
 exec sh "$here/../py" "$here/../../tools/init/work_types.py"

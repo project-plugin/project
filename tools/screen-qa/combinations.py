@@ -41,6 +41,7 @@ def extend_pairs(rows: list[tuple[int, ...]], size: int, sizes: list[int]) -> No
 def pairwise(sizes: list[int], limit: int) -> list[tuple[int, ...]]:
     order = sorted(range(len(sizes)), key=lambda axis: -sizes[axis])
     ordered = [sizes[axis] for axis in order]
+    # 값이 가장 많은 두 축의 모든 쌍은 반드시 필요하다. 이 수만으로도 한도를 넘으면 조합을 만들기 전에 멈춘다.
     seed = ordered[:2]
     if prod(seed) > limit:
         raise LimitExceeded(f"이 도구가 고른 쌍 전부 {prod(seed)}개 > 상한 {limit} — 사용자 결정 필요")

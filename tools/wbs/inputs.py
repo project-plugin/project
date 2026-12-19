@@ -139,6 +139,7 @@ def shift_workdays(day: date, count: int, step: timedelta, holidays: set[date]) 
 
 def segment_dates(segment: dict, phases: dict, holidays: set[date]) -> tuple[date, date]:
     pivot = calendar_date(planfile.effective_date(phases[segment["milestone"]]))
+    # 기준일이 휴일이면 직전 근무일을 기준점으로 삼고, 그날부터 앞뒤 근무일 수를 센다.
     while not working_day(pivot, holidays):
         pivot -= DAY
     return (

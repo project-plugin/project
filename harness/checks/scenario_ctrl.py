@@ -80,6 +80,7 @@ def parse_file(text: str, name: str) -> tuple[dict[int, Row], list[str]]:
 
 
 def none_row_problem(row: Row, rows: dict[int, Row]) -> str | None:
+    # 결과가 비어 있는 것만으로는 조회 자체의 실패를 구별하기 어렵다. 결과가 나오는 대조 행을 요구한다.
     refs = [int(n) for m in CONTROL_REF.finditer(row.expected) for n in re.findall(r"\d+", m.group(1))]
     if not refs:
         return f"`{NONE}` 행에 `대조: #<행>`이 없습니다"

@@ -33,6 +33,7 @@ def config_candidates(cwd: str | Path | None = None) -> list[Path]:
         configured = ""
         root = Path(cwd or ".").resolve()
     base = root if cwd is not None else Path()  # 상대 경로는 cwd가 있으면 그 저장소 루트에서 푼다
+    # 저장소마다 설정을 따로 둘 수 있다. 지정한 파일이 없을 때만 형제 docs의 공용 설정을 찾는다.
     candidates = [base / configured] if configured else []
     return [*candidates, root.parent / "docs" / "project.toml"]
 

@@ -123,6 +123,7 @@ const KINDS = {
     if (!fs.existsSync(file)) throw new Error("PNG 없음: " + file + " (shoot.py 를 먼저 실행)");
     const [pw, ph] = pngSize(file);
     const bw = 9.5, bh = 5.9;
+    // 가로와 세로가 모두 들어가는 배율을 써야 화면을 자르지 않고 오른쪽 설명 공간을 확보할 수 있다.
     const k = Math.min(bw / pw, bh / ph), w = pw * k, h = ph * k;
     const x = 0.4, y = 0.98;
     // 흰 바탕에 흰 화면이라 테두리를 진하게, 그림자를 짙고 넓게 둔다
@@ -241,10 +242,16 @@ for (const d of D.slides) {
   fs.writeFileSync(OUT, await out.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
   console.log("written", OUT);
   // 저장소 크기 제한은 커밋 때서야 드러나므로 PPT를 쓴 직후 과제 설정과 견주어 본다. 결과 코드를 그대로 돌려준다
-  const r = require("child_process").spawnSync("python3", [path.join(__dirname, "size_check.py"), OUT], { stdio: "inherit" });
-  if (r.error || r.status === null) {
-    console.error("python3를 띄우지 못해 PPT 크기를 확인하지 못했습니다: " + (r.error ? r.error.message : "신호 " + r.signal));
-    process.exit(2);
+  // Windows의 python3 실행 별칭은 실제 인터프리터가 아닐 수 있다.
+  // 실행기만 탐색하고, 일단 시작한 검사의 실패는 다른 실행기로 재시도하지 않는다.
+  const { spawnSync } = require("child_process");
+  const candidates = process.platform === "win32" ? [["python"], ["py", "-3"], ["python3"]] : [["python3"], ["python"]];
+  for (const [command, ...args] of candidates) {
+    if (spawnSync(command, [...args, "-c", "import tomllib"], { stdio: "ignore" }).status !== 0) continue;
+    const result = spawnSync(command, [...args, path.join(__dirname, "size_check.py"), OUT], { stdio: "inherit" });
+    if (result.status !== null) process.exit(result.status);
+    break;
   }
-  process.exit(r.status);
+  console.error("PPT 크기 검사를 실행하지 못했습니다. Python 3.11 이상이 필요합니다.");
+  process.exit(2);
 })();

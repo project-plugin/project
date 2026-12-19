@@ -469,6 +469,7 @@ def judge_mr(ctx: Context, mr: dict, descendant: bool = False) -> Verdict:
     closes = closing_issues(mr["description"])
     if not closes:
         verdict.add(1, "MR 설명에 `Closes #<n>`이 없습니다(닫는 issue 없음)")
+    # 닫을 이슈가 요구하는 AC를 먼저 모은다. 원장에 적힌 행만 검사하면 누락된 AC가 통과할 수 있다.
     wanted = collect_acs(ctx, closes, verdict)
     check_mr_conditions(ctx, mr, verdict)
     boards = select_ledgers(ctx, mr, verdict)
@@ -616,6 +617,7 @@ def check_substitution(ctx: Context, mr: dict, board: Board, head: str, verdict:
 
 
 def check_ancestry(ctx: Context, mr: dict, child: dict, verdict: Verdict, key: str) -> None:
+    # 측정 기록이 빠진 경우(입력 오류)와 Git에서 조상 관계가 성립하지 않은 경우(검사 실패)를 구분한다.
     pairs = [a for a in ctx.snap["ancestry"] if a["ancestor"] == mr["sha"] and a["descendant"] == child["sha"]]
     if not pairs:
         verdict.add(2, f"스냅숏 ancestry에 ({mr['sha']}, {child['sha']}) 짝이 없습니다", key)
@@ -946,6 +948,7 @@ def check_short_head(mr: dict, expected: str, head: str | None, verdict: Verdict
 
 
 def check_short_review(short: dict, review: tuple[str, str], head: str | None, verdict: Verdict) -> None:
+    # 리뷰 후 코드가 바뀔 수 있다. 리뷰 대상 SHA와 댓글이 가리키는 SHA를 판정 대상과 대조한다.
     review_head, link_id = review
     if head is not None and review_head != head:
         verdict.add(1, "코드 리뷰 줄의 리뷰 head가 판정 head와 일치하지 않습니다 (S5)")
@@ -1521,6 +1524,7 @@ def main(argv: list[str] | None = None) -> int:
         return fail_input(reason)
     print(f"{PREFIX} 스냅숏 파일 {path} / 실행 harness {lib.harness_version()}", file=sys.stderr)
     try:
+        # 실시간 조회도 저장한 스냅숏을 다시 읽어 판정한다. 원격 상태가 달라져도 같은 입력으로 판정을 재현할 수 있다.
         snap, file_sha = load_snapshot(path, args.short_path)
         judge = render_short_path if args.short_path else render
         code, out = judge(snap, file_sha)

@@ -14,6 +14,7 @@ from _config import fail, git, load, max_file_bytes
 
 
 def staged_files() -> list[str]:
+    # 부분 스테이징을 지원하려면 커밋에 들어갈 경로만 검사해야 한다. 삭제된 파일에는 검사할 내용이 없다.
     out = git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z")
     return [p for p in out.split("\0") if p]
 
@@ -86,6 +87,7 @@ def check_files(cfg: dict, problems: list[str]) -> None:
             problems.append(f"보호 데이터 `{path}` (규칙 `{hit}`)")
             continue
         if max_bytes:
+            # ':경로'는 Git 인덱스의 파일이다. git add 이후에 더 편집한 내용은 크기에 포함하지 않는다.
             size = int(git("cat-file", "-s", f":{path}") or 0)
             if size > max_bytes:
                 problems.append(f"큰 파일 `{path}` ({size / 1024 / 1024:.1f}MB > {data['max_file_mb']}MB)")

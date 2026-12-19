@@ -23,6 +23,7 @@ def remote_lines(host: Host, account: str | None, repo: Path, path: str, expecte
     default = remote_default(repo)
     if default != "dev":
         lines.append(f"셋팅 안 됨 {name}: 기본 branch {default or '없음'}")
+    # 로컬에만 만들어 둔 설정도 있다. 다른 사람이 복제했을 때 받을 파일을 원격 dev에서 확인한다.
     _, files = host.tree(path, "dev")
     missing = [item for item in expected if item not in files]
     if missing:

@@ -29,6 +29,7 @@ def split_remote(url: str) -> tuple[str, str] | None:
         except ValueError:
             return None
     else:
+        # git@호스트:그룹/저장소 형태에는 스킴이 없다. 콜론 뒤를 저장소 경로로 해석한다.
         match = re.fullmatch(r"(?:[^@/]+@)?([^:/]+):(.+)", url)
         if not match:
             return None

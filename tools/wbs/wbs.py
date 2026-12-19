@@ -60,6 +60,7 @@ def preserve(book, wbs_name: str, groups: list[Group], path: Path, drop: set[str
         raise InputError("이전 파일: xlsx 읽기 실패") from None
     try:
         cells = prior_cells(previous)
+        # 계획 개정으로 순서가 바뀌어도 사람이 입력한 셀이 다른 작업으로 옮겨 가지 않도록 작업 키로 연결한다.
         new_rows = {
             activity["key"]: row
             for group in groups for row, activity in zip(group.rows, group.activities)

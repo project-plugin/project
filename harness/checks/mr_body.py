@@ -55,6 +55,7 @@ def visible(body: str) -> str:
 
 def check(body: str) -> str | None:
     """문제가 없으면 None, 있으면 사유 한 줄."""
+    # 견본이나 인용 속 문구까지 세면 작성자가 실제로 내린 결정이 빠지거나 두 번 집계될 수 있다.
     matches = LINE.findall(visible(body))
     if not matches:
         return "MR 본문에 '영역 산출물: 갱신 필요 — <문서 issue>' 또는 '영역 산출물: 필요 없음 — <이유>' 줄이 없습니다"

@@ -26,6 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="계획 파일 도구")
     parser.add_argument("--config", help="과제 설정 파일")
     parser.add_argument("command", choices=COMMANDS)
+    # 하위 명령마다 인자와 승인 조건이 다르므로 명령 이름 뒤의 옵션은 해당 파서에 그대로 넘긴다.
     parser.add_argument("args", nargs=argparse.REMAINDER, metavar="…")
     args = parser.parse_args(argv)
     try:

@@ -35,6 +35,7 @@ def branch_to_check() -> str | None:
     if branch.returncode:
         return None  # detached HEAD
     git_dir = Path(git("rev-parse", "--git-dir").stdout.strip())
+    # 병합이나 리베이스를 마무리하는 도중에는 새 작업 브랜치의 이름 규칙을 적용하지 않는다.
     if any((git_dir / name).exists() for name in IN_PROGRESS):
         return None
     return branch.stdout.strip()

@@ -68,6 +68,7 @@ def formula_text(value: str) -> str:
 
 
 def criterion(value: str) -> str:
+    # Excel이 이름에 든 *와 ?를 와일드카드로 해석하면 다른 작업도 합산된다. 이스케이프 문자 ~부터 처리한다.
     escaped = value.replace("~", "~~").replace("*", "~*").replace("?", "~?")
     return formula_text("=" + escaped)
 

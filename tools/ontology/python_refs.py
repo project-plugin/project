@@ -558,5 +558,6 @@ def references(source, root, config, budget):
     tree = ast.parse(source)
     analyzer = Analyzer(root, config, budget)
     analyzer.scope(tree.body, BUILTIN.copy(), None)
+    # 분석 도중 재할당 등으로 출처가 불확실해지면 앞에서 수집한 참조도 결과에서 뺀다.
     stable = {row for source, row in analyzer.references if source not in analyzer.unstable_sources}
     return sorted(stable, key=lambda row: (row[2], row[:2], row[3] or "", row[4]))

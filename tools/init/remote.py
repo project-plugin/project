@@ -168,6 +168,7 @@ def plan(ctx: Context, repos: list[Repo], approve: str | None) -> None:
     if len(lines) == 2:
         ctx.report.extend(lines)
         return
+    # 승인 후 다른 사람이 저장소를 바꿀 수 있다. 지금 다시 산출한 작업 목록이 승인 값과 일치할 때만 쓴다.
     value = approval_value(lines)
     ctx.report.extend((*lines, f"승인 값: {value}"))
     if approve is None:
@@ -289,6 +290,7 @@ class Writer:
             local = git_ok(repo.path, "fetch", "-q", "origin", f"refs/heads/{branch}:refs/heads/{branch}")
         if local and self.has_targets(branch):
             return True
+        # 사용자 변경이 셋팅 커밋에 섞일 수 있으므로 브랜치를 바꾸기 전에 작업 트리를 확인한다.
         blocked = self.work_tree_block(branch)
         if blocked is not None:
             self.report.append(f"사람 몫 {repo.name}: 작업 트리 정리 뒤 다시 부름 {blocked}")

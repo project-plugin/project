@@ -72,8 +72,8 @@ class FakePage:
         if self.on_open:
             self.on_open(self)
 
-    def wait_for_load_state(self, state):
-        assert state == "networkidle", state
+    def wait_for_load_state(self, state, *, timeout=None):
+        assert state in ("load", "networkidle"), state
 
     def wait_for_timeout(self, milliseconds):
         self.now += milliseconds / 1000
@@ -328,6 +328,38 @@ class ScreenQATest(TestCase):
         self.assertEqual((code, stderr), (1, ""))
         self.assertEqual(stdout.count(" 미확인 — 기준 없음 "), 5)
         self.assertTrue(stdout.endswith("완료 2조합 5줄\n"))
+
+    def test_f_pl_20_ac6_timeout_only_accepts_observed_positive_results(self):
+        scenario = (section("합성", (1,)) + "| 제목 | 보임:#title | 보임 |\n"
+                    "| 데이터 | 있음:#result | 있음 |\n| 빈표 | 없음:#result | 없음 |\n"
+                    "| 숨김 | 안보임:#result | 숨김 |\n")
+        self.assertEqual(self.combos(scenario)[0], 0)
+        args = ("--url", URL, "--scenario", self.scenario, "--screen", "합성",
+                "--combos", self.out / "combos.txt")
+        for phase in ("navigation", "action", "finished"):
+            page = FakePage()
+            page.locator("#screen").evaluate_all.return_value = True
+            page.locator("#title").evaluate_all.return_value = True
+            if phase == "navigation":
+                page.wait_for_load_state = mock.Mock(side_effect=[None, TimeoutError])
+            else:
+                request = object()
+                page.timers.append((0.1, lambda: page.emit("request", request)))
+                if phase == "finished":
+                    def finish():
+                        page.locator("#result").evaluate_all.return_value = True
+                        page.emit("requestfinished", request)
+                    page.timers.append((0.3, finish))
+            with self.subTest(phase=phase), self.browser(page):
+                code, stdout, stderr = self.invoke("observe", *args)
+                self.assertEqual((code, stderr), (1, ""))
+                self.assertIn("제목 통과", stdout)
+                self.assertTrue((self.out / "combo-1.png").exists())
+                if phase == "finished":
+                    self.assertIn("빈표 실패", stdout)
+                    self.assertIn("숨김 실패", stdout)
+                else:
+                    self.assertEqual(stdout.count("미확인"), 4)
 
     def test_f_pl_20_ac6_observe_uses_viewport_overlap_for_visibility(self):
         node = which("node")

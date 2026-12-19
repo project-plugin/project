@@ -72,6 +72,7 @@ def candidate(data):
 
 def review(data):
     missing = {"status": "미확인"}
+    # 같은 대화에서 자기 코드를 검토한 결과가 독립 검토로 기록되지 않도록 배정 전에 확인한다.
     if data["context"] != "fresh" or data["isolated"] is not True:
         return {**missing, "reason": "격리 불가"}
     name = candidate(data)
