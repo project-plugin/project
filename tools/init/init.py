@@ -490,6 +490,8 @@ def connect_hooks(plugin: Path, config: Path, repos: list[Path], report: list[st
     install_held = {line.split(" ", 2)[1] for line in lines if line.startswith("보류: ")}
     if install.returncode and (not install_held or any(line.startswith(("실패", "설정 오류")) for line in lines)):
         report.append(f"실패 install.py exit {install.returncode}")
+    # 선택 저장소 활성화 전 안내(등록 경로 밖 worktree 거절, F-PL-24 project-start 4절)를 보고에도 옮긴다.
+    report.extend(line for line in lines if line.startswith("안내: "))
     for repo in ready:
         if repo.name in install_held:
             line = next(line for line in lines if line.startswith(f"보류: {repo.name} "))

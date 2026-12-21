@@ -210,6 +210,85 @@ class BoundaryTests(StartCase):
         self.assertIn("사람 몫 api: 보류", result.stdout)
         self.assertFalse(any("receive-pack" in line or "POST" in line for line in self.wire()))
 
+    def snapshot(self):
+        return self.local_config(self.api), len(self.wire())
+
+    def assert_no_writes(self, before):
+        config, wire = before
+        self.assertEqual(self.local_config(self.api), config)
+        added = self.wire()[wire:]
+        self.assertFalse([line for line in added if "receive-pack" in line or "\tPOST" in line or "\tPUT" in line])
+
+    def assert_held_only(self, reason: str):
+        # 보류 사유가 이 하나뿐인지(다른 차단 사유에 가려지지 않았는지) install과 init 양쪽에서 본다.
+        before = self.snapshot()
+        install = self.install()
+        self.assertEqual(install.returncode, 1, install.stdout)
+        self.assertIn(f"보류: api ({reason})\n", install.stdout)
+        self.assert_no_writes(before)
+        self.assertIsNone(self.config_value(self.api, "core.hooksPath"))
+        init = self.answers()
+        self.assertIn(f"사람 몫 api: 보류 ({reason}) — ", init.stdout)
+        self.assert_no_writes(before)
+        self.assertIsNone(self.config_value(self.api, "core.hooksPath"))
+
+    def assert_recovered(self):
+        self.git(self.api, "remote", "set-head", "origin", "--auto")
+        self.assertEqual(self.git(self.api, "symbolic-ref", "refs/remotes/origin/HEAD").stdout.strip(),
+                         "refs/remotes/origin/dev")
+        again = self.answers()
+        self.assertEqual(again.returncode, 0, again.stdout)
+        self.assertEqual(self.config_value(self.api, "core.hooksPath"), HOOKS.as_posix())
+        self.assertEqual(self.init("--check").returncode, 0)
+
+    def test_f_pl_26_ac21_boundaries_local_default_ref_mismatch_held_then_recovered(self):
+        self.assertEqual(self.answers("--clone", "api", "--clone-url", URL).returncode, 0)
+        # 로컬 origin/HEAD만 다른 원격 추적 branch로 돌린다. 호스트 기본 branch는 dev 그대로.
+        self.git(self.api, "update-ref", "refs/remotes/origin/main", "refs/remotes/origin/dev")
+        self.git(self.api, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        self.assert_held_only("기본 ref 불일치 (로컬 origin/main, 원격 dev) — "
+                              "git fetch origin; git remote set-head origin --auto 뒤 다시")
+        self.assert_recovered()
+
+    def test_f_pl_26_ac21_boundaries_missing_default_ref_held_then_recovered(self):
+        self.assertEqual(self.answers("--clone", "api", "--clone-url", URL).returncode, 0)
+        self.git(self.api, "remote", "set-head", "origin", "-d")
+        self.assert_held_only("기본 ref 없음 (git fetch origin; git remote set-head origin --auto)")
+        self.assert_recovered()
+
+    def test_f_pl_26_ac21_boundaries_host_default_changed_after_install(self):
+        self.assertEqual(self.answers("--clone", "api", "--clone-url", URL).returncode, 0)
+        self.assertEqual(self.answers().returncode, 0)
+        self.assertEqual(self.init("--check").returncode, 0)
+        bare = ["git", "--git-dir", self.bare]
+        self.run_cmd([*bare, "branch", "main", "dev"])
+        self.run_cmd([*bare, "symbolic-ref", "HEAD", "refs/heads/main"])  # 호스트 기본 branch만 바뀜
+        reason = "기본 ref 불일치 (로컬 origin/dev, 원격 main) — git fetch origin; git remote set-head origin --auto 뒤 다시"
+        before = self.snapshot()
+        check = self.init("--check")
+        self.assertEqual(check.returncode, 3, check.stdout)
+        self.assertIn(f"셋팅 안 됨 api: {reason}\n", check.stdout)
+        self.assert_no_writes(before)
+        install = self.install()
+        self.assertEqual(install.returncode, 1, install.stdout)
+        self.assertIn(f"보류: api ({reason})\n", install.stdout)
+        self.assert_no_writes(before)
+        # 호스트 기본 branch를 되돌리면 다시 셋팅 됨
+        self.run_cmd([*bare, "symbolic-ref", "HEAD", "refs/heads/dev"])
+        recovered = self.init("--check")
+        self.assertEqual(recovered.returncode, 0, recovered.stdout)
+        self.assertEqual(self.install().returncode, 0)
+
+    def test_f_pl_26_ac21_boundaries_activation_notice_in_init_report(self):
+        self.assertEqual(self.answers("--clone", "api", "--clone-url", URL).returncode, 0)
+        report = self.x / "init-report.txt"
+        result = self.answers("--report", report)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        notice = f"안내: api 검증·푸시는 등록 경로 {self.api.as_posix()}의 작업 트리에서만 (다른 위치의 worktree는 거절)"
+        for text in (result.stdout, report.read_text(encoding="utf-8")):
+            self.assertIn(notice, text)
+            self.assertLess(text.index(notice), text.index("연결 api"))
+
 
 class CloneTests(StartCase):
     """AC22: 승인 대상 하나 복제, 기존 일치 저장소 재사용, 실패·중단 1과 임시물 정리."""
@@ -346,7 +425,9 @@ class RepeatTests(StartCase):
         check = run("--check")
         self.assertEqual(check.returncode, 0, check.stdout)
         (copy / ".git/hooks/pre-push").write_text("#!/bin/sh\nexit 7\n", encoding="utf-8", newline="\n")
-        self.assertIn("셋팅 안 됨 project: 훅 충돌", run("--check").stdout)
+        conflicted = run("--check")
+        self.assertEqual(conflicted.returncode, 3, conflicted.stdout)
+        self.assertIn("셋팅 안 됨 project: 훅 충돌", conflicted.stdout)
 
 
 class FixtureTests(unittest.TestCase):

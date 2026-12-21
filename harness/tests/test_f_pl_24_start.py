@@ -80,7 +80,7 @@ class HookHoldTests(StartCase):
         self.assertIsNone(self.config_value(self.api, "core.hooksPath"))
 
     def test_f_pl_24_ac19_hooks_legacy_saved_path_remove_then_manual_fix(self):
-        """구판: 이 플러그인 훅 + 다른 경로 보관. 재설치 보류, --check 3, --remove 뒤에도 충돌이면 3, 수동 조정 뒤 0."""
+        # 구판: 이 플러그인 훅 + 다른 경로 보관. 재설치 보류, --check 3, --remove 뒤에도 충돌이면 3, 수동 조정 뒤 0.
         other = self.x / "legacy-hooks"
         hook_file(other)
         self.git(self.api, "config", "core.hooksPath", HOOKS.as_posix())
@@ -103,7 +103,7 @@ class HookHoldTests(StartCase):
         self.assertEqual(self.init("--check").returncode, 0, self.init("--check").stdout)
 
     def test_f_pl_24_ac19_hooks_unselected_legacy_conflict_itself_gives_check_3(self):
-        """미선택(docs) 구판 충돌: --check 3의 원인이 훅 충돌 줄 그 자체인지, 충돌 판정을 끄면 0이 되는지 본다."""
+        # 미선택(docs) 구판 충돌: --check 3의 원인이 훅 충돌 줄 그 자체인지, 충돌 판정을 끄면 0이 되는지 본다.
         self.installed()
         self.assertEqual(self.init("--check").returncode, 0)
         other = self.x / "legacy-docs-hooks"
@@ -244,7 +244,14 @@ class SelectionTests(StartCase):
                 self.assertNotEqual(result.returncode, 0, message)
                 self.assertIn("선택 저장소 api", result.stderr)
         self.git(self.api, "switch", "-q", "--detach")
-        self.assertNotEqual(self.commit(self.api, "[#12] feat: detached").returncode, 0)
+        detached = self.commit(self.api, "[#12] feat: detached")
+        self.assertNotEqual(detached.returncode, 0)
+        self.assertIn("HEAD 없음 또는 detached", detached.stderr)
+        self.git(self.api, "switch", "-q", "--orphan", "feature/14-demo")  # HEAD 없음(unborn)
+        unborn = self.commit(self.api, "[#14] feat: x")
+        self.assertNotEqual(unborn.returncode, 0)
+        self.assertIn("HEAD 없음 또는 detached", unborn.stderr)
+        self.assertNotEqual(self.git(self.api, "rev-parse", "-q", "--verify", "HEAD", check=False).returncode, 0)
         # 미선택 저장소는 종전 규칙 그대로(번호 대조 없음, Merge 문자열 예외 유지)
         self.git(self.docs, "switch", "-q", "-c", BRANCH)
         self.assertEqual(self.commit(self.docs, "[#77] docs: 종전 규칙").returncode, 0)
@@ -265,8 +272,11 @@ class SelectionTests(StartCase):
         self.git(self.docs, "commit", "-q", "--allow-empty", "-m", "[#3] docs: 종전")
         line = f"HEAD {self.head(self.docs)} refs/heads/feature/3-demo {ZERO}\n"
         self.assertEqual(self.pre_push(line, url=fixture.URLS["docs"], repo=self.docs).returncode, 0)
-        self.git(self.docs, "config", "--unset", "project.verifiedPush")  # 구판 표시 없음
-        self.config.rename(self.x / "moved.toml")  # 설정 누락
+        self.assertEqual(self.config_value(self.docs, "project.verifiedPush"), "off")
+        self.config.rename(self.x / "moved.toml")  # 명시 미선택(off) + 설정 누락
+        off_missing = self.pre_push(line, url=fixture.URLS["docs"], repo=self.docs)
+        self.assertEqual(off_missing.returncode, 0, off_missing.stderr)
+        self.git(self.docs, "config", "--unset", "project.verifiedPush")  # 구판 표시 없음 + 설정 누락
         self.assertEqual(self.pre_push(line, url=fixture.URLS["docs"], repo=self.docs).returncode, 0)
 
     def test_f_pl_24_ac20_issue_bad_key_blocks_unselected_push(self):
