@@ -534,8 +534,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=(
         "답 파일로 새 과제를 셋팅하거나(--approve로 원격까지) 셋팅을 검사한다(--check). "
         "쓰기 전 진단은 --diagnose, 사용자가 고른 기존 원격 한 건의 복제는 --clone."))
-    for param in ("workspace", "answers", "report"):
+    for param in ("workspace", "answers"):
         parser.add_argument(f"--{param}", type=Path)
+    parser.add_argument("--report", type=Path, help=(
+        "새 보고 파일 경로. 생략하면 답 파일 옆 <답 파일 이름>.report-<시각>-<난수>.txt를 새로 만듦. "
+        "있는 파일·workspace·개인 설정·Plugin 안은 거절하고, 보고 쓰기는 이 파일 하나뿐"))
     parser.add_argument("--approve")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--update-copy", action="store_true", help=f"견본과 다른 {COPY_DIR}/ 사본을 지금 Plugin 판으로 바꿈")

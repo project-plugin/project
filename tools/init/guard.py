@@ -42,9 +42,8 @@ def remote_reasons(ctx: Context, repo: Path, expected: list[str]) -> list[str]:
         return ["원격 상태 조회 실패"]
     if state.stages():
         return [f"원격 쓰기 필요: {', '.join(state.stages())} ({PUSH_SETUP})"]
-    if push_policy.base_ref(repo) != f"refs/remotes/origin/{state.default}":
-        return [f"기본 ref 불일치 (원격 {state.default}) — git fetch origin; git remote set-head origin --auto 뒤 다시"]
-    return []
+    mismatch = push_policy.default_mismatch(push_policy.base_ref(repo), state.default)
+    return [mismatch] if mismatch else []
 
 
 def selected_holds(run: dict, repos: list[Path], expected: dict[Path, list[str]]) -> dict[Path, list[str]]:
@@ -85,10 +84,8 @@ def selected_lines(host: Host | None, repo: Path) -> list[str]:
     status, default = host.default_branch(push_policy.remote_path(ctx.origin)[1])
     if status != 200 or not default:
         return [f"셋팅 안 됨 {name}: 확인 못 함 (원격 기본 branch 조회 실패)"]
-    if ctx.base != f"refs/remotes/origin/{default}":
-        return [f"셋팅 안 됨 {name}: 기본 ref 다름 (origin/HEAD {ctx.base.removeprefix('refs/remotes/')}, 원격 {default}) "
-                "— git fetch origin; git remote set-head origin --auto 뒤 다시 진단"]
-    return []
+    mismatch = push_policy.default_mismatch(ctx.base, default)
+    return [f"셋팅 안 됨 {name}: {mismatch}"] if mismatch else []
 
 
 def check_lines(repos: list[Path], plugin: Path, config: Path, selected: list[str], host: Host | None) -> list[str]:

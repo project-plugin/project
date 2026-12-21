@@ -37,7 +37,7 @@ def selected_rule(ctx: policy.Active, first: str) -> None:
     number = policy.branch_number(branch)
     if number is None:
         fail(f"선택 저장소 {ctx.name}: branch `{branch}`에 양의 issue 번호가 없습니다.")
-    if not first.startswith(f"[#{number}] ") or not re.match(policy.SUPPORTED_PATTERN, first):
+    if not first.startswith(f"[#{number}] ") or not re.match(policy.supported_pattern(), first):
         fail(f"선택 저장소 {ctx.name}: 커밋 메시지 첫 줄 `{first}`은 `[#{number}] <유형>: <요약>`이어야 합니다 "
              f"(branch {branch}의 번호와 같아야 함).")
 

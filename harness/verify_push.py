@@ -92,14 +92,17 @@ def acquire(ctx: policy.Active) -> Path:
     folder = policy.state_dir(ctx.top)
     folder.mkdir(parents=True, exist_ok=True)
     lock = folder / "lock"
-    if policy.lock_state(ctx.top) == "stale":
+    state = policy.lock_state(ctx.top)
+    if state == "stale":
         # 중단된 실행: 그 프로세스가 끝난 것을 확인했으므로 표시만 지우고 새로 실행한다.
         print(f"[verify] 중단된 이전 검증의 실행 표시를 정리함 ({lock.as_posix()})")
         lock.unlink(missing_ok=True)
+    elif state == "unknown":
+        raise policy.PolicyError("검증 실행 표시를 읽을 수 없음 (비었거나 깨짐)", policy.lock_action(ctx.top))
     try:
         handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
-        raise policy.PolicyError("다른 검증이 실행 중", "먼저 시작한 검증이 끝난 뒤 다시 실행") from None
+        raise policy.PolicyError("다른 검증이 실행 중", policy.lock_action(ctx.top)) from None
     with os.fdopen(handle, "w", encoding="utf-8") as target:
         json.dump({"pid": os.getpid(), "time": now()}, target)
     return lock

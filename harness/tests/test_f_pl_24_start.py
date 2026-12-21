@@ -102,6 +102,34 @@ class HookHoldTests(StartCase):
         self.installed()
         self.assertEqual(self.init("--check").returncode, 0, self.init("--check").stdout)
 
+    def test_f_pl_24_ac19_hooks_unselected_legacy_conflict_itself_gives_check_3(self):
+        """미선택(docs) 구판 충돌: --check 3의 원인이 훅 충돌 줄 그 자체인지, 충돌 판정을 끄면 0이 되는지 본다."""
+        self.installed()
+        self.assertEqual(self.init("--check").returncode, 0)
+        other = self.x / "legacy-docs-hooks"
+        hook_file(other)
+        self.git(self.docs, "config", "project.previousHooksPath", json.dumps(other.as_posix()))
+        conflict = "셋팅 안 됨 docs: 훅 충돌"
+        check = self.init("--check")
+        self.assertEqual(check.returncode, 3, check.stdout)
+        lines = [line for line in check.stdout.splitlines() if line.startswith("셋팅 안 됨")]
+        self.assertTrue(lines and all(line.startswith(conflict) for line in lines), check.stdout)  # 원인은 충돌뿐
+        argv = ["--workspace", str(self.ws), "--check"]
+        with self.in_process("tools/init", "init", argv) as init:
+            with mock.patch.object(init.guard.hook_guard, "conflicts", lambda *_: []), captured() as out:
+                self.assertEqual(init.main(), 0, out.getvalue())  # 충돌 판정만 빼면 3이 사라짐
+        self.assertEqual(self.install().returncode, 1)
+        removed = self.install("--remove", "--only", "docs")
+        self.assertEqual(removed.returncode, 0, removed.stdout)
+        self.assertEqual(self.config_value(self.docs, "core.hooksPath"), other.as_posix())
+        check = self.init("--check")
+        self.assertEqual(check.returncode, 3, check.stdout)
+        self.assertIn(conflict, check.stdout)  # --remove 뒤에도 충돌이 남음
+        self.git(self.docs, "config", "--unset-all", "core.hooksPath")  # 관리자가 기존 훅을 정리
+        self.installed()
+        self.assertEqual(self.config_value(self.docs, "project.verifiedPush"), "off")
+        self.assertEqual(self.init("--check").returncode, 0)
+
     def test_f_pl_24_ac19_hooks_unselected_legacy_without_conflict_reinstalls(self):
         self.git(self.docs, "config", "core.hooksPath", HOOKS.as_posix())
         self.git(self.docs, "config", "project.previousHooksPath", "null")
@@ -418,6 +446,10 @@ class EvidenceTests(StartCase):
                 self.assertIn(reason, result.stderr)
 
     def test_f_pl_24_ac22_result_other_worktree_refused(self):
+        installed = self.installed()
+        self.assertIn(f"안내: api 검증·푸시는 등록 경로 {self.api.as_posix()}의 작업 트리에서만", installed.stdout)
+        self.assertLess(installed.stdout.index("안내: api"), installed.stdout.index("연결: api"))  # 활성화 전 표시
+        self.assertNotIn("안내: docs", installed.stdout)
         self.approved()
         other = self.x / "api-wt"
         self.git(self.api, "worktree", "add", "-q", "-b", "feature/14-demo", str(other))
@@ -457,6 +489,19 @@ class EvidenceTests(StartCase):
         self.assertIn("중단된 채 남음", refused.stderr)
         self.assertEqual(self.verify().returncode, 0)
         self.assertFalse((state / "lock").exists())
+        self.assertEqual(self.pre_push(f"HEAD {sha} {REF} {ZERO}\n").returncode, 0)
+
+    def test_f_pl_24_ac22_result_unreadable_lock_kept_with_manual_recovery(self):
+        sha = self.approved()
+        state = Path(self.git(self.api, "rev-parse", "--absolute-git-dir").stdout.strip()) / "project-verify"
+        lock = state / "lock"
+        lock.write_text("", encoding="utf-8")  # 실행권을 얻은 직후 기록 전에 중단된 경우
+        for result in (self.pre_push(f"HEAD {sha} {REF} {ZERO}\n"), self.verify()):
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn(f"{lock.as_posix()}를 확인해 지운 뒤 다시 검증", result.stdout + result.stderr)
+            self.assertTrue(lock.exists())  # 자동으로 지우지 않는다
+        lock.unlink()  # 사람이 확인하고 지움
+        self.assertEqual(self.verify().returncode, 0)
         self.assertEqual(self.pre_push(f"HEAD {sha} {REF} {ZERO}\n").returncode, 0)
 
 

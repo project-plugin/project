@@ -138,9 +138,9 @@ def selected_values(repo: Path, name: str, cfg: dict, config: Path) -> str:
     remote = host_default(cfg, origin)
     if remote is None:
         raise Hold(["호스트에서 기본 branch를 확인하지 못함 (오프라인·인증 없음·조회 실패)"])
-    if base != f"refs/remotes/origin/{remote}":
-        raise Hold([f"기본 ref 불일치 (로컬 {base.removeprefix('refs/remotes/')}, 원격 {remote}) — "
-                    "git fetch origin; git remote set-head origin --auto 뒤 다시"])
+    mismatch = push_policy.default_mismatch(base, remote)
+    if mismatch:
+        raise Hold([mismatch])
     return push_policy.marker_value(name, config, origin, base)
 
 
@@ -254,7 +254,11 @@ def main() -> int:
         if isinstance(wanted, list):
             print_hold(name, wanted)
             status = 1
-        elif not run(repo, name, wanted, args.remove):
+            continue
+        if not args.remove and wanted[MARKER_KEY] != "off":
+            # 활성화 전에 알린다(F-PL-24 project-start 4절).
+            print(f"안내: {name} 검증·푸시는 등록 경로 {repo.as_posix()}의 작업 트리에서만 (다른 위치의 worktree는 거절)")
+        if not run(repo, name, wanted, args.remove):
             status = 1
     return status
 

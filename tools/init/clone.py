@@ -102,7 +102,7 @@ def remove_tree(path: Path) -> bool:
         function(name)
 
     try:
-        shutil.rmtree(path, onexc=writable)
+        shutil.rmtree(path, onerror=writable)  # Python 3.11 지원: onexc(3.12+) 대신 onerror
     except OSError:
         return False
     return not os.path.lexists(path)
@@ -145,7 +145,10 @@ def finish(temporary: Path, target: Path, url: str, core) -> tuple[str, str]:
         raise CloneFailed("원격 기본 branch 없음 (빈 원격이거나 HEAD 없음)", temporary)
     if os.path.lexists(target):
         raise CloneFailed("복제 중 대상 경로가 생김 (덮어쓰지 않음)", temporary)
-    os.rename(temporary, target)
+    try:
+        os.rename(temporary, target)
+    except OSError:  # Windows 파일 잠금 등. 임시 폴더 정리·안내는 CloneFailed 처리가 한다.
+        raise CloneFailed("임시 폴더를 대상 이름으로 바꾸지 못함 (파일 잠금 등)", temporary) from None
     return base, sha
 
 

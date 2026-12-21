@@ -64,7 +64,7 @@ GitLab 계정명은 표의 "계정" 값이다(GitHub에서는 GitHub 계정명).
 
 ### 검증 푸시 (선택 저장소)
 
-`[git] verified_push_repos`에 넣고 `install.py`로 다시 설치한 저장소만 해당한다. 나머지 저장소는 위 규칙 그대로다. 로컬 훅이 막는 것이고 서버가 막는 것은 아니다.
+`[git] verified_push_repos`에 넣고 `install.py`로 다시 설치한 저장소만 해당한다. 나머지 저장소는 위 규칙 그대로다. 로컬 훅이 막는 것이고 서버가 막는 것은 아니다. 고른 저장소는 등록 경로(`<workspace>/<저장소>`)의 작업 트리에서만 검증·푸시한다. 다른 위치에 만든 worktree의 푸시는 거절되므로 그 branch는 등록된 작업 트리에서 검증한다.
 
 1. 작업 branch는 `<유형>/<issue 번호>-<계정>`이다. 커밋 첫 줄의 `[#N]`은 branch 번호와 같아야 한다. HEAD 없음이나 detached 상태의 커밋은 받지 않는다. `Merge`·`Revert` 예외는 Git이 실제로 merge·rebase·cherry-pick·revert를 진행 중일 때만 쓴다. `하네스`(commit-msg)
 2. 계획 Markdown에는 issue 주소 한 줄을 두고, 바로 다음 두 줄에 `목표: …`와 `검증: …`을 실제 내용으로 쓴다. 블록은 저장소·번호마다 하나다.

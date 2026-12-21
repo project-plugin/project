@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import hook_guard
 import push_policy
@@ -98,12 +97,14 @@ class Inspector:
         if name in self.clones:
             # 스킬이 사용자에게 보일 이름·정규화한 호스트와 원격 경로·로컬 절대경로를 한 줄에 둔다(F-PL-26 2절 3).
             url = self.clones[name]
-            parts = urlsplit(url) if isinstance(url, str) else None
-            where = (f"호스트 {(parts.hostname or '?').lower()}, 경로 {parts.path.strip('/').removesuffix('.git')}, "
-                     if parts else "")
+            if not push_policy.plain_https(url):
+                # 인증 정보 등이 섞였을 수 있는 주소는 원문을 보이지 않는다(F-PL-26 AC21).
+                return ("폴더 누락, 답 [clone] 주소 거절",
+                        "인증 정보·질의·조각·제어 문자·상위 이동이 없는 HTTPS 주소로 고친 뒤 다시 진단")
+            host, path = push_policy.remote_path(url)
             local = (self.workspace / name).absolute().as_posix()
             return ("폴더 누락, 복제 필요",
-                    f"주소를 확인하고 --clone {name} --clone-url {url} ({where}위치 {local})")
+                    f"주소를 확인하고 --clone {name} --clone-url {url} (호스트 {host}, 경로 {path}, 위치 {local})")
         if name == self.docs:
             return ("문서 저장소 없음", "기존 문서 원격을 답 파일 [clone]에 적어 --clone 하거나, 새 Git 저장소를 만든 뒤 /project:init")
         return ("폴더 누락", f"기존 원격 주소를 답 파일 [clone] {name}에 적고 다시 진단")

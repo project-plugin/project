@@ -14,6 +14,7 @@ CP-33: 어느 저장소에 푸시 전 검증을 거는지(선택 목록), 지원
 from __future__ import annotations
 
 import ctypes
+import functools
 import hashlib
 import json
 import os
@@ -32,13 +33,10 @@ sys.path.append(str(PLUGIN / "tools/init"))
 from hosts import adapter_for  # noqa: E402  CP-30: 호스트별 이슈 주소 형식은 어댑터 표에만 있다.
 from work_types import TYPES  # noqa: E402  작업 유형 목록의 원본(F-PL-26 3.9)
 
-# 선택 모드가 지원하는 commit_pattern은 견본(templates/project.toml)의 번호형 값 하나뿐이다.
-SUPPORTED_PATTERN = r"^\[#\d+\] (feat|fix|docs|chore|refactor|test): .+"
 MARKER_KEY = "project.verifiedPush"
 STATE = "project-verify"
 NUMBERED = re.compile(rf"(?:{'|'.join(TYPES)})/([1-9][0-9]*)-[^/]+")
 IN_PROGRESS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
-PLAN_LIMIT = 1024 * 1024
 EVIDENCE = ("repo", "origin", "issue", "branch", "sha", "plan", "plan_sha256", "command", "policy", "worktree")
 REDIAGNOSE = "init.py --diagnose로 다시 진단하고 install.py로 다시 설치"
 
@@ -81,6 +79,21 @@ def load_config(path: Path) -> dict:
 def table(cfg: dict, name: str) -> dict:
     value = cfg.get(name, {})
     return value if isinstance(value, dict) else {}
+
+
+@functools.cache
+def supported_pattern() -> str | None:
+    """선택 모드가 지원하는 commit_pattern: 견본(templates/project.toml)의 번호형 값 하나. 원본은 견본뿐이다."""
+    try:
+        value = table(load_config(PLUGIN / "templates/project.toml"), "git").get("commit_pattern")
+    except PolicyError:
+        return None
+    return value if isinstance(value, str) else None
+
+
+def pattern_ok(cfg: dict) -> bool:
+    pattern = supported_pattern()
+    return pattern is not None and table(cfg, "git").get("commit_pattern") == pattern
 
 
 def selection(cfg: dict) -> list[str]:
@@ -150,6 +163,15 @@ def base_ref(repo: Path) -> str | None:
     return ref if out(repo, "rev-parse", "--verify", "-q", f"{ref}^{{commit}}") else None
 
 
+def default_mismatch(base: str | None, remote: str) -> str | None:
+    """로컬 origin/HEAD와 호스트 기본 branch 대조(설치 전·--check 공통). 다르면 사유."""
+    if base == f"refs/remotes/origin/{remote}":
+        return None
+    local = base.removeprefix("refs/remotes/") if base else "없음"
+    return (f"기본 ref 불일치 (로컬 {local}, 원격 {remote}) — "
+            "git fetch origin; git remote set-head origin --auto 뒤 다시")
+
+
 def origin_url(repo: Path) -> str | None:
     # 설정에 적힌 그대로의 주소(insteadOf 재작성 전). 다른 대상으로 바꾸는 재작성은 init이 따로 막는다.
     return out(repo, "config", "--get", "remote.origin.url")
@@ -158,7 +180,7 @@ def origin_url(repo: Path) -> str | None:
 def readiness(repo: Path, name: str, cfg: dict) -> list[str]:
     """선택 저장소 설치 전 로컬 준비 조건. 사유에는 주소 원문을 넣지 않는다(인증 정보가 있을 수 있음)."""
     reasons = []
-    if table(cfg, "git").get("commit_pattern") != SUPPORTED_PATTERN:
+    if not pattern_ok(cfg):
         reasons.append("commit_pattern이 견본 값과 다름 (선택 모드는 견본의 번호형 패턴만 지원)")
     if command_of(cfg, name) is None:
         reasons.append(f"검증 명령 없음 ([verify].{name} 단일 명령)")
@@ -220,7 +242,7 @@ class Active:
         return adapter_for(host).issue_url(path, number)
 
     def policy(self) -> str:
-        data = {"repo": self.name, "origin": self.origin, "base": self.base, "pattern": SUPPORTED_PATTERN,
+        data = {"repo": self.name, "origin": self.origin, "base": self.base, "pattern": supported_pattern(),
                 "protected": sorted(protected_names(self.cfg)), "config": self.config.as_posix()}
         return digest(canonical(data).encode())
 
@@ -245,7 +267,7 @@ def active(repo: Path, for_push: bool = True) -> Active | None:
     cfg = load_config(config)
     if marker["repo"] not in selection(cfg):
         raise PolicyError("선택 해제됨 (설치 표시는 켜져 있음)", "install.py로 다시 설치하거나 --remove로 명시적으로 해제")
-    if table(cfg, "git").get("commit_pattern") != SUPPORTED_PATTERN:
+    if not pattern_ok(cfg):
         raise PolicyError("commit_pattern이 견본 값과 다름 (선택 모드 미지원)")
     ctx = Active(Path(out(repo, "rev-parse", "--show-toplevel") or repo), marker["repo"], cfg, Path(marker["config"]),
                  marker["origin"], marker["base"])
@@ -384,8 +406,6 @@ def plan_bytes(ctx: Active, path: Path) -> tuple[str, bytes]:
     globs, allow = data_rules(ctx.cfg)
     if protected_rule(["/".join(relative.split("/")[1:])], globs or [], allow or []):
         raise PolicyError("계획이 보호 데이터 파일", "보호 규칙에 맞지 않는 Markdown 계획을 지정")
-    if absolute.stat().st_size > PLAN_LIMIT:
-        raise PolicyError("계획 파일이 너무 큼", "작업 블록이 든 계획 파일을 지정")
     return relative, absolute.read_bytes()
 
 
@@ -499,12 +519,18 @@ def pid_alive(pid: int) -> bool:
 
 
 def lock_state(repo: Path) -> str | None:
-    """None, `running`(실행권을 가진 검증이 진행 중), `stale`(중단된 실행이 남긴 표시)."""
-    record = read_json(state_dir(repo) / "lock")
+    """None, `running`(기록된 프로세스가 살아 있음), `stale`(그 프로세스가 끝남), `unknown`(비었거나 깨짐)."""
     path = state_dir(repo) / "lock"
+    record = read_json(path)
     if record is None and not path.exists():
         return None
     pid = record.get("pid") if record else None
     if not isinstance(pid, int) or pid <= 0:
-        return "running"  # 내용을 모르면 진행 중으로 본다
+        return "unknown"  # 기록 전 중단 등. 자동으로 지우지 않고 사람이 확인한다.
     return "running" if pid_alive(pid) else "stale"
+
+
+def lock_action(repo: Path) -> str:
+    """실행 표시가 남아 거부될 때의 복구 안내(PID 재사용·내용 손상은 자동 판정하지 않음)."""
+    return (f"먼저 시작한 검증이 끝난 뒤 다시 실행. 실행 중인 검증이 없는데 계속 거부되면 "
+            f"{(state_dir(repo) / 'lock').as_posix()}를 확인해 지운 뒤 다시 검증 (자동 삭제 안 함)")

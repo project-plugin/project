@@ -117,7 +117,7 @@ def remove_tree(path: Path) -> None:
         os.chmod(name, stat.S_IWRITE)
         function(name)
 
-    shutil.rmtree(path, onexc=writable)
+    shutil.rmtree(path, onerror=writable)  # Python 3.11 호환
 
 
 def tools(x: Path) -> None:

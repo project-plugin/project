@@ -69,8 +69,11 @@ def check_target(ctx: policy.Active, remote: str, url: str, rows: list[list[str]
 
 
 def check_evidence(ctx: policy.Active, branch: str, number: int, sha: str) -> None:
-    if policy.lock_state(ctx.top) is not None:
-        raise policy.PolicyError("검증이 실행 중이거나 중단된 채 남음", "검증이 끝난 뒤(중단됐으면 다시 검증한 뒤) 푸시")
+    state = policy.lock_state(ctx.top)
+    if state == "stale":
+        raise policy.PolicyError("검증이 중단된 채 남음 (실행 표시)", "다시 검증한 뒤 푸시")
+    if state is not None:
+        raise policy.PolicyError("검증이 실행 중이거나 실행 표시를 읽을 수 없음", policy.lock_action(ctx.top))
     record = policy.read_json(policy.state_dir(ctx.top) / "result.json")
     relative = record.get("plan") if record else None
     if not isinstance(relative, str) or ctx.command is None:

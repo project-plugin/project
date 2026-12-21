@@ -6,6 +6,7 @@ AC24는 QA 시나리오(F-PL-26-project-start-qa.md)이고 같은 준비 도구�
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -122,6 +123,17 @@ class BoundaryTests(StartCase):
         self.assertEqual(self.answers("--clone", "zz", "--clone-url", URL).returncode, 2)  # 등록 안 된 이름
         self.assertEqual(self.answers("--clone", "api").returncode, 2)  # 주소 누락
         self.assertFalse(any("upload-pack" in line for line in self.wire()))
+
+    def test_f_pl_26_ac21_boundaries_diagnose_hides_invalid_clone_url(self):
+        for answer in ("https://demo:synthetic-secret@qa.invalid/team/api.git",
+                       "https://qa.invalid/team/api.git?synthetic-secret=1", "ssh://synthetic-secret@qa.invalid/team/api"):
+            with self.subTest(answer):
+                self.write_answers(answer)
+                result = self.answers("--diagnose")
+                self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+                self.assertIn("준비 필요 api: 폴더 누락, 답 [clone] 주소 거절", result.stdout)
+                self.assertNotIn("synthetic-secret", result.stdout + result.stderr)
+                self.assertNotIn("--clone-url", result.stdout)
 
     def test_f_pl_26_ac21_boundaries_rewrite_and_link_rejected(self):
         self.write_answers(URL)
@@ -262,6 +274,25 @@ class CloneTests(StartCase):
         self.assertEqual(result.returncode, 3)
         self.assertIn("중단 잔여물", result.stdout)
         self.assertEqual(self.temporaries(), left)  # 자동으로 지우지 않는다
+
+    def test_f_pl_26_ac22_clone_rename_failure_cleans_or_reports(self):
+        argv = ["--workspace", str(self.ws), "--answers", str(self.x / "answers.toml"), "--clone", "api", "--clone-url", URL]
+        for cleaned in (True, False):
+            with self.subTest(cleaned=cleaned), self.in_process("tools/init", "init", argv) as init:
+                locked = mock.patch.object(init.clone.os, "rename", side_effect=PermissionError("synthetic lock"))
+                keep = mock.patch.object(init.clone, "remove_tree", lambda path: False)
+                with locked, (contextlib.nullcontext() if cleaned else keep), captured() as out:
+                    code = init.main()
+                self.assertEqual(code, 1, out.getvalue())
+                self.assertIn("실패 복제 api: 임시 폴더를 대상 이름으로 바꾸지 못함", out.getvalue())
+                self.assertFalse(self.api.exists())
+                left = self.temporaries()
+                if cleaned:
+                    self.assertEqual(left, [])
+                else:
+                    self.assertEqual(len(left), 1)
+                    self.assertIn(f"남은 임시 경로: {(self.ws / left[0]).as_posix()}", out.getvalue())
+                    fixture.remove_tree(self.ws / left[0])
 
 
 class RepeatTests(StartCase):
