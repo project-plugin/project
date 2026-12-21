@@ -336,6 +336,8 @@ git config --path --get core.hooksPath
 python3 harness/install.py "/absolute/path/to/docs/project.toml"
 ```
 
+설치 스크립트는 모든 저장소를 먼저 검사한 뒤에 씁니다. 기존 훅과 겹치는 저장소에는 아무것도 바꾸지 않고 `보류: <저장소> (사유)`와 복구 순서를 출력한 뒤 exit 1로 끝납니다. 겹치는 경우는 `.git/hooks`의 훅 파일(`*.sample` 제외), 이 플러그인 밖을 가리키는 `core.hooksPath`(빈 값·전역 설정 포함), 구판이 보관한 다른 경로, 다른 과제의 `project.config`입니다. 기존 훅을 자동으로 바꾸거나 지우지 않으므로 원래 훅의 차단은 그대로 남습니다. 관리자가 기존 훅을 정리한 뒤 다시 설치하세요. `--remove`는 현재 훅 경로가 이 플러그인 것일 때만 원래 값을 되돌립니다. `/project:init`과 `init.py --check`도 같은 판정을 씁니다. 쓰기 전에 상태만 보려면 `init.py --workspace <과제 폴더> --diagnose`를 실행합니다(읽기만 하고 원격은 조회하지 않음).
+
 ### 도구별 지시 파일과 리뷰 격리 확인 결과
 
 초기 설정은 문서 저장소에 `work-method/AGENTS.md`를 둡니다. Claude Code에서는 저장소의 `CLAUDE.md`가 이 파일을 `@`로 불러옵니다. Codex에서는 저장소의 `AGENTS.md` 첫머리에서 이 파일을 먼저 읽도록 안내합니다.
@@ -372,9 +374,12 @@ Claude Code로 파일을 읽으면 해당 폴더와 상위 폴더의 `CLAUDE.md`
 | [보호 데이터 파일(확장자·경로) stage 금지](rules/git-workflow.md#4-커밋-메시지) | K5 | `하네스` | pre-commit |
 | 큰 파일 커밋 금지 | K5 | `하네스` | pre-commit |
 | [branch 이름 형식](rules/git-workflow.md#3-branch-이름) | K5 | `하네스` | pre-commit |
+| [검증 푸시 저장소의 커밋 번호 = branch 번호](rules/git-workflow.md#검증-푸시-선택-저장소) | K5 | `하네스` | commit-msg |
+| [검증 푸시: 합격 기록이 있는 HEAD만 같은 이름 origin branch로](rules/git-workflow.md#검증-푸시-선택-저장소) | K5 | `하네스` | pre-push |
 
 - `[git]`의 `protected_branches`, `commit_pattern`, `identity`가 보호 브랜치, 메시지, 신원을 정합니다.
 - `[data]`의 `protected_globs`와 `max_file_mb`가 보호 파일과 크기 제한을 정합니다.
+- `[git] verified_push_repos`에 넣고 다시 설치한 저장소만 검증 푸시 규칙을 따릅니다. 푸시 전에 `harness/verify_push.py --repo <저장소> --plan <계획>`으로 검증합니다. 로컬 훅이 막는 규칙이며 서버에서 강제하지는 않습니다.
 - 브랜치 이름은 [Git 절차](rules/git-workflow.md#3-branch-이름)에서 확인합니다.
 
 ### CI와 서버에서 병합 요청이나 push를 거부할 때

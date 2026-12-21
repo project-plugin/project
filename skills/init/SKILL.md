@@ -12,6 +12,13 @@ description: 새 과제 초기 셋팅(설정·docs 기본 문서·지시 파일�
 - 같은 경우 [과제 설정 견본](../../templates/project.toml)의 `[git] protected_branches`·`commit_pattern`·`merge`, `[data]`, `[design]` 기본값을 보여 주고 확인한다. 변경값만 답에 담는다. 기존 `project.toml`이 있으면 과제 설정 질문을 건너뛴다.
 - `~/.config/project/user.toml`이 없으면 담당자 `assignee`를 묻는다. 호스트를 알 때 그 호스트 계정(GitLab `glab api --hostname <호스트> user`의 `username`, GitHub `gh api user`의 `login`)을 후보로 제시할 수 있다. 답이 없으면 견본의 주석을 쓴다.
 
+## 쓰기 전 진단과 복제
+
+첫 쓰기 전에 `sh <Plugin>/harness/py <Plugin>/tools/init/init.py --workspace <workspace> --diagnose`(답 파일이 있으면 `--answers <답 파일>`)를 부른다. 진단은 읽기만 하고 원격·호스트를 조회하지 않는다. exit 0은 로컬 준비 완료(원격은 미확인), 3은 준비 필요, 2는 설정 오류나 함께 쓸 수 없는 인자다. `준비 필요` 줄의 원인과 조치를 그대로 보인다.
+
+- `폴더 누락, 복제 필요` 줄은 이름·호스트·원격 경로·로컬 절대경로를 보이고, 사용자가 고른 한 건만 `--answers <답 파일> --clone <이름> --clone-url <보인 주소>`로 복제한다. 주소는 답 파일 `[clone]`의 `<이름> = "<HTTPS 주소>"`와 같아야 한다. 끝나면 다시 진단한다. 자동으로 반복 복제하지 않는다.
+- `보류` 줄(기존 훅 충돌, 원격 준비가 안 된 검증 푸시 저장소)은 그 저장소에 아무것도 쓰지 않았다는 뜻이다. 복구 순서를 보이고, 사람이 정리한 뒤 다시 진단한다.
+
 ## 실행
 
 1. 답 파일을 쓰고 그 경로를 `--answers`로 넘긴다. (표지 `S1`)

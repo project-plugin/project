@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from common import git, hooks_connected, setup_branch
+from guard import check_lines
 from hosts import Host, adapter_for, origin_url, split_remote
 from remote import SETUP_TITLE
 
@@ -47,12 +48,19 @@ def repo_lines(host: Host | None, account: str | None, repo: Path, expected: lis
     return lines + remote_lines(host, account, repo, remote[1], expected)
 
 
-def check(docs_ok: bool, docs: Path, targets: dict[Path, list[str]], plugin: Path, config: Path, host_name: str) -> list[str]:
-    """Lines for every mismatch, or `셋팅 됨`."""
+def check(docs_ok: bool, docs: Path, targets: dict[Path, list[str]], plugin: Path, config: Path, host_name: str,
+          guarded: tuple[list[Path], list[str]] = ([], [])) -> list[str]:
+    """Lines for every mismatch, or `셋팅 됨`.
+
+    `guarded` = (훅 충돌을 볼 저장소 — 등록한 플러그인 자체 포함, 선택 저장소 이름). F-PL-24 project-start:
+    구판·미선택 저장소도 기존 훅과 충돌하면 셋팅 안 됨(exit 3)이다.
+    """
     host = adapter_for(host_name)
     authenticated = host.authenticated()
     account = host.account() if authenticated else None
     lines = [] if docs_ok else [f"셋팅 안 됨 {docs.name}: 문서 저장소에 구현 파일"]
     for repo, expected in targets.items():
         lines += repo_lines(host if authenticated else None, account, repo, expected, hooks_connected(repo, plugin, config))
+    repos, selected = guarded
+    lines += check_lines(repos, plugin, config, selected, host if authenticated else None)
     return lines or ["셋팅 됨"]

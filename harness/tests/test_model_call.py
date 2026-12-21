@@ -6,6 +6,8 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fake_cli import make_cli  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMAND = ROOT / "harness" / "checks" / "model_call.py"
@@ -28,10 +30,12 @@ class ModelCallTests(unittest.TestCase):
         self.cwd = self.area / "bundle"
         self.cwd.mkdir()
         (self.cwd / "copies.txt").touch()
-        self.env = dict(os.environ, HOME=str(self.area), PATH=str(self.area) + os.pathsep + os.defpath)
+        # Windows의 Path.home()은 USERPROFILE을 본다. 실제 사용자 설정을 읽지 않게 함께 격리한다.
+        self.env = dict(os.environ, HOME=str(self.area), USERPROFILE=str(self.area),
+                        PATH=str(self.area) + os.pathsep + os.defpath)
         self.invocations = self.area / "invocations.jsonl"
-        stub = self.area / "codex"
-        stub.write_text(f"#!{sys.executable}\n"
+        stub = self.area / "codex_source.py"
+        stub.write_text(""
                         "import json, os, sys\n"
                         f"with open({str(self.invocations)!r}, 'a') as stream:\n"
                         "    print(json.dumps({'argv': sys.argv[1:], 'cwd': os.getcwd()}), file=stream)\n"
@@ -40,7 +44,7 @@ class ModelCallTests(unittest.TestCase):
                         "    sys.stderr.write('synthetic failure')\n"
                         "    sys.exit(42)\n"
                         "print('OK')\n", encoding="utf-8")
-        stub.chmod(0o700)
+        make_cli(self.area, "codex", stub)  # Windows에서도 실제 codex가 아니라 대역이 불리게 실행 파일로 만든다
 
     def call(self, *args, payload=""):
         return subprocess.run([sys.executable, str(COMMAND), *args], env=self.env, input=payload,
