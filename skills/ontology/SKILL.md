@@ -1,9 +1,13 @@
 ---
 name: ontology
-description: 설정·이슈·함수와 Git diff를 Obsidian 위키에 연결한다.
+description: Obsidian 위키 생성·갱신, 설정·이슈·함수·Git diff 추적.
 ---
 
 # 설정과 이슈에서 코드 근거 찾기
+
+## 새 과제의 Obsidian 위키
+
+“표준 위키 만들어 줘”, “Obsidian 보관함 초기화”는 [새 과제 표준 템플릿](wiki.md#새-과제-표준-템플릿)을 따른다. 기존 위키 조회나 코드 변경만으로 파일을 생성하지 않는다.
 
 ## 업무 질문, 변경 이유, Obsidian
 

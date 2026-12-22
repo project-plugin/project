@@ -1,0 +1,48 @@
+{
+  "search": "path:\"wiki/\" OR path:\"issues/\"",
+  "colorGroups": [
+    {
+      "query": "tag:#change",
+      "color": {
+        "a": 1,
+        "rgb": 14777138
+      }
+    },
+    {
+      "query": "tag:#decision",
+      "color": {
+        "a": 1,
+        "rgb": 9856212
+      }
+    },
+    {
+      "query": "tag:#feature",
+      "color": {
+        "a": 1,
+        "rgb": 362105
+      }
+    },
+    {
+      "query": "tag:#qa",
+      "color": {
+        "a": 1,
+        "rgb": 2721235
+      }
+    },
+    {
+      "query": "path:\"issues/\"",
+      "color": {
+        "a": 1,
+        "rgb": 13324907
+      }
+    }
+  ],
+  "showTags": false,
+  "hideUnresolved": true,
+  "showOrphans": true,
+  "textFadeMultiplier": 0,
+  "nodeSizeMultiplier": 1.12,
+  "lineSizeMultiplier": 0.78,
+  "linkDistance": 190,
+  "repelStrength": 14
+}

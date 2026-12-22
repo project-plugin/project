@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import date
+import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -210,6 +211,25 @@ def search(rows, query):
     return 0 if result else 1
 
 
+def change_draft(title, fields, links):
+    """기존 evidence의 검증을 거친 한 위치만 사용한다. 호출자가 저장 여부를 결정한다."""
+    title = title.strip()
+    require(re.fullmatch(r"\w[\w .·+()?!-]{0,79}", title), "변경 제목은 짧은 한 줄로 적으세요")
+    # 제목을 고쳐도 같은 저장소·커밋·파일·행은 한 노트로 찾을 수 있게 한다.
+    key = [fields[k] for k in ("repo", "commit", "file", "line")]
+    digest = hashlib.sha256(json.dumps(key).encode()).hexdigest()[:16]
+    props = dict(id=f"change-{digest}", type="change", title=title, updated=date.today(),
+                 security="internal", tags=["change"], verification="source", **fields)
+    header = yaml.safe_dump(props, sort_keys=False, allow_unicode=True)
+    return (
+        f"---\n{header}---\n\n# {title}\n\n"
+        "## 변경 이유\n\n업무 배경과 바뀐 동작, 예외를 적는다.\n\n"
+        "## 이슈와 코드\n\n확인한 이슈와 호출 경로를 연결하고 아래 행이 중요한 이유를 적는다.\n\n"
+        + " · ".join(links)
+        + "\n\n## 검증\n\n실행 결과 미확인. 재현 조건, 대상 커밋과 관찰 결과를 기록한다."
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     cmd = parser.add_subparsers(dest="action", required=True)
@@ -222,9 +242,13 @@ def main():
     cmd.choices["find"].add_argument("query")
     for arg in ("repo", "commit", "file", "line"):
         cmd.choices["evidence"].add_argument("--" + arg, required=True, type=int if arg == "line" else str)
+    cmd.choices["evidence"].add_argument("--note", metavar="제목", help="변경 노트 초안만 출력")
     a = parser.parse_args()
     if a.action == "evidence":
         fields, links = evidence(a.config, a.repo, a.commit, a.file, a.line)
+        if a.note is not None:
+            print(change_draft(a.note, fields, links))
+            return 0
         print(yaml.safe_dump(fields, sort_keys=False, allow_unicode=True))
         print(" · ".join(links))
         return 0
