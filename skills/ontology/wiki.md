@@ -64,3 +64,19 @@ uv run --no-project tools/ontology/wiki.py check --config "<project.toml>" --wik
 2. 업무와 직접 연결된 근거가 없으면 후보로 적고 담당자의 판단을 기다린다. 의사결정 변경은 이전 사유를 보존하고 대체 근거를 연결한다.
 3. 변경 노트에는 evidence의 속성과 링크를 그대로 넣고, 대표 변경 행이 왜 중요한지 한 문장으로 쓴다. 커밋 전체와 MR 전체의 범위를 구분한다. 이전 관계는 고정하고 새 변경을 연결한다.
 4. 생성·수정한 노트만 색인과 기록에 반영한다. check 뒤 사람이 읽고 판단할 미확인 항목, 직접 실행한 시험, 변경한 파일을 구분해 보고한다. 기존 위키에 다른 필드 계약이 있으면 새 폴더에만 이 형식을 적용한다.
+
+### 사람의 판단을 기록할 때
+
+명시적인 기록 요청과 쓰기 승인 뒤 마일스톤별 기존 결정 노트를 선택한다. 노트에 연결할 ADR·기능·변경 링크와 기존 속성은 유지한다. PM 설정이나 전용 라벨은 필요 없다. GitLab에서 사용자가 직접 만든 일반 이슈의 URL, 상태와 마일스톤은 변경하지 않는다.
+
+[decision_note.py](../../harness/checks/decision_note.py)는 로컬 파일만 다룬다. 저장소와 이슈의 현재 읽기 권한, 원본과 노트의 독자 범위, 근거 유효성을 호출 직전에 다시 확인한다. 확인하지 못하면 쓰지 않는다. 아래는 합성 입력이다. source는 채팅 응답의 고유 근거 ID다. 같은 응답을 다시 처리해도 한 건만 남는다. 후속 결정은 새 source와 이전 결정의 앵커 ID(64자, decision- 뒤)를 previous로 준다.
+
+```json
+{"requested":true,"approved":true,"recorded":"2026-01-10T03:00:00Z","events":[{
+ "host":"gitlab.example.invalid","repo":"team/docs","milestone":"release-1","type":"merge_requests","number":"7",
+ "head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","source":"reply-1","decision":"설계 확인","date":"2026-01-10",
+ "question":"어떤 범위까지 확인했나요?","answer":"설계를 읽었습니다","scope":"설계 초안","result":"구현 승인 대기",
+ "readable":true,"audience_ok":true,"current":true}]}
+```
+
+`python3 harness/checks/decision_note.py decisions.json --note "결정.md"`로 먼저 대조한다. 확인한 노트에 쓸 때만 `--apply`를 추가한다. 응답은 필요한 짧은 부분만 옮긴다. 일반 이슈는 type을 issues로 둔다. 과거 결정은 당시의 근거이며 현재 승인으로 재사용하지 않는다. 병합 여부는 실제 호스트 이벤트를 확인한다.

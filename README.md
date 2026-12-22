@@ -413,3 +413,65 @@ Claude Code로 파일을 읽으면 해당 폴더와 상위 폴더의 `CLAUDE.md`
 - [플러그인 설계와 결정 기록](https://gitlab.am.micube.dev/project-plugin/docs) · [문서 저장소 분리 결정](https://gitlab.am.micube.dev/project-plugin/docs/-/blob/dev/adr/ADR-021-plugin-group-docs-repo.md)
 
 플러그인 자체를 수정할 때 Git 훅과 검증 명령은 문서 저장소의 `project.toml`을 사용합니다. 경로는 `git config project.config`로 확인하세요.
+
+## 호출 예산과 검수
+
+워크 패키지 안에서 반복 실행을 줄일 때 사용한다. 기본은 기존 절차다. 원장이 없는 [짧은 경로](milestone/short-path.md)와 hotfix는 그대로 둔다.
+
+### 언제 간소화할 수 있나
+
+마스터가 아래 입력을 대조하고 선택 이유를 기록 0절에 남긴다. **구현 저장소 하나, 기존 기준으로 양성·음성 재현 가능, 변경 영향이 분명하고 명령과 결과가 고정된 경우**에만 착수 때 사람에게 간소화를 제안한다. 새 깊음 기능, 별도 산출물 검토, 화면 관찰이나 아래 위험이 있으면 기존 절차다. 입력이 모호하거나 작업 중 달라져도 기존 절차로 돌아간다.
+
+승인한 경로에서는 현재 대화에서 설계·시나리오 작성, 구현과 수정을 이어간다. 고정 명령을 하네스가 실행한다. 첫 통과 시 별도 역할은 격리된 코드 리뷰와 최종 QA 각 1회가 목표다. 착수·설계 끝·병합·회고·예외의 사람 승인, 실제 증거와 Draft 게이트는 유지한다. 수정본의 [직접 확인](milestone/stages/1-design.md#설계-수정본-재확인)은 사람이 판단한다. 모델 호출 수로 품질이나 총비용을 추정하지 않는다.
+
+### 호출 전 대조
+
+플러그인 루트에서 `python3 harness/checks/review_cost.py <작업> <입력.json>`을 실행한다. 입력은 실행 폴더에서 기존 기록을 읽어 만든다. 이 도구는 읽기 전용이다. 종료 코드 0도 승인을 뜻하지 않는다. 보류·미확인·비교 불가는 1, 잘못된 입력은 2다.
+
+**scope** 예시. 위험 항목을 빼면 기본 경로로 보낸다.
+
+```json
+{"package":true,"one_repo":true,"existing_criteria":true,"positive_and_negative":true,
+ "fixed_commands":true,"replayable":true,"impact_known":true,
+ "contract":false,"auth":false,"migration":false,"shared_hook":false,
+ "approval":false,"draft":false,"architecture":false,"screen":false,"deliverable":false}
+```
+
+**budget** 예시. 상한 2회에서 1회 사용, 다음 1회, 그 뒤 필수 1회이므로 실행 전에 보류한다. 마스터 한 명이 병렬 묶음 전체를 대조하고 기록에 미리 예약한 뒤 시작한다. 다른 작업의 상한을 가져오지 않는다.
+
+```json
+{"limit":2,"runs":[{"id":"design-1","phase":"after","kind":"model"}],
+ "reserved":[],"next":["review-1"],"remaining":["qa-1"]}
+```
+
+- 시작할 때마다 고유 ID를 발급한다. 실행 후 실패·시간 초과와 재시도도 각각 1회다. 내부 턴, 주 대화, 시작 전 설정 실패, 셸 명령은 별도로 집계한다. 같은 실행 결과의 재수집은 중복 제외한다. 시작하지 않은 예약 취소만 반환한다. 재개 시 시작·예약 기록이 불완전하면 복원 전까지 호출하지 않는다.
+- `usage`에는 같은 runs를 준다. phase는 before/after, kind는 model/main/shell/preflight다. 각 행에는 duration_ms와 turns, usd, inputTokens, cacheCreationInputTokens, cacheReadInputTokens, outputTokens 중 확인된 값만 적는다. Claude Code는 선별한 완료 레코드를 result에 줄 수 있다. 추론량을 출력에 다시 더하지 않는다. 민감한 원문이나 인증값은 제외한다.
+- `reviewers`는 roles, affected, unresolved 역할 목록과 evidence_unchanged(기존 검토 근거 유지), shared_change(공통 규칙·계약·승인·훅 변경), identical(동일 판본과 입력), implementation_changed로 필요한 역할을 고른다. 새 구현 head에서 검수도 다시 실행한다.
+- `independence`는 head, author/reviewer/qa의 각 id·context·head와 두 판정자의 isolated·evidence를 대조한다. control로 양성 대조를, screen이 참이면 observed·capture로 실제 관찰과 캡처를 확인한다. 도구 접근 기록과 원출력을 사람이 별도로 대조한다.
+- `compare`의 baseline/current에는 동일 change·tests, 검출한 defects 목록, measured, currency(USD), main·before·after별 금액 배열, duration_ms, retries를 쓴다. 도구가 제공한 범위가 다르거나 중복을 제거할 수 없으면 measured를 false로 둔다. 주 대화가 빠지면 전체 절감은 미확인이다. 달러는 반올림 전 합산 후 소수 넷째 자리로 표시한다. 비용·시간·재시도는 따로 비교한다.
+- `transfer`의 full/reduced는 finding, contract, failure, paths, source를 포함한 문자열 값의 자료 묶음이다. reread는 다시 읽은 문자열 목록, missed는 주요 결함 누락 여부다. 재조회한 바이트도 포함한다. tokens는 제공된 측정만 적는다. 총비용을 비교하려면 baseline/current도 필요하다.
+
+### 사람이 재확인한 범위
+
+**recheck**는 지적별 기록을 대조한다. 사람이 명시한 묶음의 ID를 개별 결정으로 옮긴다. 해소 의사가 명확한 원문을 대조한 경우에만 explicit을 true로 적는다. 아래 입력은 일부만 확인한 예시다. record에는 판단 당시의 target·findings·groups 사본도 모두 필요하다. 문서·근거·역할·규칙이 바뀌면 과거 결정을 옮기지 않는다. 사용자 문구의 진위, 근거의 유효성과 비용 승인은 이 도구로 확인할 수 없다.
+
+```json
+{"stage":"design","first_review":true,"blockers":[],"unknowns":[],"new_scope":false,"author":"author",
+ "target":{"repo":"group/docs","mr":"7","rules":"v1","evidence":"report-1","base":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","head":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+ "findings":["C1","Q2"],"groups":{"A":["C1"],"B":["Q2"]},
+ "record":{"human":true,"explicit":true,"reviewer":"person","source":"message-2","quote":"A 해소, B 보류","decisions":{"C1":"해소","Q2":"보류"},
+ "target":{"repo":"group/docs","mr":"7","rules":"v1","evidence":"report-1","base":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","head":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+ "findings":["C1","Q2"],"groups":{"A":["C1"],"B":["Q2"]}}}
+```
+
+### 고정 명령 검수
+
+Bash 환경에서 승인된 설정과 승인 당시 명령 사본을 대조한다. 신뢰할 수 있는 설정만 사용한다. 승인받은 커밋을 별도 작업 트리에 준비하고 모든 닫는 이슈마다 `--issue`를 반복한다. 아래 환경 변수는 승인한 범위로 채운다. 원격 이슈나 모델 응답을 셸 명령으로 실행하지 않는다.
+
+```bash
+python3 harness/checks/fixed_verify.py --root "$TREE" --head "$HEAD_SHA" \
+  --config "$CONFIG" --repo "$REPO" --approved "$APPROVED_COMMAND_FILE" \
+  --timeout "$SECONDS_LIMIT" --issue "$ISSUE_FILE" --out "$NEW_RUN_DIR"
+```
+
+`--out`은 작업 트리 밖의 새 폴더다. verify와 이슈별 AC 검사 전체에 하나의 제한 시간을 적용한다. 제한이 없거나 명령·head·출력이 다르면 미확인이다. 자동 재시도는 없다. 실패는 1, 미확인은 2다. 환경과 근거를 복구한 뒤 새 실행 ID를 쓴다. 같은 인자에 `--inspect`를 붙이면 재실행 없이 출력 해시와 상태를 대조한다. 원장에는 실행 ID, 시각, head, 원출력과 evidence.json의 고정 링크를 남긴다. 해시는 파일 변경 대조용이다. 실행 주체의 독립성과 증거 내용은 따로 확인한다.
