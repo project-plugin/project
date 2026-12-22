@@ -7,7 +7,7 @@ import sys
 import tomllib
 
 sys.dont_write_bytecode = True
-from local import data_rules, protected
+from local import data_rules, plain, protected
 
 TEMPLATES = Path(__file__).resolve().parents[2] / "templates/ontology"
 NOTES = {
@@ -21,7 +21,11 @@ NOTES = {
 
 def check_path(path):
     # Windows의 junction도 위키 밖으로 쓰기를 돌릴 수 있다. 끊긴 링크 역시 빈 경로가 아니다.
-    if path.is_symlink() or (path.exists() and getattr(path.lstat(), "st_file_attributes", 0) & 1024):
+    try:
+        safe = plain(path)
+    except FileNotFoundError:
+        return
+    if not safe:
         raise ValueError(f"링크 경로 보류: {path.name}")
 
 
@@ -62,8 +66,13 @@ def plan(root, globs):
     graph = settings / "graph.json"
     check_path(graph)
     files = {folder / f"{name}.md": TEMPLATES / f"{key}.md" for key, name in NOTES.items()}
-    if graph.exists() or protected(".obsidian/graph.json", globs):
-        print("보존: 기존 설정 또는 보호 경로 .obsidian/graph.json")
+    # 보호 대상 하나만 빠져도 사용자가 승인한 생성 목록과 다르므로 쓰기 전에 전체를 보류한다.
+    if protected(".obsidian/graph.json", globs):
+        raise ValueError("그래프 경로가 보호 대상입니다")
+    if graph.exists() and not graph.is_file():
+        raise ValueError("그래프 설정 파일 확인 필요")
+    if graph.exists():
+        print("보존: 기존 설정 .obsidian/graph.json")
     else:
         files[graph] = TEMPLATES / "graph.json"
     if any(protected(p.relative_to(root).as_posix(), globs) for p in files):

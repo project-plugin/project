@@ -21,7 +21,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
-from local import GIT_FLAGS, data_rules, git_env, protected
+from local import GIT_FLAGS, data_rules, git_env, plain, protected
 
 SCHEMA = json.loads((HERE / "note.schema.json").read_text(encoding="utf8"))
 VALIDATE = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
@@ -33,10 +33,6 @@ NAME = re.compile(r"[a-zA-Z0-9][\w.-]*")
 def require(ok, message):
     if not ok:
         raise ValueError(message)
-
-
-def plain(path):
-    return not path.is_symlink() and not getattr(path.lstat(), "st_file_attributes", 0) & 1024
 
 
 def validate_path(cfg, name, file):

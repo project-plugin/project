@@ -191,6 +191,14 @@ class WikiTest(unittest.TestCase):
         self.assertFalse(folder.exists())
         self.assertFalse(graph.exists())
 
+    def test_protected_graph_prevents_partial_setup(self):
+        folder, graph = self.configure()
+        cfg = self.cfg.read_text(encoding="utf8").replace("secret/*", ".obsidian/*")
+        self.cfg.write_text(cfg, encoding="utf8")
+        self.starter("--apply", code=2)
+        self.assertFalse(folder.exists())
+        self.assertFalse(graph.parent.exists())
+
     def test_registered_app_is_not_the_document_repo(self):
         folder, graph = self.configure()
         text = self.cfg.read_text(encoding="utf8")
