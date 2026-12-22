@@ -199,6 +199,10 @@ def protected(path, globs):
     return protected_rule(parts, globs, []) is not None
 
 
+def plain(path):
+    return not path.is_symlink() and not getattr(path.lstat(), "st_file_attributes", 0) & 1024
+
+
 def is_relative_file(path):
     return all(part not in ("", ".", "..", ".git") for part in path.split("/"))
 

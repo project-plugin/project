@@ -1,5 +1,6 @@
 """Run with uv run --with pyyaml --with jsonschema python -m unittest discover -s tools/ontology/tests."""
 import json
+import os
 from contextlib import chdir
 from pathlib import Path
 import subprocess
@@ -131,3 +132,102 @@ class WikiTest(unittest.TestCase):
             self.page.write_text("---\n"+header+"\n---\n",encoding="utf8")
             with self.assertRaises(ValueError):
                 list(wiki.notes(self.folder))
+
+    def starter(self, *args, code=0):
+        command = [sys.executable, str(wiki.HERE / "starter.py"), "--config", str(self.cfg), *args]
+        result = subprocess.run(command, capture_output=True, encoding="utf8",
+                                env={**os.environ, "PYTHONUTF8": "1"})
+        self.assertEqual(result.returncode, code, result.stderr)
+        return result.stdout
+
+    def configure(self):
+        cfg = self.cfg.read_text(encoding="utf8").replace('["app"]', '["docs", "app"]')
+        self.cfg.write_text(cfg.replace("[git]", '[git]\nledger_repo="docs"'), encoding="utf8")
+        return self.cfg.parent / "wiki", self.cfg.parent / ".obsidian/graph.json"
+
+    def test_standard_vault_preview_apply_and_preserve(self):
+        folder, graph = self.configure()
+        self.assertIn("업무 지도", self.starter())
+        self.assertFalse(folder.exists())
+        self.assertFalse(graph.parent.exists())
+        self.starter("--apply")
+        rows = list(wiki.notes(folder))
+        self.assertEqual(len(rows), 5)
+        for row in rows:
+            wiki.check(*row, self.cfg)
+        header = {obj["id"]: obj for _, obj, _ in rows}
+        self.assertEqual(header["approval"]["status"], "proposed")
+        self.assertTrue(all("issue" not in obj and "commit" not in obj for _, obj, _ in rows))
+        groups = json.loads(graph.read_text(encoding="utf8"))["colorGroups"]
+        self.assertEqual(len({g["color"]["rgb"] for g in groups}), 5)
+        self.assertEqual({g["query"] for g in groups},
+                         {"tag:#change", "tag:#decision", "tag:#qa", "tag:#feature", 'path:"issues/"'})
+        first = folder / "업무 지도.md"
+        first.write_text("기존 작업", encoding="utf8")
+        self.assertIn("보존", self.starter("--apply"))
+        self.assertEqual(first.read_text(encoding="utf8"), "기존 작업")
+
+    def test_existing_graph_is_independent(self):
+        folder, graph = self.configure()
+        graph.parent.mkdir()
+        graph.write_bytes(b'{"search":"personal"}')
+        self.starter("--apply")
+        self.assertEqual(graph.read_bytes(), b'{"search":"personal"}')
+        self.assertEqual(len(list(wiki.notes(folder))), 5)
+
+    def test_existing_vault_is_not_migrated(self):
+        folder, graph = self.configure()
+        folder.mkdir()
+        (folder / "legacy.md").touch()
+        self.starter("--apply")
+        self.assertEqual([p.name for p in folder.iterdir()], ["legacy.md"])
+        self.assertFalse(graph.exists())
+
+    def test_unregistered_and_protected_vaults(self):
+        self.starter("--apply", code=2)
+        folder, graph = self.configure()
+        self.cfg.write_text(self.cfg.read_text(encoding="utf8").replace("secret/*", "wiki/*"), encoding="utf8")
+        self.starter("--apply", code=2)
+        self.assertFalse(folder.exists())
+        self.assertFalse(graph.exists())
+
+    def test_protected_graph_prevents_partial_setup(self):
+        folder, graph = self.configure()
+        cfg = self.cfg.read_text(encoding="utf8").replace("secret/*", ".obsidian/*")
+        self.cfg.write_text(cfg, encoding="utf8")
+        self.starter("--apply", code=2)
+        self.assertFalse(folder.exists())
+        self.assertFalse(graph.parent.exists())
+
+    def test_registered_app_is_not_the_document_repo(self):
+        folder, graph = self.configure()
+        text = self.cfg.read_text(encoding="utf8")
+        for value in ('ledger_repo="app"', ''):
+            self.cfg.write_text(text.replace('ledger_repo="docs"', value), encoding="utf8")
+            self.starter("--apply", code=2)
+            self.assertFalse(folder.exists())
+            self.assertFalse(graph.exists())
+
+    def test_graph_directory_redirect(self):
+        folder, graph = self.configure()
+        try:
+            graph.parent.symlink_to(self.folder, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(str(exc))
+        self.starter("--apply", code=2)
+        self.assertFalse(folder.exists())
+        self.assertFalse((self.folder / "graph.json").exists())
+
+    def test_change_draft_is_searchable_and_does_not_claim_approval(self):
+        fields, links = self.sample()
+        draft = wiki.change_draft("변경 이유", fields, links)
+        self.page.write_text(draft, encoding="utf8")
+        row = next(wiki.notes(self.folder))
+        wiki.check(*row, self.cfg)
+        self.assertEqual(row[1]["verification"], "source")
+        self.assertNotIn("status", row[1])
+        self.assertNotIn("issue", row[1])
+        self.assertIn(row[1]["id"], wiki.change_draft("제목 수정", fields, links))
+        self.assertNotIn(row[1]["id"], wiki.change_draft("다른 행", *self.sample(3)))
+        with self.assertRaises(ValueError):
+            wiki.change_draft("제목\n---", fields, links)

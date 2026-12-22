@@ -166,9 +166,12 @@ flowchart TD
 
 ## 설정 사용처와 이슈 근거 확인하기
 
+새 과제에서는 [Obsidian 표준 위키](skills/ontology/wiki.md#새-과제-표준-템플릿)를 선택할 수 있습니다. 생성 요청 후 문서 저장소를 보관함으로 열고 `wiki/업무 지도.md`에서 시작하세요. 기본 초기화와 Git 작업은 위키를 자동 갱신하지 않습니다.
+
 [`ontology`](skills/ontology/SKILL.md)는 과제 설정의 `workspace.repos`에 등록된 저장소를 조회합니다. 매번 현재 파일을 읽으므로 별도 색인이 필요 없습니다.
 
 ```text
+/project:ontology 새 과제 표준 위키 만들어 줘
 /project:ontology data.protected_globs를 어디서 읽고 검사에 어떻게 써?
 /project:ontology app#12를 닫은 MR과 수정 전후의 테스트 근거를 찾아줘.
 ```
