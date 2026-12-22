@@ -130,6 +130,9 @@ class FixedVerify(unittest.TestCase):
     def test_f_pl_01_ac16_failures(self):
         self.command("echo failed; exit 1")
         self.verify("failed", 1)
+        self.command("echo NO TESTS RAN; exit 5")
+        self.verify("no-tests", 2)
+        self.verify("no-tests", 2, "--inspect")
         self.command("echo skipped")
         self.verify("missing-test", 2)
         self.command("sleep 2")
@@ -188,6 +191,11 @@ class ReviewPolicy(unittest.TestCase):
         ):
             self.assertEqual(rc.reviewers({**part, **change})["roles"], roles)
         self.assertEqual(rc.reviewers(dict(row, implementation_changed=True))["roles"], ["code_review", "qa"])
+
+        changed = dict(row, implementation_changed=True, unresolved=["challenger"])
+        self.assertEqual(rc.reviewers(changed)["roles"], ["challenger", "code_review", "qa"])
+        del changed["unresolved"]
+        self.assertIn("challenger", rc.reviewers(changed)["roles"])
 
     def test_f_pl_01_ac19_approval(self):
         # CP-1·2·4는 사람이 따르는 규칙이다. 관련 문구가 빠지면 회귀로 표시한다.
@@ -256,13 +264,16 @@ class Isolation(unittest.TestCase):
         for screen in (False, True):
             verdict = rc.independence(dict(self.data, screen=screen, observed=True, capture="sample.png"))
             self.assertEqual(verdict["reasons"], [])
-        print("isolation author/reviewer/qa, 2 independent runs, head", HEAD, "control and screen OK")
+            rows = [self.data[k] for k in ("author", "reviewer", "qa")]
+            print("isolation", verdict, "IDs", [r["id"] for r in rows], "contexts", [r["context"] for r in rows],
+                  "calls", len({r["id"] for r in rows[1:]}), "head", {r["head"] for r in rows},
+                  "screen", screen, "control", self.data["control"])
         for invalid in ("a" * 39, "a" * 41, "a" * 7 + "b" * 33):
             self.assertIn("head", rc.independence(dict(self.data, head=invalid))["reasons"])
 
     def denied(self, reason):
         self.assertIn(reason, rc.independence(self.data)["reasons"])
-        print("isolation blocked", reason)
+        print("isolation blocked", rc.independence(self.data))
 
     def test_f_pl_01_ac18_s02_a(self):
         self.data["reviewer"]["id"] = "author"
@@ -294,7 +305,8 @@ class Isolation(unittest.TestCase):
 
 
 class Costs(unittest.TestCase):
-    def test_f_pl_05_ac16_usage(self):
+    @staticmethod
+    def sample_runs():
         units = [
             2018423,
             1572441,
@@ -316,6 +328,10 @@ class Costs(unittest.TestCase):
             dict(id=str(i), phase="after", kind="model", usd=str(rc.Decimal(v) / 10**7), turns=turns[i])
             for i, v in enumerate(units)
         ]
+        return rows
+
+    def test_f_pl_05_ac16_usage(self):
+        rows = self.sample_runs()
         stats = rc.usage({"runs": rows})["after"]
         self.assertEqual(stats["subtotal_usd"], "30.2926")
         self.assertEqual(stats["metrics"]["turns"]["sum"], 478)
@@ -372,8 +388,10 @@ class Costs(unittest.TestCase):
             retries=1,
         )
         current = {**baseline, "after": ["26"], **changes}
-        result = rc.compare(dict(baseline=baseline, current=current))
-        print("cost", result)
+        estimate = {"runs": self.sample_runs(), "exclude": ["0", "1", "2"]}
+        result = rc.compare(dict(baseline=baseline, current=current, estimate=estimate))
+        self.assertEqual(result["estimate"], {"sample_usd": "30.2926", "estimated_usd": "29.7506"})
+        print("cost", rc.complete_cost(baseline), rc.complete_cost(current), "추정 분리", result)
         self.assertEqual(result["status"], status)
         return result
 

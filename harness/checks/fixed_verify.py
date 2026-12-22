@@ -92,7 +92,7 @@ def verdict(expected, results):
     # 실패와 근거 부족을 구분한다. 판정자가 원출력을 확인할 때까지 QA는 별도다.
     verify = results["verify.log"]["exit"]
     if verify:
-        return 2 if verify < 0 or verify in (126, 127) else 1
+        return 2 if verify < 0 or verify in (5, 126, 127) else 1
     codes = []
     for i in range(len(expected["issues"])):
         name = f"ac-{i}.log"

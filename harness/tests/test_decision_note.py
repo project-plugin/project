@@ -1,5 +1,6 @@
 """사용자가 요청한 결정 기록만 합성 노트에 반영한다. 네트워크 접근은 없다."""
 
+import os
 import copy
 import json
 from pathlib import Path
@@ -68,7 +69,26 @@ class DecisionNote(unittest.TestCase):
         self.assertFalse(dn.update(self.note, self.data))
         self.assertNotIn("b" * 40, self.note.read_text(encoding="utf-8"))
 
+    def preserve(self, case, note, control=False):
+        # 독립 검증에서만 원출력 디렉터리를 지정한다. 입력용 마커와 노트 결과를 구분한다.
+        base = os.environ.get("DECISION_QA_OUT")
+        if not base:
+            return
+        root = Path(base) / case
+        root.mkdir(parents=True, exist_ok=False)
+        for part in ("before", "after", "source"):
+            (root / part).mkdir()
+        markers = "SYNTH-ALLOWED-1\nSYNTH-DENIED-1\nSYNTH-CHAT-1\n"
+        (root / "source/input.json").write_text(json.dumps(self.data), encoding="utf8")
+        (root / "source/markers.txt").write_text(markers, encoding="utf8")
+        (root / "before/decision.md").write_text(self.before, encoding="utf8")
+        (root / "after/decision.md").write_bytes(note.read_bytes())
+        if control:
+            (root / "after/README.md").write_text(markers, encoding="utf8")
+        print("decision case", case)
+
     def test_f_pl_27_ac11_s06_a(self):
+        self.preserve("control", self.note, control=True)
         for pm in (True, False):
             name = self.folder / str(pm)
             name.mkdir()
@@ -87,14 +107,19 @@ class DecisionNote(unittest.TestCase):
                 self.assertEqual(result.count("- " + field), 4)
             self.assertIn("SYNTH-ALLOWED-1", result)
             self.assertIn("/commit/" + "a" * 40, result)
-            print("decision", pm, "4 events, 7 fields each, replay twice, allowed marker present")
+            self.preserve("pm" if pm else "no-pm", note)
+            print("decision", pm, "events", result.count('<a id="decision-'), "fields",
+                  result.count("- ") // 4, "replay twice", "allowed", result.count("SYNTH-ALLOWED-1"))
         self.assertEqual(
             (self.folder / "True/decision.md").read_bytes(), (self.folder / "False/decision.md").read_bytes()
         )
 
     def test_f_pl_27_ac11_s07_a(self):
         for key in ("approved", "requested"):
-            self.assertFalse(dn.update(self.note, {**self.data, key: False}))
+            self.data[key] = False
+            self.assertFalse(dn.update(self.note, self.data))
+            self.preserve(key, self.note)
+            self.data[key] = True
             self.assertEqual(self.before, self.note.read_text(encoding="utf-8"))
         print("decision no request, changed files 0")
 
@@ -105,6 +130,7 @@ class DecisionNote(unittest.TestCase):
             with self.assertRaises(ValueError):
                 dn.update(self.note, self.data)
             self.assertEqual(self.note.read_text(encoding="utf-8"), self.before)
+            self.preserve(key, self.note)
             row[key] = True
         print("decision denied marker 0")
 
@@ -112,9 +138,11 @@ class DecisionNote(unittest.TestCase):
         self.data["events"][0]["transcript"] = "SYNTH-CHAT-1"
         dn.update(self.note, self.data)
         self.assertNotIn("SYNTH-CHAT-1", self.note.read_text(encoding="utf-8"))
+        self.preserve("transcript", self.note)
         print("decision transcript marker 0")
 
     def test_f_pl_27_ac12_pm(self):
+        outputs = set()
         for labels in ([], ["feature"], ["ledger"]):
             for milestone in (7, None):
                 item = dict(
@@ -141,3 +169,5 @@ class DecisionNote(unittest.TestCase):
                 self.assertIn(item["web_url"], text)
                 self.assertEqual(initial, item)
                 self.assertNotIn(json.dumps(item), text)
+                outputs.add(text)
+        self.assertEqual(len(outputs), 1)

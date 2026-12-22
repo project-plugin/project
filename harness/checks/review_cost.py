@@ -59,7 +59,12 @@ def reviewers(data):
     all_roles = data["roles"]
     require(strings(all_roles) and all_roles, "기존 검토자 필요")
     if data.get("implementation_changed"):
-        return {"roles": ["code_review", "qa"], "rerun": True}
+        # 새 head 검증은 기존 미해결 지적을 대체하지 않는다. 누락된 목록은 보수적으로 처리한다.
+        pending = data.get("unresolved")
+        if not strings(pending):
+            pending = all_roles
+        require(set(pending) <= set(all_roles), "검토 역할 확인 필요")
+        return {"roles": sorted(set(pending) | {"code_review", "qa"}), "rerun": True}
     impacted, pending = data.get("affected"), data.get("unresolved")
     if (
         data.get("evidence_unchanged") is not True
@@ -239,6 +244,21 @@ def complete_cost(sample):
 
 
 def compare(data):
+    # 가정에 따른 부분합은 실측 절감 판정이나 누락된 금액을 보충하는 데 쓰지 않는다.
+    result = measured_comparison(data)
+    if "estimate" in data:
+        rows = data["estimate"]["runs"]
+        excluded = data["estimate"]["exclude"]
+        require(strings(excluded) and set(excluded) <= unique_runs(rows).keys(), "제외 실행 확인")
+        kept = [row for row in rows if row["id"] not in excluded]
+        result["estimate"] = {
+            "sample_usd": usage({"runs": rows})["after"]["subtotal_usd"],
+            "estimated_usd": usage({"runs": kept})["after"]["subtotal_usd"] if kept else None,
+        }
+    return result
+
+
+def measured_comparison(data):
     old, new = data["baseline"], data["current"]
     if any(not old.get(k) or old[k] != new.get(k) for k in ("change", "tests")):
         return {"status": "비교 불가"}
