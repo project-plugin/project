@@ -426,7 +426,11 @@ Claude Code로 파일을 읽으면 해당 폴더와 상위 폴더의 `CLAUDE.md`
 
 ### 호출 전 대조
 
-플러그인 루트에서 `python3 harness/checks/review_cost.py <작업> <입력.json>`을 실행한다. 입력은 실행 폴더에서 기존 기록을 읽어 만든다. 이 도구는 읽기 전용이다. 종료 코드 0도 승인을 뜻하지 않는다. 보류·미확인·비교 불가는 1, 잘못된 입력은 2다.
+플러그인 루트에서 `python3 harness/checks/review_cost.py <작업> <입력.json>`을 실행한다. 입력은 실행 폴더에서 기존 기록을 읽어 만든다. 이 도구는 읽기 전용이다. 종료 코드 0도 승인을 뜻하지 않는다. 최상위 `status`가 보류·미확인·비교 불가이면 1, 잘못된 입력은 2다. `usage`는 단계별 집계, `transfer`는 전송량 계산이 끝나면 0일 수 있다. 누락된 금액은 단계별 출력과 `transfer`의 `cost.status`에서 따로 확인한다.
+
+**결정 기록 QA**는 `python3 -m unittest discover -s harness/tests -k f_pl_27_ac11 -v`로 실행한다. 출력의 `DECISION_QA_OUT=` 뒤가 이번 실행의 임시 폴더다. 경로를 미리 지정하려면 빈 폴더를 환경 변수 `DECISION_QA_OUT`에 넣는다. 기존 사례는 덮어쓰지 않는다. 합성 자료만 남으며 실제 위키는 건드리지 않는다.
+
+설계의 절차 B는 이 폴더 아래 각 사례의 `source`, `before`, `after`를 비교한다. 먼저 `control`에서 표식 세 개를 확인하고 PM 유무는 `pm`·`no-pm`, 요청·승인 부재는 `requested`·`approved`, 권한은 `readable`·`audience_ok`, 대화 전문은 `transcript`에서 확인한다.
 
 **scope** 예시. 위험 항목을 빼면 기본 경로로 보낸다.
 

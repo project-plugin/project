@@ -35,6 +35,10 @@ def request():
 
 
 class DecisionNote(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.output = None
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -70,11 +74,14 @@ class DecisionNote(unittest.TestCase):
         self.assertNotIn("b" * 40, self.note.read_text(encoding="utf-8"))
 
     def preserve(self, case, note, control=False):
-        # 독립 검증에서만 원출력 디렉터리를 지정한다. 입력용 마커와 노트 결과를 구분한다.
-        base = os.environ.get("DECISION_QA_OUT")
-        if not base:
-            return
-        root = Path(base) / case
+        # 절차 B는 unittest 종료 후 실행한다. 합성 자료만 별도 폴더에 남겨
+        # 기본 명령으로도 모든 사례를 같은 위치에서 비교할 수 있게 한다.
+        cls = type(self)
+        if cls.output is None:
+            base = os.environ.get("DECISION_QA_OUT") or tempfile.mkdtemp(prefix="decision-qa-")
+            cls.output = Path(base).resolve()
+            print("DECISION_QA_OUT=" + str(cls.output))
+        root = cls.output / case
         root.mkdir(parents=True, exist_ok=False)
         for part in ("before", "after", "source"):
             (root / part).mkdir()
