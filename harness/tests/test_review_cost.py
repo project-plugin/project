@@ -260,20 +260,40 @@ class Isolation(unittest.TestCase):
         for role in ("author", "reviewer", "qa"):
             self.data[role] = dict(id=role, context=role, head=HEAD, isolated=True, evidence="raw-" + role)
 
+    def assert_independent(self, screen):
+        data = dict(self.data, screen=screen)
+        if screen:
+            data.update(observed=True, capture="sample.png")
+        verdict = rc.independence(data)
+        self.assertEqual(verdict["reasons"], [])
+        rows = [data[k] for k in ("author", "reviewer", "qa")]
+        print(self._testMethodName, verdict, "IDs", [r["id"] for r in rows], "contexts", [r["context"] for r in rows],
+              "calls", len({r["id"] for r in rows[1:]}), "head", {r["head"] for r in rows},
+              "screen", screen, "capture", data.get("capture"), "control", data["control"])
+
+    # 정상 대조와 각 SHA 경계값의 성공 여부를 unittest 원출력에서 따로 추적한다.
     def test_f_pl_01_ac18_s01_a(self):
-        for screen in (False, True):
-            verdict = rc.independence(dict(self.data, screen=screen, observed=True, capture="sample.png"))
-            self.assertEqual(verdict["reasons"], [])
-            rows = [self.data[k] for k in ("author", "reviewer", "qa")]
-            print("isolation", verdict, "IDs", [r["id"] for r in rows], "contexts", [r["context"] for r in rows],
-                  "calls", len({r["id"] for r in rows[1:]}), "head", {r["head"] for r in rows},
-                  "screen", screen, "control", self.data["control"])
-        for invalid in ("a" * 39, "a" * 41, "a" * 7 + "b" * 33):
-            self.assertIn("head", rc.independence(dict(self.data, head=invalid))["reasons"])
+        self.assert_independent(False)
+
+    def test_f_pl_01_ac18_s01_b(self):
+        self.assert_independent(True)
+
+    def test_f_pl_01_ac18_s01_c(self):
+        self.data["head"] = "a" * 39
+        self.denied("head")
+
+    def test_f_pl_01_ac18_s01_d(self):
+        self.data["head"] = "a" * 41
+        self.denied("head")
+
+    def test_f_pl_01_ac18_s01_e(self):
+        self.data["head"] = "a" * 7 + "b" * 33
+        self.denied("head")
 
     def denied(self, reason):
-        self.assertIn(reason, rc.independence(self.data)["reasons"])
-        print("isolation blocked", rc.independence(self.data))
+        verdict = rc.independence(self.data)
+        self.assertIn(reason, verdict["reasons"])
+        print(self._testMethodName, "head", self.data["head"], "isolation blocked", verdict)
 
     def test_f_pl_01_ac18_s02_a(self):
         self.data["reviewer"]["id"] = "author"

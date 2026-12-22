@@ -15,20 +15,20 @@ import decision_note as dn
 def request():
     row = dict(
         host="gitlab.example.invalid",
-        repo="group/docs",
+        repo="example-group/docs",
         milestone="release-1",
         type="merge_requests",
         number="7",
         head="a" * 40,
         scope="설계",
-        date="2026-01-01",
+        date="2026-12-24",
         question="범위",
         answer="SYNTH-ALLOWED-1",
         readable=True,
         audience_ok=True,
         current=True,
     )
-    decisions = [("검토 확인", "대기"), ("설계 승인", "구현"), ("증액 보류", "2회"), ("비용 변경", "3회")]
+    decisions = [("설계 검토 확인", "대기"), ("설계 승인", "구현"), ("추가 비용 보류", "2회"), ("비용 변경", "3회")]
     events = [dict(row, source=f"response-{i}", decision=k, result=v) for i, (k, v) in enumerate(decisions)]
     events[-1]["previous"] = dn.identity(events[-2])
     return dict(requested=True, approved=True, recorded="2026-12-24T00:00:00Z", events=events)
@@ -52,7 +52,7 @@ class DecisionNote(unittest.TestCase):
         dn.update(self.note, self.data)
         result = self.note.read_bytes()
         for event in (
-            dict(self.data["events"][0], repo="group/app"),
+            dict(self.data["events"][0], repo="example-group/app"),
             dict(self.data["events"][0], source="separate"),
         ):
             self.assertTrue(dn.update(self.note, dict(self.data, events=[event])))
@@ -92,7 +92,7 @@ class DecisionNote(unittest.TestCase):
         (root / "after/decision.md").write_bytes(note.read_bytes())
         if control:
             (root / "after/README.md").write_text(markers, encoding="utf8")
-        print("decision case", case)
+        print(self._testMethodName, "decision case", case)
 
     def test_f_pl_27_ac11_s06_a(self):
         self.preserve("control", self.note, control=True)
@@ -133,7 +133,7 @@ class DecisionNote(unittest.TestCase):
     def test_f_pl_27_ac11_s07_b(self):
         for key in ("readable", "audience_ok"):
             row = self.data["events"][-1]
-            row.update({key: False, "answer": "SYNTH-DENIED-1", "repo": "group/SYNTH-DENIED-1"})
+            row.update({key: False, "answer": "SYNTH-DENIED-1", "repo": "example-group/SYNTH-DENIED-1"})
             with self.assertRaises(ValueError):
                 dn.update(self.note, self.data)
             self.assertEqual(self.note.read_text(encoding="utf-8"), self.before)
@@ -154,10 +154,10 @@ class DecisionNote(unittest.TestCase):
             for milestone in (7, None):
                 item = dict(
                     host="gitlab.example.invalid",
-                    project="group/app",
+                    project="example-group/app",
                     iid=1,
                     labels=labels,
-                    web_url="https://gitlab.example.invalid/group/app/-/issues/1",
+                    web_url="https://gitlab.example.invalid/example-group/app/-/issues/1",
                     milestone=milestone,
                     state="opened",
                     confidential=False,
