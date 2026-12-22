@@ -24,6 +24,9 @@ sys.path.insert(0, str(CHECKS))
 
 import draft_gate  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fake_cli import make_cli  # noqa: E402
+
 GROUP, REPO, DOC = "grp", "repo-a", "grp/doc"
 PROJECT = f"{GROUP}/{REPO}"
 HEAD, OTHER, THIRD, OLD = "a" * 40, "b" * 40, "c" * 40, "d" * 40
@@ -206,9 +209,10 @@ class FakeWorld:
         self.root = Path(tmp)
         self.bin = self.root / "bin"
         self.bin.mkdir(parents=True)
-        self.glab = self.bin / "glab"
-        self.glab.write_text(f"#!{sys.executable}\n{FAKE_GLAB}", encoding="utf-8")
-        self.glab.chmod(0o755)
+        source = self.root / "fake_glab_source.py"
+        source.write_text(FAKE_GLAB, encoding="utf-8")
+        # Windows에서도 실제 glab이 아니라 대역이 불리게 실행 파일로 만든다.
+        self.glab = make_cli(self.bin, "glab", source)
         self.log = self.root / "glab-args.log"
         self.log.touch()
         self.responses = self.root / "responses.json"

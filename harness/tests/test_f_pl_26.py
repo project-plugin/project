@@ -19,6 +19,8 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[2]
 FAKE = Path(__file__).with_name("fake_host.py")
+sys.path.insert(0, str(FAKE.parent))
+from fake_cli import make_cli  # noqa: E402
 GITLAB = "zz.example"
 GITHUB = "github.com"
 ACCOUNT = "zzbot"
@@ -64,9 +66,8 @@ class Base(unittest.TestCase):
         self.bin = self.root / "bin"
         self.bin.mkdir()
         for name in ("gh", "glab"):
-            fake = self.bin / name
-            fake.write_text(f"#!{sys.executable}\n" + FAKE.read_text(encoding="utf-8"), encoding="utf-8")
-            fake.chmod(0o755)
+            # Windows는 확장자 없는 스크립트를 실행하지 못해 PATH 뒤의 실제 CLI가 불린다. 실행 파일 대역을 만든다.
+            make_cli(self.bin, name, FAKE)
         self.remotes = self.root / "remotes"
         self.state_file = self.root / "state.json"
         self.log_file = self.root / "fake.jsonl"
@@ -79,7 +80,9 @@ class Base(unittest.TestCase):
             encoding="utf-8",
         )
         self.env = {
-            **os.environ, "HOME": str(self.home), "XDG_CONFIG_HOME": str(self.home / ".config"),
+            **os.environ, "HOME": str(self.home), "USERPROFILE": str(self.home), "XDG_CONFIG_HOME": str(self.home / ".config"),
+            "APPDATA": str(self.home / "AppData"), "GH_CONFIG_DIR": str(self.home / "gh"),
+            "GLAB_CONFIG_DIR": str(self.home / "glab"),
             "GIT_CONFIG_GLOBAL": str(self.gitconfig), "GIT_CONFIG_NOSYSTEM": "1",
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "PYTHONDONTWRITEBYTECODE": "1",
             "FAKE_STATE": str(self.state_file), "FAKE_LOG": str(self.log_file),
@@ -379,15 +382,14 @@ class PlanTests(Base):
         files = self.git(repo, "show", "--name-only", "--format=", "HEAD").stdout.split()
         self.assertCountEqual(files, ["CLAUDE.md", "AGENTS.md"])
         self.workspace("glab")
-        hooks = self.root / f"block-{self.ws.name}"
-        hooks.mkdir()
-        (hooks / "pre-commit").write_text("#!/bin/sh\necho 막음 >&2\nexit 1\n", encoding="utf-8")
-        (hooks / "pre-commit").chmod(0o755)
+        # 커밋 실패 주입: 하네스 pre-commit이 과제 [git] identity와 다른 신원을 막는다.
+        # (예전의 GIT_CONFIG_COUNT core.hooksPath 주입은 F-PL-24 project-start부터 기존 훅 충돌로 보류된다.)
+        self.config.write_text(self.config.read_text(encoding="utf-8").replace(
+            "[git]\n", '[git]\nidentity = "Other ZZ <other@zz.example>"\n'), encoding="utf-8")
         value = self.value(self.invoke().stdout)
-        block = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.hooksPath", "GIT_CONFIG_VALUE_0": str(hooks)}
-        result = self.invoke("--approve", value, expected=1, env=block)
+        result = self.invoke("--approve", value, expected=1)
         self.assertIn("실패 커밋 repo-a", self.lines(result))
-        self.assertIn("막음", self.lines(result))
+        self.assertIn("[harness] 커밋을 막았습니다.", self.lines(result))
         self.assertFalse(any("merge_requests" in e["args"][-1] for e in self.writes()))
         self.assertEqual(self.git(self.bare("repo-a"), "for-each-ref", "--format=%(refname:short)").stdout.split(), ["dev", "main"])
 

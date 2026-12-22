@@ -1,0 +1,4 @@
+#!/bin/sh
+# 선택 저장소의 푸시 전 검증(F-PL-24 project-start). Git이 넘긴 인자와 표준 입력을 그대로 검사에 넘긴다.
+# 선택하지 않은 저장소에서는 검사가 바로 통과한다. 연결된 작업 트리마다 Git 관리 경로가 다를 수 있다.
+exec sh "$(dirname "$0")/../py" "$(dirname "$0")/../checks/pre_push.py" "$@"

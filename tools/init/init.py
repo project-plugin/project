@@ -7,8 +7,10 @@ import json
 import os
 import posixpath
 import re
+import secrets
 import sys
 import tomllib
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -18,8 +20,12 @@ try:
     from check import check
     from hosts import adapter_for, origin_url, split_remote
     from remote import STAGES, Context, Repo, plan
+    import clone
+    import diagnose
+    import guard
 except ImportError:  # This file copied alone (F-PL-24 AC17): plugin_root stops before any use.
     command = git = hooks_connected = check = adapter_for = origin_url = split_remote = STAGES = Context = Repo = plan = None
+    clone = diagnose = guard = None
 
 PLUGIN = Path(__file__).resolve().parents[2]
 TEMPLATES = PLUGIN / "templates"
@@ -80,7 +86,14 @@ def plugin_root() -> Path:
     return PLUGIN
 
 
-def report_path(requested: Path, workspace: Path, answers: Path) -> Path:
+def default_report(answers: Path) -> Path:
+    """--report를 생략하면 답 파일 옆의 새 이름(F-PL-26 project-start QA의 `answer26`). 있는 파일은 덮지 않는다."""
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    return answers.absolute().parent / f"{answers.stem}.report-{stamp}-{secrets.token_hex(2)}.txt"
+
+
+def report_path(requested: Path | None, workspace: Path, answers: Path) -> Path:
+    requested = default_report(answers) if requested is None else requested
     path = requested.resolve()
     if path == answers.resolve() or (requested.exists() and answers.exists() and requested.samefile(answers)):
         raise StartError("보고 경로 겹침")
@@ -304,8 +317,10 @@ def markdown_link(path: str) -> str:
 
 
 def write_documents(
-    docs: Path, repos: list[Path], plugin: Path, settings: dict, report: list[str],
+    docs: Path, repos: list[Path], plugin: Path, settings: dict, report: list[str], held: dict | None = None,
 ) -> dict[Path, list[str]]:
+    """견본 문서를 쓴다. `held`(보류한 저장소)에는 아무 파일도 쓰지 않는다(F-PL-24 project-start)."""
+    held = held or {}
     sitemap = sitemap_path(docs, settings)
     inside = sitemap.resolve().is_relative_to(docs.resolve())
     sitemap_relative = os.path.relpath(sitemap, docs)
@@ -318,12 +333,14 @@ def write_documents(
         "sitemap_link": f"\n작업은 [작업 지도]({markdown_link(sitemap_relative)})에서 찾는다.\n" if use_sitemap else "",
     }
     created = {docs: []}
-    for name in DOC_FILES:
+    for name in DOC_FILES if docs not in held else ():
         if name == SITEMAP_FILE and not inside:
             continue
         output = sitemap_relative if name == SITEMAP_FILE else name
         save_document(docs, "docs", name, output, replacements, report, created[docs])
     for repo in implementation_repos(repos, docs, plugin):
+        if repo in held:
+            continue
         created[repo] = []
         for name in REPO_FILES:
             save_document(repo, "repo", name, name, replacements, report, created[repo])
@@ -456,12 +473,31 @@ def implementation_repos(repos: list[Path], docs: Path, plugin: Path) -> list[Pa
     return [repo for repo in repos if repo.resolve() not in excluded]
 
 
-def connect_hooks(plugin: Path, config: Path, repos: list[Path], report: list[str]) -> None:
-    install = command(sys.executable, str(plugin / "harness/install.py"), str(config))
-    if install.returncode:
+def connect_hooks(plugin: Path, config: Path, repos: list[Path], report: list[str], held: dict | None = None) -> None:
+    """install.py를 한 번 부르고 git 설정을 다시 읽는다. 보류한 저장소는 설치 대상에서 뺀다."""
+    held = held or {}
+    ready = [repo for repo in repos if repo not in held]
+    for repo, reasons in held.items():
+        report.append(guard.hold_report(repo.name, reasons))
+    if not ready or not config.is_file():
+        if ready:
+            report.append("사람 몫 훅 연결: project.toml을 만든 뒤 다시 부름")
+        return
+    # 보류가 없으면 종전과 같은 인자로 부른다. 보류가 있으면 나머지 이름만 넘겨 보류 저장소는 건드리지 않는다.
+    only = [arg for repo in ready for arg in ("--only", repo.name)] if held else []
+    install = command(sys.executable, str(plugin / "harness/install.py"), str(config), *only)
+    lines = install.stdout.splitlines()
+    install_held = {line.split(" ", 2)[1] for line in lines if line.startswith("보류: ")}
+    if install.returncode and (not install_held or any(line.startswith(("실패", "설정 오류")) for line in lines)):
         report.append(f"실패 install.py exit {install.returncode}")
-    for repo in repos:
-        report.append(f"{'연결' if hooks_connected(repo, plugin, config) else '실패'} {repo.name}")
+    # 선택 저장소 활성화 전 안내(등록 경로 밖 worktree 거절, F-PL-24 project-start 4절)를 보고에도 옮긴다.
+    report.extend(line for line in lines if line.startswith("안내: "))
+    for repo in ready:
+        if repo.name in install_held:
+            line = next(line for line in lines if line.startswith(f"보류: {repo.name} "))
+            report.append(f"사람 몫 {repo.name}: 보류 {line.removeprefix('보류: ' + repo.name + ' ')} — {guard.hook_guard.RECOVERY}")
+        else:
+            report.append(f"{'연결' if hooks_connected(repo, plugin, config) else '실패'} {repo.name}")
 
 
 def has_assignee() -> bool:
@@ -497,16 +533,45 @@ def handoff(docs: Path, plugin: Path, repos: list[Path], settings: dict, report:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="답 파일로 새 과제를 셋팅하거나(--approve로 원격까지) 셋팅을 검사한다(--check).")
-    for param in ("workspace", "answers", "report"):
+    parser = argparse.ArgumentParser(description=(
+        "답 파일로 새 과제를 셋팅하거나(--approve로 원격까지) 셋팅을 검사한다(--check). "
+        "쓰기 전 진단은 --diagnose, 사용자가 고른 기존 원격 한 건의 복제는 --clone."))
+    for param in ("workspace", "answers"):
         parser.add_argument(f"--{param}", type=Path)
+    parser.add_argument("--report", type=Path, help=(
+        "새 보고 파일 경로. 생략하면 답 파일 옆 <답 파일 이름>.report-<시각>-<난수>.txt를 새로 만듦. "
+        "있는 파일·workspace·개인 설정·Plugin 안은 거절하고, 보고 쓰기는 이 파일 하나뿐"))
     parser.add_argument("--approve")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--update-copy", action="store_true", help=f"견본과 다른 {COPY_DIR}/ 사본을 지금 Plugin 판으로 바꿈")
+    parser.add_argument("--diagnose", action="store_true", help="읽기만 하는 진단 (원격·호스트 조회 없음)")
+    parser.add_argument("--clone", metavar="NAME", help="답 파일 [clone]의 한 이름만 복제")
+    parser.add_argument("--clone-url", metavar="URL", help="진단 화면에서 확인한 그 이름의 주소 (--clone과 함께)")
     args = parser.parse_args()
-    if args.workspace is None or not args.check and (args.answers is None or args.report is None):
-        parser.error("--workspace와 (--check 또는 --answers·--report)가 필요함")
+    problem = mode_problem(args)
+    if problem:
+        parser.error(problem)
     return args
+
+
+def mode_problem(args: argparse.Namespace) -> str | None:
+    """실행 모드 조합 오류(F-PL-26 project-start 2절). --diagnose·--clone·--check는 서로 배타적이다."""
+    modes = [flag for flag, on in (("--diagnose", args.diagnose), ("--clone", args.clone is not None), ("--check", args.check)) if on]
+    writes = [flag for flag, on in (("--approve", args.approve is not None), ("--report", args.report is not None),
+                                    ("--update-copy", args.update_copy)) if on]
+    if args.workspace is None:
+        return "--workspace가 필요함"
+    if len(modes) > 1:
+        return f"함께 쓸 수 없음: {', '.join(modes)}"
+    if args.clone_url is not None and args.clone is None:
+        return "--clone-url은 --clone과 함께만"
+    if modes and modes[0] in ("--diagnose", "--clone") and writes:
+        return f"{modes[0]}는 쓰기 인자와 함께 쓸 수 없음: {', '.join(writes)}"
+    if modes == ["--clone"] and (args.answers is None or args.clone_url is None):
+        return "--clone에는 --answers와 --clone-url이 필요함"
+    if not modes and args.answers is None:
+        return "--workspace와 (--check·--diagnose 또는 --answers)가 필요함"
+    return None
 
 
 def protected_branches(settings: dict) -> list[str]:
@@ -590,6 +655,7 @@ def prepare(args: argparse.Namespace) -> dict:
     protected = protected_branches(settings)
     host, has_origin = detect_host(docs, settings)
     check_document_repo(docs, settings)
+    selection_or_error(settings)
     return {
         "report": path, "workspace": workspace, "plugin": plugin, "docs": docs, "answers": answers, "names": names,
         "settings": settings, "project_text": project_text, "protected": protected, "host": host, "origin": has_origin,
@@ -646,25 +712,49 @@ def remote_setup(args: argparse.Namespace, run: dict, targets: list[Path], candi
     plan(context, repos, args.approve)
 
 
+def selection_or_error(settings: dict) -> list[str]:
+    try:
+        return guard.push_policy.selection(settings)
+    except guard.push_policy.PolicyError as exc:
+        raise StartError(exc.reason) from None
+
+
+def holds(run: dict) -> dict[Path, list[str]]:
+    """쓰기 전에 정하는 보류(F-PL-24 project-start): 기존 훅 충돌, 원격 준비가 안 된 선택 저장소.
+
+    충돌과 원격 준비 미완료는 파일 생성보다 먼저 판단한다. 보류한 저장소에는 파일·훅·원격 쓰기를 하지 않는다.
+    """
+    workspace, docs, plugin, settings = run["workspace"], run["docs"], run["plugin"], run["settings"]
+    repos = [workspace / name for name in run["names"] if is_git_repo(workspace / name)]
+    held = guard.conflict_holds(repos, plugin, docs / "project.toml")
+    expected = {repo: expected_files(docs, repo, settings) for repo in repos if repo.resolve() != plugin.resolve()}
+    for repo, reasons in guard.selected_holds(run, [r for r in repos if r not in held], expected).items():
+        held[repo] = reasons
+    return held
+
+
 def initialize(args: argparse.Namespace, run: dict, report: list[str]) -> None:
     docs, plugin, settings, project_text = run["docs"], run["plugin"], run["settings"], run["project_text"]
     config = docs / "project.toml"
-    save_file(docs, config, project_text, f"{docs.name}/project.toml", report)
-    config_created = report[-1] == f"만듦 {docs.name}/project.toml"
+    held = holds(run)
+    if docs not in held:
+        save_file(docs, config, project_text, f"{docs.name}/project.toml", report)
+    config_created = report[-1:] == [f"만듦 {docs.name}/project.toml"]
     # 새 설정으로 계획했는데 파일을 만들지 못했다면 멈춘다. 다른 설정을 가리키는 훅이 설치될 수 있다.
-    if project_text and not config_created:
+    if project_text and not config_created and docs not in held:
         report.append("실패 새 project.toml 확인")
         return
-    config_kept = config_created or report[-1] == f"건너뜀 {docs.name}/project.toml"
+    config_kept = config_created or report[-1:] == [f"건너뜀 {docs.name}/project.toml"]
     repos = git_repos(run["workspace"], run["names"], report)
     # 플러그인 복제본은 훅을 제공한다. 과제의 원격 저장소에 반영할 파일을 고를 때는 제외한다.
-    targets = write_targets(repos, plugin)
-    candidates = write_documents(docs, repos, plugin, settings, report)
-    write_copies(docs, plugin, args.update_copy, report, candidates[docs])
+    targets = [repo for repo in write_targets(repos, plugin) if repo not in held]
+    candidates = write_documents(docs, repos, plugin, settings, report, held)
+    if docs not in held:
+        write_copies(docs, plugin, args.update_copy, report, candidates[docs])
     if config_kept:
         candidates[docs].insert(0, "project.toml")
     write_personal(run["answers"], report)
-    connect_hooks(plugin, config, repos, report)
+    connect_hooks(plugin, config, repos, report, held)
     remote_setup(args, run, targets, candidates, report)
     handoff(docs, plugin, repos, settings, report)
 
@@ -707,17 +797,21 @@ def setup_check(args: argparse.Namespace) -> int:
     docs = config.parent
     settings = load_toml(config, "project.toml")
     names = validate_settings(settings)
+    selected = selection_or_error(settings)
     host, _ = detect_host(docs, settings)
-    targets, lines = {}, []
+    targets, lines, guarded = {}, [], []
     for name in names:
         repo = workspace / name
         if repo.resolve() == PLUGIN:
+            # 등록한 플러그인 자체: 안내 파일·원격은 보지 않지만 기존 훅 충돌은 본다(F-PL-24 project-start).
+            guarded += [repo] if is_git_repo(repo) else []
             continue
         if not is_git_repo(repo):
             lines.append(f"셋팅 안 됨 {name}: 폴더 없음")
             continue
         targets[repo] = expected_files(docs, repo, settings)
-    lines += check(not implementation_items(docs, settings), docs, targets, PLUGIN, config, host)
+        guarded.append(repo)
+    lines += check(not implementation_items(docs, settings), docs, targets, PLUGIN, config, host, (guarded, selected))
     if lines != ["셋팅 됨"] and "셋팅 됨" in lines:
         lines.remove("셋팅 됨")
     sys.stdout.write("".join(f"{line}\n" for line in lines))
@@ -751,6 +845,9 @@ def main() -> int:
     try:
         if args.check:
             return setup_check(args)
+        if args.diagnose or args.clone is not None:
+            plugin_root()
+            return (diagnose if args.diagnose else clone).run(args, sys.modules[__name__])
         run, target = start(args)
     except StartError as exc:
         print(str(exc))

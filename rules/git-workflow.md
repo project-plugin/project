@@ -62,6 +62,16 @@ GitLab 계정명은 표의 "계정" 값이다(GitHub에서는 GitHub 계정명).
 - 커밋 전후 author·committer가 [Git 신원 원칙](git-identity.md)과 같은지 확인한다. `하네스`(`[git] identity`)
 - 보호 데이터가 stage되지 않았는지 `git diff --cached --stat`으로 확인한다. `하네스`(`[data]`)
 
+### 검증 푸시 (선택 저장소)
+
+`[git] verified_push_repos`에 넣고 `install.py`로 다시 설치한 저장소만 해당한다. 나머지 저장소는 위 규칙 그대로다. 로컬 훅이 막는 것이고 서버가 막는 것은 아니다. 고른 저장소는 등록 경로(`<workspace>/<저장소>`)의 작업 트리에서만 검증·푸시한다. 다른 위치에 만든 worktree의 푸시는 거절되므로 그 branch는 등록된 작업 트리에서 검증한다.
+
+1. 작업 branch는 `<유형>/<issue 번호>-<계정>`이다. 커밋 첫 줄의 `[#N]`은 branch 번호와 같아야 한다. HEAD 없음이나 detached 상태의 커밋은 받지 않는다. `Merge`·`Revert` 예외는 Git이 실제로 merge·rebase·cherry-pick·revert를 진행 중일 때만 쓴다. `하네스`(commit-msg)
+2. 계획 Markdown에는 issue 주소 한 줄을 두고, 바로 다음 두 줄에 `목표: …`와 `검증: …`을 실제 내용으로 쓴다. 블록은 저장소·번호마다 하나다.
+3. 작업 트리를 깨끗이 한 뒤 `sh <Plugin>/harness/py <Plugin>/harness/verify_push.py --repo <저장소> --plan <계획>`을 실행한다. 처음이거나 `[verify].<저장소>` 명령이 바뀌었으면 exit 2와 함께 명령·실행 위치가 나온다. 확인했으면 `--approve-command '<그 명령>'`을 더해 다시 실행한다. exit 0이면 지금 HEAD의 합격 기록이 남고, 실패·중단하면 그 SHA의 이전 합격은 무효가 된다.
+4. `git push origin HEAD:refs/heads/<현재 branch>`로 보낸다. 받는 쪽은 origin(설치 때와 같은 자격 증명 없는 HTTPS 주소)이고 ref는 현재 branch 하나다. 새 branch이거나 fast-forward여야 하며, 합격 기록과 SHA·계획·명령·작업 트리가 모두 일치해야 한다. 커밋·계획·명령을 바꾸면 3부터 다시 한다. `하네스`(pre-push)
+5. 자격 증명은 origin 주소에 넣지 않는다. 명령별 credential helper를 쓴다(6절 "마스터의 GitLab 쓰기 자격 증명").
+
 ## 5. MR
 
 - 마스터가 여는 워크 패키지 밖 구현 저장소 MR은 [짧은 경로](../milestone/short-path.md)로 QA를 거친다.

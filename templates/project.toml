@@ -52,6 +52,11 @@ protected_branches = ["main", "dev"]
 # identity = "<이름> <이메일>"
 # 담당자(assignee)는 사람마다 달라 여기에 두지 않는다. 개인 설정 ~/.config/project/user.toml (견본 templates/user.toml)
 commit_pattern = '^\[#\d+\] (feat|fix|docs|chore|refactor|test): .+'
+# 검증 푸시 저장소(CP-28·CP-33, 선택): 고른 저장소만 [verify] 명령의 합격 기록이 있는 커밋을 푸시한다.
+# 키가 없거나 []이면 꺼짐. workspace.repos의 이름만, 중복 없이. 위 commit_pattern 견본 그대로·자격 증명 없는 HTTPS origin일 때만.
+# 첫 셋팅(원격 쓰기)을 마친 뒤 넣고 install.py를 다시 돌린다. 절차: rules/git-workflow.md "검증 푸시"
+# 고른 저장소는 등록 경로(workspace/<이름>)의 작업 트리에서만 검증·푸시한다. 다른 위치의 worktree는 거절한다.
+# verified_push_repos = ["<저장소 이름>"]
 # Draft 게이트가 원장을 받을 문서 저장소. 경로 = group/ledger_repo (harness/checks/draft_gate.py)
 ledger_repo = "<문서 저장소 이름>"
 

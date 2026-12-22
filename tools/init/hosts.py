@@ -45,7 +45,7 @@ def adapter_for(host: str) -> Host:
 class Host:
     """Calls one host CLI. Subclasses fill in endpoints and field names."""
 
-    name = cli = mr_word = mr_mark = ""
+    name = cli = mr_word = mr_mark = issue_infix = ""
     token_names: tuple[str, ...] = ()
 
     def __init__(self, host: str):
@@ -105,11 +105,16 @@ class Host:
         status, _ = self.get(self.protection_path(path, branch))
         return {200: "보호됨", 404: "보호 안 됨", 403: "거부"}.get(status, "실패")
 
+    def issue_url(self, path: str, number: int) -> str:
+        """이 저장소 issue의 웹 주소(F-PL-24 project-start 3절 계획 블록 첫 줄). 호스트별 형식은 아래 표 하나."""
+        return f"https://{self.host}/{path}{self.issue_infix}{number}"
+
 
 class GitLab(Host):
     name, cli, mr_word, mr_mark = "GitLab", "glab", "MR", "!"
     token_names = ("GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN")
     number_key = "iid"
+    issue_infix = "/-/issues/"
     @staticmethod
     def project(path: str) -> str:
         return f"projects/{quote(path, safe='')}"
@@ -211,6 +216,7 @@ class GitHub(Host):
     name, cli, mr_word, mr_mark = "GitHub", "gh", "PR", "#"
     token_names = ("GH_TOKEN", "GITHUB_TOKEN")
     number_key = "number"
+    issue_infix = "/issues/"
     def git_data(self, endpoint: str) -> tuple[int, object]:
         # A repository with no commits answers git/ref and git/trees reads with 409: same as not there.
         status, data = self.get(endpoint)

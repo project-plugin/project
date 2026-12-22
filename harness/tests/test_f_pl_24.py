@@ -18,6 +18,9 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import unquote
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fake_cli import make_cli  # noqa: E402
+
 PLUGIN = Path(__file__).resolve().parents[2]
 GROUP = "zzg1/zzg2/zzg3"
 HOST = "zz.example"
@@ -142,13 +145,16 @@ class InitTests(unittest.TestCase):
         self.calls = 0
         self.bin = self.root / "bin"
         self.bin.mkdir()
-        fake = self.bin / "glab"
-        fake.write_text(f"#!{sys.executable}\n{FAKE_GLAB}", encoding="utf-8")
-        fake.chmod(0o755)
+        source = self.root / "fake_glab_source.py"
+        source.write_text(FAKE_GLAB, encoding="utf-8")
+        make_cli(self.bin, "glab", source)  # Windows에서도 실제 glab이 아니라 대역이 불리게 실행 파일로 만든다
         (self.bin / "sitecustomize.py").write_text(INSTALL_TRACE, encoding="utf-8")
         self.env = {
             **os.environ,
             "HOME": str(self.home),
+            "USERPROFILE": str(self.home),  # Windows의 Path.home()은 USERPROFILE을 본다
+            "APPDATA": str(self.home / "AppData"),
+            "GLAB_CONFIG_DIR": str(self.home / "glab"),
             "XDG_CONFIG_HOME": str(self.home / ".config"),
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
             "PYTHONPATH": str(self.bin),
