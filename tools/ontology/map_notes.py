@@ -269,9 +269,18 @@ def path_in(notes, start, end, incoming, scope):
     if end not in parents:
         return []
     path = []
-    while end is not None:
-        path.append(end)
-        end = parents[end]
+    cursor = end
+    while cursor is not None:
+        path.append(cursor)
+        cursor = parents[cursor]
+    # Break shortest-path ties with the declared feature, independently of
+    # traversal direction, input order and incidental API references.
+    if len(path) == 3 and {notes[start]["type"], notes[end]["type"]} == {"work", "code"}:
+        work, code = (start, end) if notes[start]["type"] == "work" else (end, start)
+        features = {i for verb, i in incoming[work] if verb == "구체화한다" and i in scope}
+        implemented = {i for verb, i in notes[code]["links"] if verb == "구현한다"}
+        if shared := features & implemented:
+            path[1] = min(shared)
     return path[::-1]
 
 

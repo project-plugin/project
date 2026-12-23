@@ -316,6 +316,29 @@ class SkillFlowTest(unittest.TestCase):
                 self.apply(mode)
         self.assertEqual(before, self.snapshot())
 
+    def test_work_code_route_prefers_explicit_feature_in_both_directions(self):
+        repo = self.repo("source")
+        self.m["repos"] = [repo]
+        self.m["notes"].append(tracked("api", "api", "work"))
+        for name in ("z-feature", "a-feature"):
+            feature = tracked(name, "feature", "work")
+            feature["links"] = [["구체화한다", "work"]]
+            self.m["notes"].append(feature)
+        links = [["호출한다", "api"], ["구현한다", "z-feature"], ["구현한다", "a-feature"]]
+        repo["files"] = {"src/order.py": dict(id="caller", links=links,
+                                              call_evidence={"api": "return send_order()"})}
+        for _ in range(2):
+            _, graph = notes.load(self.m, {})
+            expected = ["work", "a-feature", "caller"]
+            self.assertEqual(notes.route(graph, "work", "caller"), expected)
+            self.assertEqual(notes.route(graph, "caller", "work"), expected[::-1])
+            self.assertEqual(notes.route(graph, "caller", "api"), ["caller", "api"])
+            links.reverse()
+            self.m["notes"].reverse()
+        links[:] = [["호출한다", "api"]]
+        _, graph = notes.load(self.m, {})
+        self.assertEqual(notes.route(graph, "work", "caller"), ["work", "api", "caller"])
+
     def test_f_pl_28_ac8_map(self):
         paths=[]
         for project in ("p","q"):
