@@ -555,7 +555,10 @@ def colors(t, example, tracked):
         "problem",
     ]:
         attrs = dict(status="승인", approval="approved") if kind == "retro" else {}
-        m["notes"].append(tracked(kind, kind, "work", repo="r01" if kind in ("api", "test") else "", **attrs))
+        note = tracked(kind, kind, "work", repo="r01" if kind in ("api", "test") else "", **attrs)
+        if kind == "decision":
+            note.update(status="채택", approval="approved", links=[["적용한다", "work"]])
+        m["notes"].append(note)
     repos = []
     for num in range(1, 18):
         key = f"r{num:02d}"
@@ -596,9 +599,8 @@ def colors(t, example, tracked):
             )
             rows, palette = output_colors(root)
             t.assertEqual({r[0] for r in rows.values()}, (set(FIXED) - {"unknown"}) | {"code"})
-            missing = [i for i, (kind, _, layers) in rows.items()
-                       if kind in {"code", "test", "api"} and not layers[1]]
-            t.check_map("colors-stable", [label, "missing code/test/api cards"], [], sorted(missing))
+            missing = sorted(i for i, (_, _, layers) in rows.items() if not layers[1])
+            t.check_map("colors-stable", [label, "missing cards"], [], missing)
             errors = {
                 i: deviations(target, layers)
                 for i, (_, target, layers) in rows.items()

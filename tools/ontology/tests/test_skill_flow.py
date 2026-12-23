@@ -209,6 +209,7 @@ class SkillFlowTest(unittest.TestCase):
                        [r["id"] for r in k.query(m,"회의",approved=True)])
         self.check_map("council-decision", "targets", ["work"],
                        [t for v,t in m["notes"][-1]["links"] if v=="적용한다"])
+        self.check_map("council-decision", "approval", "회의 승인", m["notes"][-1]["approval"])
         self.check_map("council-decision", "reason", "중복 입력", m["notes"][-1]["summary"])
         self.check_map("council-decision", "source", ["d2","R1"], k.query(m,"d2","R1"))
         self.check_map("council-decision", "approved-work", ["work","d2"], k.query(m,"work","d2"))
@@ -536,9 +537,10 @@ class SkillFlowTest(unittest.TestCase):
                 for chain in [wanted, wanted[::-1]]:
                     actual = notes.route(ns, chain[0], chain[-1])
                     self.check_map("map-path", project+"/"+chain[0], chain, actual)
-                    self.assertEqual({(e["origin"],e["relation"],e["target"])
-                                      for e in notes.describe(ns, actual)["edges"]},
-                                     {(i+"feature","구체화한다",i), (i+"proof","구현한다",i+"feature")})
+                    edges = notes.describe(ns, actual)["edges"]
+                    self.check_map("map-path", [project, chain[0], "directions"],
+                                   [[i+"feature","구체화한다",i], [i+"proof","구현한다",i+"feature"]],
+                                   sorted([e["origin"],e["relation"],e["target"]] for e in edges))
                 self.assertEqual(notes.route(ns, i, ("b" if i == "a" else "a")+"proof"), [])
             self.assertTrue(all(n[0] == "소속" for n in notes.index(ns)["home"]))
 
