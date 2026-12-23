@@ -1,0 +1,72 @@
+# 업무 하나로 일곱 단계 이어 보기
+
+1.4.0에서 지식 지도를 선택한 과제만 적용한다. 각 단계가 만든 문서를 원본으로 유지한다. GitLab 원장이 진행 상태의 기준이다. 로컬 입력 파일에는 검토한 업무 이름·키·범위와 짧은 설명만 남긴다. 읽기 전용 요청은 find 또는 resolve로 끝낸다. 명령은 Plugin 루트에서 Python 3.11 이상으로 실행한다.
+
+## 최초 준비
+
+1. 과제 설정과 보호 규칙, 저장소별 열람 권한, 지도를 볼 독자와 실제 보관함 루트를 확인한다. `CFG`는 문서 저장소 project.toml, `M`은 Git과 보관함 밖의 과제별 비공개 JSON 파일, `VAULT`는 보관함 루트, `FOLDER`는 보관함 안의 새 상대 폴더다. 다른 과제와 폴더를 공유하지 않는다.
+2. 선택한 등록 저장소마다 `--repo`를 붙인다. 초기화는 새 입력 파일만 만들고 위키를 쓰지 않는다. 기존 v1 보관함에는 [기존 절차](wiki.md)를 적용한다.
+
+```bash
+python3 tools/ontology/knowledge.py init --config "$CFG" --repo docs --repo app --manifest "$M"
+```
+
+3. 생성한 repos의 key는 고정한다. 기본 HEAD가 사용자가 요청한 판본인지 확인하고 해당 저장소의 승인된 SHA로 갱신한다. 로컬 체크아웃이 별도 경로인 경우 권한과 원격 소유자를 확인하고 path와 url, 전체 sha를 명시한다. include는 승인된 상대 경로 목록이다. 예를 들어 `["src/*.py","tests/*.py"]`는 해당 하위 폴더까지 포함한다. 기본은 빈 목록이다. git 기본 체크아웃과 https 원문 주소를 사용한다. 기존 위키·백업·보호 파일·미추적 파일·연결 작업 트리·원시 데이터는 입력에 넣지 않는다. 독자 범위가 일치할 때만 security와 audience를 internal 또는 restricted로 맞추고 authorized를 true로 바꾼다.
+4. 업무의 짧은 설명과 원문 근거를 확보한다. 여러 저장소에서 같은 업무를 다루면 work 하나에 연결한다. 출처가 모호하면 확인된 연결에서 멈춘다. 거래처 이름이나 특정 약어의 뜻을 공통 설정에 가정하지 않는다.
+
+## 단계 간 인계
+
+스킬이 실제 업무 산출물을 썼고 사용자가 지도 갱신을 선택했을 때만 아래 절차로 로컬 입력을 갱신한다. `EVENT`는 해당 과제의 임시 JSON 한 건이다. 완료 후 임시 입력을 보관함이나 공유 저장소에 두지 않는다. stage는 아래 영문 이름을 쓴다.
+
+```json
+{"project":"shop","stage":"brief","note":{"id":"dispatch","type":"work","title":"출고 수량 확인","links":[["소속","home"]]}}
+```
+
+```bash
+python3 tools/ontology/knowledge.py record --manifest "$M" --event "$EVENT"
+```
+
+| 단계 | 보존할 키와 연결 |
+|---|---|
+| init | 최초 준비에서 프로젝트 ID와 저장소 고유 키를 고정한다. 기존 설치를 자동 변환하지 않는다 |
+| brief | work와 requirement를 구분한다. 요구의 requirement는 요청서 고정 키와 R번호를 결합한다. 같은 id로 제목을 바꾸면 이전 이름이 aliases에 남는다 |
+| council | decision에 제안·기각·보류·채택 상태와 source를 둔다. 채택은 approval에 사람과 시점 및 근거 위치를 넣고 적용한다 관계를 대상 업무에만 연결한다 |
+| milestone | package에 slug와 호스트·문서 저장소·번호를 포함한 ledger를 둔다. 조회는 resolve를 사용한다. selected가 비면 선택 전 복원을 보류한다 |
+| design | feature에서 work로 구체화한다 관계를 붙인다. 기능·AC·이슈는 별칭에 둔다. API 명세는 api, 데이터는 data, 시험 정의는 test다 |
+| ontology | 직접 참조는 참조한다로 표시한다. 실제 호출은 구현 심볼과 call_evidence가 확인된 경우에만 호출한다로 기록한다. 명세에는 설계상 호출을 쓴다 |
+| close | 병합을 확인한 뒤 event에 merged를 true로 넣는다. 승인 회고는 retro와 status 승인, approval이 필요하다. 시험 통과에는 run과 tested_sha가 필요하다. 이전 판본 결과를 현재 통과로 복사하지 않는다 |
+
+note는 전체 행으로 갱신한다. 기존 관계·이름·원본 키는 읽고 보존한다. work를 제외한 업무 문서에는 source로 승인된 고정 근거 링크를 넣는다. 예시 입력의 세부 형식은 [합성 시험](../../tools/ontology/tests/test_skill_flow.py)과 같다. 사람이 승인하지 않은 결정의 status를 채택으로 기록하지 않는다.
+
+## 근거 연결과 생성
+
+대상 파일의 제목·기능·구현 관계를 구체화할 때 해당 repo의 files에서 경로를 키로 지정한다. 아래는 app 저장소 예시다. match는 원본에서 한 번만 나타나야 한다. file·symbol 조회 결과를 검토하고 이름만 같은 다른 저장소를 근거로 삼지 않는다.
+
+```json
+{
+  "src/order.py": {
+    "title": "출고 요청 처리",
+    "anchors": [
+      {"id":"quantity-check","type":"code","title":"출고 수량 대조","match":"def check(","aliases":["check"],"links":[["관련된다","dispatch"]]}
+    ]
+  }
+}
+```
+
+```bash
+python3 tools/ontology/knowledge.py preview --manifest "$M" --vault "$VAULT" --folder "$FOLDER"
+python3 tools/ontology/knowledge.py find --manifest "$M" --name dispatch --to quantity-check
+```
+
+- 미리보기는 읽기만 한다. 명시적으로 생성 또는 갱신을 요청한 과제에서만 enabled를 true로 설정한다. 종료 단계의 manifest에는 phase를 close로 기록하고 실제 병합이 확인된 경우만 merged를 true로 둔다. 이후 작업의 병합 전에는 반드시 false로 되돌린다.
+- 폴더 전체에 기존 사용자 노트가 있거나 개인 그래프 색상과 충돌하면 중단한다. 독립된 새 폴더에서 다시 확인한다. 접근 거부는 삭제로 해석하지 않는다. 보관함의 개인 필터와 작업 공간은 변경하지 않는다.
+- 출력에서 미분류·끊긴 근거·권한 문제는 게시 전에 해소한다. 아래 적용 뒤 check에서 changes가 0인지 확인한다. Obsidian에서 업무 지도와 색상 범례를 열고 대표 경로를 양방향으로 검사한다.
+
+```bash
+python3 tools/ontology/knowledge.py apply --manifest "$M" --vault "$VAULT" --folder "$FOLDER"
+python3 tools/ontology/knowledge.py check --manifest "$M" --vault "$VAULT" --folder "$FOLDER"
+```
+
+## 한계
+
+검증은 정적 참조와 사용자가 지정한 근거에 한정된다. 배포·실행 결과와 접근 권한은 별도로 확인한다. 변경된 입력 파일은 검토 후 다시 적용한다. 백그라운드 동기화는 없다. 카드 위치·수동선·개인 Graph 설정은 유지하며 생성된 본문을 수동 편집한 경우에는 충돌로 처리한다. 외부에 내보낼 때는 독자와 권한을 다시 검토한다.

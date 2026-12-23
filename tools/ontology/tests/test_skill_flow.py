@@ -1,0 +1,264 @@
+"""Synthetic acceptance cases. No credentials, customer data or external servers."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import knowledge as k
+import map_notes as notes
+import map_render as paint
+import map_flow as flow
+import map_sources as sources
+
+
+def subject(i, name="출고 수량 확인"):
+    return dict(id=i, title=name, type="work", links=[["소속", "home"]])
+
+
+def event(stage, note, **extra):
+    return dict(stage=stage, project="shop", note=note, **extra)
+
+
+def example():
+    return dict(id="shop", title="출고", repos=[], notes=[subject("work")],
+                security="internal", audience="internal", authorized=True, enabled=True, protected=[])
+
+
+def tracked(i, kind, target, **extra):
+    return dict(id=i, type=kind, title=i, source="https://example.invalid/docs/"+i,
+                links=[["관련된다", target]], **extra)
+
+
+class SkillFlowTest(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name).resolve()
+        self.m = example()
+        self.out = self.root / "map"
+
+    def apply(self, mode="apply"):
+        return k.run(self.m, self.root, "map", mode)
+
+    def snapshot(self):
+        return {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+
+    def repo(self, name):
+        path = self.root/name
+        path.mkdir()
+        def git(*cmd):
+            return subprocess.check_output(["git", "-C", path, *cmd], text=True).strip()
+        git("init", "-q")
+        (path/"src").mkdir()
+        (path/"src/order.py").write_text("def check():\n    return True\n")
+        (path/"backup").mkdir()
+        (path/"backup/old.py").write_text("def deprecated(): pass\n")
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "-c", "commit.gpgSign=false", "commit", "-qm", "sample")
+        return dict(key=name, name=name, path=str(path), sha=git("rev-parse", "HEAD"),
+                    url="https://example.invalid/team/"+name, include=["*.py"])
+
+    def test_f_pl_28_ac1_init(self):
+        self.m["enabled"] = False
+        self.assertEqual(self.apply()["applied"], 0)
+        self.assertFalse(self.snapshot())
+        self.m["enabled"] = True
+        self.assertGreater(self.apply("preview")["changes"], 0)
+        self.assertFalse(self.snapshot())
+        self.assertGreater(self.apply()["applied"], 0)
+        (self.root/"private.md").write_text("manual")
+        before = self.snapshot()
+        self.assertEqual(self.apply()["applied"], 0)
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual(len(list(self.out.rglob("업무 지도.md"))), 1)
+        (self.out/"업무 지도.md").write_text("edited")
+        with self.assertRaises(ValueError):
+            self.apply()
+        self.assertEqual((self.out/"업무 지도.md").read_text(), "edited")
+
+    def test_f_pl_28_ac2_brief(self):
+        m=example()
+        for i in "AB":
+            r=tracked(i,"requirement","work",requirement=i+"/R1")
+            r.update(title="출고 확인", aliases=["수량을 확인한다" if i=="A" else "날짜를 확인한다"])
+            m=flow.transfer(m,event("brief",r))
+        m=flow.transfer(m,event("brief",dict(m["notes"][1],title="출고 수량을 확인한다")))
+        self.assertEqual(len(k.query(m,"출고 확인")),2)
+        for name in ["A/R1","출고 수량을 확인한다","수량을 확인한다","A"]:
+            self.assertEqual(k.query(m,name)[0]["id"],"A")
+
+    def test_f_pl_28_ac3_council(self):
+        m=example()
+        m["notes"].extend([subject("other"), tracked("R1","requirement","work")])
+        m["notes"][1]["links"].append(["요구를 충족한다","R1"])
+        for i,status in enumerate(["제안","기각","채택"]):
+            r=tracked("d"+str(i),"decision","work",status=status,approval="회의 승인" if i==2 else "")
+            r.update(links=[["적용한다","work"],["판단 근거로 삼는다","R1"]],aliases=["회의"])
+            m=flow.transfer(m,event("council",r))
+        self.assertEqual(len(k.query(m,"회의")),3)
+        self.assertEqual([x["id"] for x in k.query(m,"회의",approved=True)],["d2"])
+        self.assertEqual([t for verb,t in m["notes"][-1]["links"] if verb=="적용한다"],["work"])
+        m["notes"][-1]["approval"]=""
+        with self.assertRaises(ValueError):
+            k.query(m,"회의",approved=True)
+
+    def test_f_pl_28_ac4_milestone(self):
+        m=example()
+        for i in "ab":
+            row=tracked("pkg-"+i,"package","work",slug="ship-"+i,ledger="team/docs#"+i)
+            row["title"]="출고 확인"
+            m=flow.transfer(m,event("milestone",row))
+        self.assertIsNone(flow.resolve([m],"출고 확인")["selected"])
+        other=dict(m,id="other")
+        self.assertIsNone(flow.resolve([m,other],"ship-a")["selected"])
+        self.assertEqual(flow.resolve([m,other],"ship-a","shop")["selected"][1],"team/docs#a")
+        renamed=flow.transfer(m,event("milestone",dict(row,title="새 이름")))
+        self.assertEqual(flow.resolve([renamed],"새 이름"),flow.resolve([m],"ship-b"))
+        with self.assertRaises(ValueError):
+            flow.transfer(m,event("milestone",dict(row,slug="bad-change")))
+
+    def test_f_pl_28_ac5_design(self):
+        m=example()
+        for i in "ab":
+            repo=self.repo(i)
+            feature=tracked("feature-"+i,"feature","work",aliases=[i+"#7",i+"-AC1"])
+            feature["links"]=[["구체화한다","work"]]
+            m=flow.transfer(m,event("design",feature))
+            repo["files"]={"src/order.py":{"id":"code-"+i,"links":[["구현한다",feature["id"]]]}}
+            m["repos"].append(repo)
+        p,graph=notes.load(m,{})
+        self.assertEqual(len(notes.lookup(graph,"check")),2)
+        for i in "ab":
+            target="code-"+i
+            self.assertIn("/"+i+"/-/blob/",graph[target]["source"])
+            self.assertEqual(k.query(m,i+"-AC1",target),["feature-"+i,target])
+            self.assertEqual(k.query(m,target,i+"#7"),[target,"feature-"+i])
+        graph["code-a"]["links"].append(["호출한다","code-b"])
+        with self.assertRaises(ValueError):
+            notes.validate(graph,p["repos"])
+
+    def test_f_pl_28_ac6_links(self):
+        repo=self.repo("a")
+        self.m["repos"]=[repo]
+        self.assertEqual([x[0] for x in sources.inventory(repo,[])],["src/order.py"])
+        repo["include"]=["backup/*"]
+        with self.assertRaises(ValueError):
+            list(sources.read_snapshot(repo,[]))
+        repo["include"]=["*.py"]
+        self.apply()
+        self.apply("check")
+        (self.out/"unmanaged.md").touch()
+        with self.assertRaises(ValueError):
+            self.apply("check")
+        for extra in [subject("work"),dict(subject("bad"),links=[["소속","missing"]]),
+                      dict(subject("bad"),links=[["구현한다","work"]]),
+                      dict(subject("bad"),links=[]),dict(subject("bad"),type="feature")]:
+            with self.subTest(row=extra),self.assertRaises(ValueError):
+                notes.load(dict(example(),notes=[subject("work"),extra]),{})
+        notes.load(dict(example(),notes=[]),{})
+
+    def test_f_pl_28_ac7_colors(self):
+        repos={str(i):"repo"+str(i) for i in range(15)}
+        first=paint._palette(repos,{})
+        self.assertEqual(len(set(first.values())),15)
+        self.assertEqual(first,paint._palette(dict(reversed(repos.items())),{}))
+        more=paint._palette(dict(repos,new="next",extra="end"),first)
+        self.assertEqual(len(set(more.values())),17)
+        self.assertTrue(first.items() <= more.items())
+        self.assertIn(next(paint._wheel()),more.values())
+        with self.assertRaisesRegex(ValueError,"미리보기"):
+            paint._palette(repos,dict(first,other=first["0"]))
+        repo=self.repo("one")
+        self.m["repos"]=[repo]
+        self.m["notes"].extend([tracked("sample","test","work",repo="one"),
+                                tracked("api","api","work",repo="one")])
+        prior={"colorGroups":[paint_rule("other/"),paint_rule("independent/")],"search":"private"}
+        saved=deepcopy(prior)
+        ns,fs,state,cfg=k.build(self.m,{},"map/",prior)
+        self.assertEqual(prior,saved)
+        self.assertEqual(cfg["colorGroups"][:2],saved["colorGroups"])
+        self.assertEqual(cfg["search"],"private")
+        for i,c in [("sample","#EE70A6"),("api","#F08B36")]:
+            self.assertEqual(c,state["colors"][i])
+            self.assertEqual(c,paint.first_color(cfg["colorGroups"],state["paths"][i]))
+            self.assertIn(c,fs[paint.LEGEND])
+            self.assertNotEqual(c,state["palette"]["one"])
+        with self.assertRaisesRegex(ValueError,"미리보기"):
+            paint.merge_graph({"colorGroups":[paint_rule("map/")]},state)
+        self.m["notes"].append(tracked("u","unknown","work"))
+        self.assertEqual(self.apply("preview")["unknown"],1)
+        with self.assertRaises(ValueError):
+            self.apply()
+
+    def test_f_pl_28_ac8_map(self):
+        paths=[]
+        for project in ("p","q"):
+            m=dict(example(),id=project)
+            for i in "ab":
+                m["notes"].extend([subject(i),tracked(i+"feature","feature",i),tracked(i+"proof","design",i+"feature")])
+            ns,files,state,_=k.build(m,{},"map/",{})
+            for i in "ab":
+                wanted=[i,i+"feature",i+"proof"]
+                for chain in [wanted,wanted[::-1]]:
+                    paths.append(notes.route(ns,chain[0],chain[-1]))
+                    self.assertEqual(paths[-1],chain)
+                self.assertEqual(notes.route(ns,i,("b" if i=="a" else "a")+"proof"),[])
+            self.assertTrue(all(n[0]=="소속" for n in notes.index(ns)["home"]))
+            board=json.loads(files[state["maps"]["home"]])
+            cards=[c for c in board["nodes"] if c["type"]=="file"]
+            self.assertFalse(any(paint._overlaps(a,b) for idx,a in enumerate(cards) for b in cards[idx+1:]))
+            cards[0]["file"]="not-found.md"
+            with self.assertRaises(ValueError):
+                k.verify_canvas({"x.canvas":json.dumps(board)},"map/")
+        self.assertEqual(len(paths),8)
+
+    def test_f_pl_28_ac9_close(self):
+        self.m["notes"].append(subject("untouched","다른 업무"))
+        self.apply()
+        before=(self.out/"업무/다른 업무.md").read_bytes()
+        self.m.update(phase="close",merged=False)
+        self.m["notes"][0]["summary"]="변경"
+        self.assertEqual(self.apply()["applied"],0)
+        retro=tracked("accepted","retro","work",status="승인",approval="승인 근거")
+        self.m=flow.transfer(self.m,event("close",retro,merged=True))
+        self.m.update(merged=True)
+        self.m["notes"].extend([tracked("pending","retro","work"),
+                                tracked("past","test","work",run="old",tested_sha="old",status="통과")])
+        self.assertGreater(self.apply()["applied"],0)
+        self.assertEqual(self.apply()["applied"],0)
+        self.assertEqual(before,(self.out/"업무/다른 업무.md").read_bytes())
+        ns=notes.load(self.m,{})[1]
+        self.assertIn("accepted",ns)
+        self.assertNotIn("pending",ns)
+        self.assertIn("현재 미확인",ns["past"]["status"])
+
+    def test_f_pl_28_ac10_restore(self):
+        self.apply()
+        before=self.snapshot()
+        for extra in [dict(authorized=False),dict(audience="public"),dict(protected=["map/*"])]:
+            with self.assertRaises(ValueError):
+                k.run(dict(self.m,**extra),self.root,"map","apply")
+            self.assertEqual(before,self.snapshot())
+        calls=[]
+        original=k.replace
+        def fail(path,data):
+            original(path,data)
+            calls.append(path)
+            if len(calls)==2:
+                self.assertNotEqual(before,self.snapshot())
+                raise OSError("injected")
+        self.m["notes"].append(subject("added","새 업무"))
+        with patch.object(k,"replace",fail),self.assertRaises(OSError):
+            self.apply()
+        self.assertGreaterEqual(len(calls),4)
+        self.assertEqual(before,self.snapshot())
+
+
+def paint_rule(path):
+    return {"query":f'path:"{path}"',"color":{"a":1,"rgb":1}}
