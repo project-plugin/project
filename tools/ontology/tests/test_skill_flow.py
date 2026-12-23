@@ -316,7 +316,7 @@ class SkillFlowTest(unittest.TestCase):
                 self.apply(mode)
         self.assertEqual(before, self.snapshot())
 
-    def test_work_code_route_prefers_explicit_feature_in_both_directions(self):
+    def check_competing_routes(self):
         repo = self.repo("source")
         self.m["repos"] = [repo]
         self.m["notes"].append(tracked("api", "api", "work"))
@@ -330,8 +330,10 @@ class SkillFlowTest(unittest.TestCase):
         for _ in range(2):
             _, graph = notes.load(self.m, {})
             expected = ["work", "a-feature", "caller"]
-            self.assertEqual(notes.route(graph, "work", "caller"), expected)
-            self.assertEqual(notes.route(graph, "caller", "work"), expected[::-1])
+            for path in (expected, expected[::-1]):
+                actual = notes.route(graph, path[0], path[-1])
+                print("map-path", json.dumps(dict(expected=path, actual=actual)))
+                self.assertEqual(actual, path)
             self.assertEqual(notes.route(graph, "caller", "api"), ["caller", "api"])
             links.reverse()
             self.m["notes"].reverse()
@@ -340,6 +342,7 @@ class SkillFlowTest(unittest.TestCase):
         self.assertEqual(notes.route(graph, "work", "caller"), ["work", "api", "caller"])
 
     def test_f_pl_28_ac8_map(self):
+        self.check_competing_routes()
         paths=[]
         for project in ("p","q"):
             m=dict(example(),id=project)
