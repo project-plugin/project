@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from map_sources import InputError
+from map_notes import adjacency, work_ids
 from colorsys import hls_to_rgb
 from itertools import chain
 import json
@@ -144,20 +145,8 @@ def merge_graph(settings: dict, state: dict, previous: dict | None = None) -> di
     return {**settings, "colorGroups": groups}
 
 
-def _work_ids(root, notes, adjacent):
-    # 공유 요구에서 다른 업무의 결정으로, 공유 구현에서 다른 기능으로 건너가지 않는다.
-    direct = {k for k in adjacent[root] if notes[k]["type"] not in {"project", "repo", "work"}}
-    features = {k for k in direct if notes[k]["type"] == "feature"}
-    related = {k for f in features for k in adjacent[f]
-               if notes[k]["type"] in {"code", "test", "design", "api", "data"}}
-    implementations = {k for k in direct | related if notes[k]["type"] == "code"}
-    evidence = {k for i in implementations for k in adjacent[i]
-                if notes[k]["type"] in {"test", "api", "data", "problem", "retro"}}
-    return {root} | direct | related | evidence
-
-
 def _views(notes):
-    adjacent = defaultdict(set)
+    adjacent = adjacency(notes)
     owners = defaultdict(set)
     overview = set()
     for key, note in notes.items():
@@ -165,15 +154,12 @@ def _views(notes):
             overview.add(key)
         if note.get("repo"):
             owners[note["repo"]].add(key)
-        for _, target in note["links"]:
-            adjacent[key].add(target)
-            adjacent[target].add(key)
     yield "home", "지도/과제 개요.canvas", overview
     for key in sorted(overview - {"home"}):
         note = notes[key]
         name = PurePosixPath(note["path"]).stem
         if note["type"] == "work":
-            yield key, f"지도/업무 · {name}.canvas", _work_ids(key, notes, adjacent)
+            yield key, f"지도/업무 · {name}.canvas", work_ids(key, notes, adjacent)
         else:
             repo = key.removeprefix("repo-")
             yield key, f"지도/저장소 · {name}.canvas", (owners[repo] - {"home"}) | {key}

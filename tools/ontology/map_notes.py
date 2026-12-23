@@ -8,7 +8,7 @@ import re
 from unicodedata import normalize
 from urllib.parse import quote
 
-from map_sources import ID, collect, key, require
+from map_sources import ID, InputError, collect, key, require
 from map_flow import access
 
 FOLDERS = dict(project="", repo="저장소", module="모듈", work="업무", requirement="요구",
@@ -59,24 +59,26 @@ def position(notes, repos):
         n["aliases"] = sorted(set(n["aliases"]) - {n["title"]})
 
 
-def decision_status(n):
+def decision_status(n, versions):
     if n["type"] in ("decision", "retro") and n.get("status") in ("채택", "승인"):
         require(n.get("approval") and n.get("source"), "approval evidence required")
     if n["type"] == "test" and n.get("status") == "통과":
         require(n.get("run") and n.get("tested_sha"), "run evidence required")
-        if n["tested_sha"] not in n.get("source", "").split("/"):
+        if (versions.get(n.get("repo"), {}).get("sha") != n["tested_sha"]
+                or not n.get("source", "").startswith(versions[n["repo"]]["base"])):
             n["status"] = "과거 통과 · 현재 미확인"
 
 
 def add(notes, item, previous):
     ident = item["id"]
-    require(ID.fullmatch(ident) and ident not in notes, "duplicate or invalid ID")
+    require(ID.fullmatch(ident), "invalid note ID")
+    require(ident not in notes, f"duplicate ID · {ident}")
     name = title(item["title"])
     old = previous.get("names", {}).get(ident, [])
     aliases = [a for a in dict.fromkeys([*item.get("aliases", []), *old]) if a and a != name]
     notes[ident] = {
         "repo": "", "links": [], "status": "미확인", **item, "title": name, "aliases": aliases}
-    decision_status(notes[ident])
+
 
 
 def connect(notes, node, rid, previous):
@@ -99,6 +101,7 @@ def load(manifest, previous):
     require(ID.fullmatch(project["id"]) and previous.get("project", project["id"]) == project["id"])
     access(manifest)
     notes, repos = {}, {}
+    stats = {"excluded": 0}
     add(notes, dict(id="home", type="project", title=project["title"], status="업무 지도"), previous)
     for repo in manifest["repos"]:
         rid = repo["key"]
@@ -106,18 +109,23 @@ def load(manifest, previous):
         repos[rid] = title(repo["name"])
         add(notes, dict(id="repo-"+rid, type="repo", title=repo["name"], repo=rid,
                         links=[["소속", "home"]], status="판본 "+repo["sha"][:8]), previous)
-        for node in collect(repo, manifest["protected"]):
+        for node in collect(repo, manifest["protected"], stats):
             connect(notes, node, rid, previous)
     for row in manifest.get("notes", []):
-        require(not row.get("call_evidence") and row["type"] != "code", "use pinned code for calls")
+        require(not any(row.get(k) for k in ("call_evidence", "_imports", "file")) and row["type"] != "code",
+                "use pinned source files for implementation evidence")
         if row["type"] == "retro" and row.get("status") != "승인":
             continue
         add(notes, row, previous)
     require(len({n.casefold() for n in repos.values()}) == len(repos), "repository display name collision")
+    versions = {r["key"]: {"sha": r["sha"], "base": r["url"].rstrip("/")+"/-/blob/"+r["sha"]+"/"}
+                for r in manifest["repos"]}
+    for item in notes.values():
+        decision_status(item, versions)
     disambiguate(notes, repos)
     validate(notes, repos)
     position(notes, repos)
-    return dict(project, repos=repos), notes
+    return dict(project, repos=repos, **stats), notes
 
 
 def disambiguate(notes, repos):
@@ -161,9 +169,12 @@ def edge_ok(a, verb, b):
 def index(notes):
     incoming = defaultdict(list)
     for ident, n in notes.items():
-        for verb, target in n["links"]:
-            require(target in notes and target != ident, "broken link")
-            edge_ok(n, verb, notes[target])
+        for i, (verb, target) in enumerate(n["links"], 1):
+            try:
+                require(target in notes and target != ident, "broken link")
+                edge_ok(n, verb, notes[target])
+            except InputError as exc:
+                raise InputError(f"{exc} · {ident} · relation {i}") from None
             incoming[target].append((verb, ident))
     return incoming
 
@@ -174,30 +185,49 @@ def validate(notes, repos):
     for ident, n in notes.items():
         require(n["type"] in FOLDERS and (not n["repo"] or n["repo"] in repos))
         if n["type"] not in ("project", "repo", "module", "work"):
-            require(n.get("source"), "missing evidence")
+            require(re.fullmatch(r"https://[\w.:-]+/[^\s?()]+", n.get("source") or ""),
+                    f"missing evidence or unsupported URL · {ident}")
         if n["type"] == "code":
             require(n["repo"] in repos and n.get("file"), "missing repository")
         if len(notes) > 1:
-            require(n["links"] or incoming[ident], "isolated note")
-    require(len(walk(notes, "home", incoming)) == len(notes), "disconnected component")
+            require(n["links"] or incoming[ident], f"isolated note · {ident}")
+    unreachable = notes.keys() - walk(notes, "home", incoming).keys()
+    if unreachable:
+        raise InputError("disconnected component · " + min(unreachable))
 
 
-def permitted(notes, start, here, verb, other):
-    if verb == "소속" or notes[other]["type"] in {"project", "repo", "module"}:
-        return False
-    if notes[start]["type"] == "work" and notes[other]["type"] == "decision":
-        return here == start and verb == "적용한다"
-    if notes[start]["type"] == "decision" and notes[other]["type"] == "work":
-        return here == start and verb == "적용한다"
-    return True
+def work_ids(root, notes, adjacent):
+    """Never expand a shared requirement, decision, package or another work into its neighbours."""
+    direct = {k for k in adjacent[root] if notes[k]["type"] not in {"project", "repo", "work"}}
+    for k in list(direct):
+        if notes[k]["type"] == "decision" and not any(
+                v == "적용한다" and dest == root for v, dest in notes[k]["links"]):
+            direct.remove(k)
+    bridges = {k for k in direct if notes[k]["type"] in {"feature", "data", "api"}}
+    related = {k for f in bridges for k in adjacent[f]
+               if notes[k]["type"] in {"code", "test", "design", "api", "data"}}
+    implementations = {k for k in direct | related if notes[k]["type"] == "code"}
+    evidence = {k for i in implementations for k in adjacent[i]
+                if notes[k]["type"] in {"test", "api", "data", "problem", "retro"}}
+    return {root} | direct | related | evidence
 
 
-def walk(notes, start, incoming, evidence_only=False):
+def adjacency(notes):
+    adjacent = defaultdict(set)
+    for ident, note in notes.items():
+        for verb, target in note["links"]:
+            if verb != "소속":
+                adjacent[ident].add(target)
+                adjacent[target].add(ident)
+    return adjacent
+
+
+def walk(notes, start, incoming, scope=None):
     queue, seen = deque([start]), {start: None}
     while queue:
         here = queue.popleft()
         for verb, other in [*notes[here]["links"], *incoming[here]]:
-            if other in seen or (evidence_only and not permitted(notes, start, here, verb, other)):
+            if other in seen or (scope is not None and (verb == "소속" or other not in scope)):
                 continue
             seen[other] = here
             queue.append(other)
@@ -224,7 +254,18 @@ def describe(notes, path):
 
 
 def route(notes, start, end):
-    parents = walk(notes, start, index(notes), True)
+    adjacent = adjacency(notes)
+    incoming = index(notes)
+    scopes = (work_ids(k, notes, adjacent) for k, n in notes.items() if n["type"] == "work")
+    paths = [path_in(notes, start, end, incoming, scope)
+             for scope in scopes if start in scope and end in scope]
+    if end in adjacent[start] and not paths and "work" not in {notes[start]["type"], notes[end]["type"]}:
+        return [start, end]
+    return min(filter(bool, paths), key=len, default=[])
+
+
+def path_in(notes, start, end, incoming, scope):
+    parents = walk(notes, start, incoming, scope)
     if end not in parents:
         return []
     path = []
@@ -239,6 +280,22 @@ def link(src, dest, label):
     return f'[{label}]({quote(relative)})'
 
 
+def evidence_level(node, verb, other):
+    if verb == "소속":
+        return "확인"
+    if node["type"] == "decision" and node.get("status") != "채택":
+        return "후보"
+    if node.get("status") in {"미확인", "실행 미확인", "과거 통과 · 현재 미확인"}:
+        return "미확인"
+    if verb in {"사용한다", "생성한다", "설계상 호출"}:
+        return "후보"
+    if verb == "참조한다" and other not in node.get("_imports", []):
+        return "후보"
+    if not (node.get("file") and re.search(r"/-/blob/[0-9a-f]{40}/.+#L[0-9]+$", node.get("source", ""))):
+        return "후보"
+    return "확인"
+
+
 def relations(notes, ident, inputs):
     node = notes[ident]
     if node["links"]:
@@ -249,9 +306,7 @@ def relations(notes, ident, inputs):
         src = node.get("call_evidence", {}).get(other) if verb == "호출한다" else node.get("source")
         src = src or target.get("source")
         where = f"[원문]({src})" if src else "지도 등록 정보"
-        level = "확인" if src and verb not in {"설계상 호출", "참조한다"} else "후보"
-        if verb == "소속" or (verb == "참조한다" and node.get("file")):
-            level = "확인"
+        level = evidence_level(node, verb, other)
         yield f"- {verb} → {label} · {where} · {level}"
     # Derived navigation, never a second editable relationship or reverse assertion.
     if inputs[ident]:
@@ -267,7 +322,7 @@ def markdown(project, notes, state, old, security):
     state["names"], state["versions"] = {}, {}
     for ident, n in notes.items():
         state["names"][ident] = [n["title"], *n["aliases"]]
-        props = {k: v for k, v in n.items() if k not in ("summary", "links", "path", "repo") and v}
+        props = {k: v for k, v in n.items() if k not in ("summary", "links", "path", "repo", "_imports") and v}
         props.update(schema=2, project=project["id"], security=security, repo_id=n["repo"])
         body = ["# "+n["title"], "", (FOLDERS[n["type"]] or "프로젝트") + " · " + n["status"], ""]
         if n.get("summary"):

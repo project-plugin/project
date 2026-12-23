@@ -56,7 +56,7 @@ def allowed(name, globs):
                 or re.search(r"(?:^|[/._-])(?:secret|backup|password|credential|token|private|백업)(?:[/._-]|$)", name, re.I))
 
 
-def inventory(repo, globs):
+def inventory(repo, globs, stats=None):
     root = safe_dir(repo["path"])
     require(plain(root / ".git") and (root / ".git").is_dir(), "use a registered checkout")
     require(git(root,"remote","get-url","origin").decode().strip().removesuffix(".git") ==
@@ -75,10 +75,12 @@ def inventory(repo, globs):
         if allowed(name, globs):
             _, _, oid, size = header.split()
             yield safe_relative(name), oid.decode(), int(size)
+        elif stats is not None:
+            stats["excluded"] += 1
 
 
-def read_snapshot(repo, globs):
-    entries = list(inventory(repo, globs))
+def read_snapshot(repo, globs, stats=None):
+    entries = list(inventory(repo, globs, stats))
     sizes = [size for _, _, size in entries]
     require(0 < len(sizes) <= 3000 and max(sizes) <= LIMIT and sum(sizes) <= 50 * LIMIT,
             "empty selection or snapshot budget exceeded")
@@ -92,7 +94,11 @@ def read_snapshot(repo, globs):
             require(proc.stdout.readline().split() == [oid.encode(), b"blob", str(size).encode()])
             data = proc.stdout.read(size)
             require(len(data) == size and proc.stdout.read(1) == b"\n")
-            yield name, data.decode("utf-8-sig")
+            try:
+                text = data.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                raise InputError(f"source must be UTF-8 · {repo['key']} · {name}") from None
+            yield name, text
         proc.stdin.close()
         require(proc.wait(timeout=20) == 0)
 
@@ -185,9 +191,9 @@ def anchors(repo, path, text, parent):
                    links=[*item.get("links", []), ["소속", parent]])
 
 
-def collect(repo, globs):
+def collect(repo, globs, stats=None):
     seen, records = set(), []
-    for path, text in read_snapshot(repo, globs):
+    for path, text in read_snapshot(repo, globs, stats):
         seen.add(path)
         row = entry(repo, path, text)
         row["_refs"] = set(candidates(path, text))
@@ -245,4 +251,5 @@ def cross_reference(records):
     for row in records:
         targets = {paths[n] for n in row.pop("_refs", []) if n in paths}
         targets.difference_update([row["id"], *(k for _,k in row["links"])])
+        row["_imports"] = sorted(targets)
         row["links"].extend(["참조한다", target] for target in sorted(targets))

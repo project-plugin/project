@@ -118,8 +118,8 @@ class SkillFlowTest(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
         self.assertEqual(len(list(self.out.rglob("업무 지도.md"))), 1)
         (self.out/"업무 지도.md").write_text("edited")
-        with self.assertRaises(ValueError):
-            self.apply()
+        with self.assertRaisesRegex(ValueError,"업무 지도.md"):
+            self.apply("preview")
         self.assertEqual((self.out/"업무 지도.md").read_text(), "edited")
 
     def test_read_scope(self):
@@ -147,7 +147,7 @@ class SkillFlowTest(unittest.TestCase):
         self.apply()
         path = self.out/"지도/과제 개요.canvas"
         data = json.loads(path.read_bytes())
-        path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+        path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
         self.assertEqual(self.apply("check")["changes"], 0)
         next(n for n in data["nodes"] if n["type"] == "file")["x"] -= 600
         path.write_text(json.dumps(data))
@@ -176,6 +176,11 @@ class SkillFlowTest(unittest.TestCase):
         self.assertEqual(len(k.query(m,"회의")),3)
         self.assertEqual([x["id"] for x in k.query(m,"회의",approved=True)],["d2"])
         self.assertEqual([t for verb,t in m["notes"][-1]["links"] if verb=="적용한다"],["work"])
+        m["notes"].insert(1, dict(tracked("f-other","feature","other"),links=[["구체화한다","other"]]))
+        self.assertEqual(k.query(m, "f-other", "d2"), [])
+        self.assertEqual(k.query(m, "d2", "f-other"), [])
+        ns, files, _, _ = k.build(m, {}, "map/", {})
+        self.assertIn("· 후보", next(x for x in files[ns["d0"]["path"]].splitlines() if "적용한다" in x))
         self.assertEqual(k.query(m,"other","d2"), [])
         self.assertEqual(k.query(m,"d2","other"), [])
         self.assertEqual(k.query(m,"work","d2", details=True)["edges"],
@@ -317,7 +322,17 @@ class SkillFlowTest(unittest.TestCase):
             m=dict(example(),id=project)
             for i in "ab":
                 m["notes"].extend([subject(i),tracked(i+"feature","feature",i),tracked(i+"proof","design",i+"feature")])
+            m["notes"].append(tracked("r1", "requirement", "a"))
+            m["notes"].append(dict(tracked("d", "decision", "a", status="채택", approval="ok"),
+                                   links=[["적용한다","a"],["판단 근거로 삼는다","r1"]]))
+            for row in m["notes"]:
+                if row["id"] in {"a","b"}:
+                    row["links"].append(["요구를 충족한다","r1"])
             ns,files,state,_=k.build(m,{},"map/",{})
+            self.assertEqual(notes.route(ns, "bfeature", "d"), [])
+            self.assertEqual(notes.route(ns, "d", "bproof"), [])
+            self.assertEqual(notes.route(ns, "a", "d"), ["a","d"])
+            self.assertNotIn("d", {card["id"] for card in json.loads(files[state["maps"]["b"]])["nodes"]})
             for i in "ab":
                 wanted=[i,i+"feature",i+"proof"]
                 for chain in [wanted,wanted[::-1]]:
@@ -352,6 +367,31 @@ class SkillFlowTest(unittest.TestCase):
         self.assertIn("accepted",ns)
         self.assertNotIn("pending",ns)
         self.assertIn("현재 미확인",ns["past"]["status"])
+
+    def test_diagnostics_and_evidence_levels(self):
+        repo = self.repo("source")
+        repo["files"] = {"src/order.py":dict(id="reader", links=[["사용한다","data"]])}
+        self.m["repos"] = [repo]
+        self.m["notes"].extend([tracked("data","data","work"), tracked("test","test","reader")])
+        ns, files, state, _ = k.build(self.m, {}, "map/", {})
+        self.assertIn("· 후보", next(x for x in files[ns["reader"]["path"]].splitlines() if "사용한다" in x))
+        self.assertIn("· 미확인", next(x for x in files[ns["test"]["path"]].splitlines() if "참조한다" in x))
+        self.assertEqual(state["excluded"], 1)
+        self.m["notes"][-1]["links"] = [["구현한다", "reader"]]
+        with self.assertRaisesRegex(ValueError, "wrong relation direction · test · relation 1"):
+            notes.load(self.m, {})
+
+    def test_test_result_tracks_repo_revision(self):
+        repo = self.repo("service")
+        self.m["repos"] = [repo]
+        item = tracked("run","test","work",repo="service",run="run-1",tested_sha=repo["sha"],status="통과")
+        item["source"] = sources.source(repo, "src/order.py", 1)
+        self.m["notes"].append(item)
+        self.assertEqual(notes.load(self.m,{})[1]["run"]["status"],"통과")
+        subprocess.run(["git","-C",repo["path"],"-c","user.name=Test","-c","user.email=test@example.invalid",
+                        "-c","commit.gpgSign=false","commit","--allow-empty","-qm","next"], check=True)
+        repo["sha"] = sources.git(Path(repo["path"]), "rev-parse", "HEAD").decode().strip()
+        self.assertIn("현재 미확인", notes.load(self.m,{})[1]["run"]["status"])
 
     def test_f_pl_28_ac10_restore(self):
         self.apply()

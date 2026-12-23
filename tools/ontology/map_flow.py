@@ -18,7 +18,7 @@ def bootstrap(config):
     require(plain(config))
     cfg = tomllib.loads(config.read_text(encoding="utf-8-sig"))
     globs, _ = data_rules(cfg)
-    require(globs is not None and root.name == cfg["git"]["ledger_repo"])
+    require(globs is not None and root.name == cfg["git"]["ledger_repo"], "check ledger_repo and data rules")
     ident = cfg["project"]["name"]
     require(ID.fullmatch(ident))
     return dict(id=ident, title=cfg["project"].get("title", ident), enabled=False,
@@ -31,13 +31,15 @@ def register(config, names):
     manifest = bootstrap(config)
     cfg = tomllib.loads(config.read_text(encoding="utf-8-sig"))
     for name in names:
-        require(ID.fullmatch(name) and name in cfg["workspace"]["repos"] and name != "ontology")
+        require(ID.fullmatch(name) and name in cfg["workspace"]["repos"] and name != "ontology",
+                "unregistered repository · check workspace.repos")
         path = safe_dir(config.absolute().parent.parent / name)
         require(plain(path / ".git") and (path / ".git").is_dir())
         url = git(path, "remote", "get-url", "origin").decode().strip().removesuffix(".git")
         parts = urlsplit(url)
         require(parts.scheme == "https" and parts.hostname == cfg["git"]["host"]
-                and not (parts.username or parts.password or parts.query or parts.fragment))
+                and not (parts.username or parts.password or parts.query or parts.fragment),
+                f"expected HTTPS origin without credentials on configured host · {name}")
         sha = git(path, "rev-parse", "HEAD").decode().strip()
         manifest["repos"].append(dict(key=key(url), name=name, path=str(path), sha=sha, url=url,
                                      include=[], files={}))

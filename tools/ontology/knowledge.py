@@ -29,7 +29,8 @@ def digest(raw):
 def artifact_hash(name, raw):
     # Obsidian rewrites JSON indentation after opening a Canvas.
     if name.endswith(".canvas"):
-        raw = dump(json.loads(raw)).encode()
+        raw = json.dumps(json.loads(raw), sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=False).encode()
     return digest(raw)
 
 
@@ -40,21 +41,25 @@ def location(root, relative):
     return root
 
 
-def previous(folder, globs, prefix):
+def previous(folder, globs, prefix, manifest):
     require(not protected(prefix+".ontology.json", globs), "protected metadata")
     meta = location(folder, ".ontology.json")
     if not meta.exists():
         require(not folder.exists() or not any(folder.iterdir()), "unmanaged folder")
         return {}
     state = json.loads(meta.read_bytes())
+    require(state["project"] == manifest["id"] and state["security"] == manifest["security"],
+            "project or audience changed")
     state["canvases"] = {}
     for path, expected in state["hashes"].items():
         require(path.endswith((".md", ".canvas")) and not protected(prefix+path, globs), "protected note")
-        raw = location(folder, path).read_bytes()
+        current = location(folder, path)
+        require(current.is_file(), f"managed file missing · {path}")
+        raw = current.read_bytes()
         if path.endswith(".canvas"):
             state["canvases"][path] = json.loads(raw)
         else:
-            require(digest(raw) == expected, "manual change; compare before publishing")
+            require(digest(raw) == expected, f"manual change; compare before publishing · {path}")
     return state
 
 
@@ -86,6 +91,7 @@ def build(manifest, old, prefix, graph):
     require(len(files) == len(notes) + len(state["maps"]) + 1, "missing generated note")
     verify_canvas(files, prefix)
     state["project"] = project["id"]
+    state["excluded"] = project["excluded"]
     state["security"] = manifest["security"]
     state["hashes"] = {k: artifact_hash(k,v.encode()) for k, v in files.items()}
     return notes, files, state, updated
@@ -171,7 +177,10 @@ def writing(vault, active):
 
 def preview_conflict(manifest, prefix, old, exc):
     project, notes = load(manifest, old)
-    _, state = render(project, notes, {}, prefix)
+    try:
+        _, state = render(project, notes, {"palette":old.get("palette", {})}, prefix)
+    except InputError:
+        _, state = render(project, notes, {}, prefix)
     return dict(preview=True, conflicts=1, reason=str(exc), applied=0, changes=None,
                 notes=len(notes), maps=len(state["maps"]), target=prefix,
                 proposed_rules=state["rules"], action="기존 설정 백업과 비교 후 충돌 규칙을 확인하세요")
@@ -182,7 +191,7 @@ def plan(vault, prefix, manifest, preview=False):
     require(not protected(".obsidian/graph.json", manifest["protected"]), "protected graph")
     graph_path = location(vault, ".obsidian/graph.json")
     graph = json.loads(graph_path.read_bytes()) if graph_path.exists() else {}
-    old = previous(folder, manifest["protected"], prefix)
+    old = previous(folder, manifest["protected"], prefix, manifest)
     require(old.get("security", manifest["security"]) == manifest["security"], "audience changed")
     try:
         notes, files, state, updated = build(manifest, old, prefix, graph)
@@ -222,7 +231,7 @@ def run(manifest, vault, folder, mode="preview"):
             require(not unknown, "unclassified")
             publish(vault, changes, before, verify)
     return dict(notes=len(notes), maps=len(state["maps"]), changes=len(changes),
-                target=prefix, repositories=len(manifest["repos"]), conflicts=0,
+                target=prefix, repositories=len(manifest["repos"]), conflicts=0, excluded=state["excluded"],
                 checked_sources=len({(x["repo"],x["file"]) for x in notes.values() if x.get("file")}),
                 added=sum(data is None for data in before.values()),
                 removed=sum(data is None for data in changes.values()),
@@ -265,6 +274,17 @@ def execute(args):
     return run(manifest, args.vault, args.folder, args.mode)
 
 
+def diagnostic(exc):
+    if isinstance(exc, KeyError):
+        field = exc.args[0]
+        fields = ("id", "title", "type", "links", "repo", "repos", "key", "name", "url", "path",
+                  "include", "sha", "stage", "project", "notes", "ledger_repo", "host", "protected")
+        return "missing field · " + (field if field in fields else "check input structure")
+    if isinstance(exc, (UnicodeError, json.JSONDecodeError)):
+        return "check UTF-8 and JSON syntax"
+    return type(exc).__name__
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("mode", choices=["init", "record", "preview", "apply", "check", "find", "resolve"])
@@ -284,7 +304,7 @@ def main():
     except Exception as exc:
         # Avoid echoing paths or raw values from denied inputs.
         safe = isinstance(exc, InputError)
-        reason = str(exc) if safe else type(exc).__name__
+        reason = str(exc) if safe else diagnostic(exc)
         print("보류 · 첫 오류 1건 ·", reason, file=sys.stderr)
         return 2
     return 0
