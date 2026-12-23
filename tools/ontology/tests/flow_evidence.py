@@ -596,6 +596,9 @@ def colors(t, example, tracked):
             )
             rows, palette = output_colors(root)
             t.assertEqual({r[0] for r in rows.values()}, (set(FIXED) - {"unknown"}) | {"code"})
+            missing = [i for i, (kind, _, layers) in rows.items()
+                       if kind in {"code", "test", "api"} and not layers[1]]
+            t.check_map("colors-stable", [label, "missing code/test/api cards"], [], sorted(missing))
             errors = {
                 i: deviations(target, layers)
                 for i, (_, target, layers) in rows.items()

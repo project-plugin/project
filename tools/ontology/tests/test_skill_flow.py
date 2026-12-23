@@ -71,7 +71,7 @@ class SkillFlowTest(unittest.TestCase):
         git("init", "-q")
         git("remote", "add", "origin", "https://example.invalid/team/"+name+".git")
         (path/"src").mkdir()
-        (path/"src/order.py").write_text("def check():\n    return send_order()\n")
+        (path/"src/order.py").write_text(f"def check():\n    return send_order()\n# fixture {name}\n")
         (path/"backup").mkdir()
         (path/"backup/old.py").write_text("def deprecated(): pass\n")
         git("add", ".")
@@ -246,6 +246,7 @@ class SkillFlowTest(unittest.TestCase):
             meta["call_evidence"] = {"api":"return send_order()"}
             m["repos"].append(repo)
         p,graph=notes.load(m,{})
+        self.check_map("design-trace", "distinct revisions", 2, len({repo["sha"] for repo in m["repos"]}))
         evidence.design(self, m, graph)
         self.assertEqual(len(notes.lookup(graph,"check")),2)
         for i in "ab":
@@ -385,6 +386,9 @@ class SkillFlowTest(unittest.TestCase):
         self.assertEqual(notes.route(graph, "work", "caller"), ["work", "api", "caller"])
 
     def check_map(self, prefix, case, expected, actual):
+        if not getattr(self, "_evidence_started", False):
+            print()
+            self._evidence_started = True
         print(prefix, json.dumps(dict(case=case, expected=expected, actual=actual), ensure_ascii=False), flush=True)
         self.assertEqual(actual, expected)
 
