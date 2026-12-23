@@ -278,7 +278,35 @@ def route(notes, start, end):
     return min(filter(bool, paths), key=lambda path: (len(path), path), default=[])
 
 
+def feature_paths(notes, work, target, incoming, scope):
+    """Only directed declarations qualify, never an incidental reference."""
+    features = {i for verb, i in incoming[work] if verb == "구체화한다" and i in scope}
+    if not features:
+        return
+    for verb, dest in notes[target]["links"]:
+        if verb == "구현한다" and dest in features:
+            yield [work, dest, target]
+        if verb != "검증한다" or dest not in scope:
+            continue
+        if dest in features:
+            yield [work, dest, target]
+        elif notes[dest]["type"] == "code":
+            for relation, feature in notes[dest]["links"]:
+                if relation == "구현한다" and feature in features:
+                    yield [work, feature, dest, target]
+
+
 def path_in(notes, start, end, incoming, scope):
+    if "work" in (notes[start]["type"], notes[end]["type"]):
+        work, target = (start, end) if notes[start]["type"] == "work" else (end, start)
+        paths = feature_paths(notes, work, target, incoming, scope)
+        best = min(paths, key=lambda path: (len(path), path), default=None)
+        if best:
+            return best if work == start else best[::-1]
+    # With the work as destination, each parent tie is broken in work-first ID order.
+    from_work = notes[start]["type"] == "work"
+    if from_work:
+        start, end = end, start
     parents = walk(notes, start, incoming, scope)
     if end not in parents:
         return []
@@ -287,7 +315,7 @@ def path_in(notes, start, end, incoming, scope):
     while cursor is not None:
         path.append(cursor)
         cursor = parents[cursor]
-    return path[::-1]
+    return path if from_work else path[::-1]
 
 
 def link(src, dest, label):

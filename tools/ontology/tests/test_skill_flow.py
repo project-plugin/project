@@ -14,6 +14,7 @@ import map_notes as notes
 import map_render as paint
 import map_flow as flow
 import map_sources as sources
+import flow_evidence as evidence
 
 
 def subject(i, name="출고 수량 확인"):
@@ -32,6 +33,20 @@ def example():
 def tracked(i, kind, target, **extra):
     return dict(id=i, type=kind, title=i, source="https://example.invalid/docs/"+i,
                 links=[["관련된다" if kind == "retro" else "참조한다", target]], **extra)
+
+
+def policy_graph(edges):
+    """Small adjacency fixture. Colon denotes a declared edge, ~ reference, @ membership."""
+    types = dict(W="work", V="work", I="code", T="test", F="feature", R="repo")
+    verb = dict(I="구현한다", T="검증한다", F="구체화한다")
+    graph = {"W":dict(type="work",links=[])}
+    for token in edges.split():
+        src, dest = token.replace("~", ":").replace("@", ":").split(":")
+        for node in (src,dest):
+            graph.setdefault(node, dict(type=types[node[0]],links=[]))
+        relation = "참조한다" if "~" in token else "소속" if "@" in token else verb[src[0]]
+        graph[src]["links"].append([relation,dest])
+    return graph
 
 
 class SkillFlowTest(unittest.TestCase):
@@ -121,6 +136,7 @@ class SkillFlowTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"업무 지도.md"):
             self.apply("preview")
         self.assertEqual((self.out/"업무 지도.md").read_text(), "edited")
+        evidence.initialization(self, dict(example(), notes=[]))
 
     def test_read_scope(self):
         for extra in [dict(authorized=False), dict(audience="public")]:
@@ -156,24 +172,37 @@ class SkillFlowTest(unittest.TestCase):
 
     def test_f_pl_28_ac2_brief(self):
         m=example()
+        m["notes"][0]["title"]="수량 확인"
         for i in "AB":
             r=tracked(i,"requirement","work",requirement=i+"/R1")
             r.update(title="출고 확인", aliases=["수량을 확인한다" if i=="A" else "날짜를 확인한다"])
             m=flow.transfer(m,event("brief",r))
-        m=flow.transfer(m,event("brief",dict(m["notes"][1],title="출고 수량을 확인한다")))
-        self.assertEqual(len(k.query(m,"출고 확인")),2)
-        for name in ["A/R1","출고 수량을 확인한다","수량을 확인한다","A"]:
+        m=flow.transfer(m,event("brief",dict(m["notes"][1],title="출고 수량 확인")))
+        for key, ids in [("출고 확인", ["A","B"]), ("출고 수량 확인", ["A"]),
+                         ("A/R1", ["A"]), ("수량을 확인한다", ["A"]), ("A", ["A"]),
+                         ("B/R1", ["B"]), ("날짜를 확인한다", ["B"])]:
+            self.check_map("brief-name", key, ids, [r["id"] for r in k.query(m,key)])
+        for name in ["A/R1","출고 수량 확인","수량을 확인한다","A"]:
             self.assertEqual(k.query(m,name)[0]["id"],"A")
 
     def test_f_pl_28_ac3_council(self):
         m=example()
         m["notes"].extend([subject("other"), tracked("R1","requirement","work")])
-        m["notes"][1]["links"].append(["요구를 충족한다","R1"])
+        for work in m["notes"][:2]:
+            work["links"].append(["요구를 충족한다","R1"])
         for i,status in enumerate(["제안","기각","채택"]):
-            r=tracked("d"+str(i),"decision","work",status=status,approval="회의 승인" if i==2 else "")
+            r=tracked("d"+str(i),"decision","work",summary="중복 입력",status=status,approval="회의 승인" if i==2 else "")
             r.update(links=[["적용한다","work"],["판단 근거로 삼는다","R1"]],aliases=["회의"])
             m=flow.transfer(m,event("council",r))
-        self.assertEqual(len(k.query(m,"회의")),3)
+        self.check_map("council-decision", "all", ["d0","d1","d2"], [r["id"] for r in k.query(m,"회의")])
+        self.check_map("council-decision", "approved", ["d2"],
+                       [r["id"] for r in k.query(m,"회의",approved=True)])
+        self.check_map("council-decision", "targets", ["work"],
+                       [t for v,t in m["notes"][-1]["links"] if v=="적용한다"])
+        self.check_map("council-decision", "reason", "중복 입력", m["notes"][-1]["summary"])
+        self.check_map("council-decision", "source", ["d2","R1"], k.query(m,"d2","R1"))
+        self.check_map("council-decision", "approved-work", ["work","d2"], k.query(m,"work","d2"))
+        self.check_map("council-proof", "other", [], k.query(m,"other","d2"))
         self.assertEqual([x["id"] for x in k.query(m,"회의",approved=True)],["d2"])
         self.assertEqual([t for verb,t in m["notes"][-1]["links"] if verb=="적용한다"],["work"])
         m["notes"].insert(1, dict(tracked("f-other","feature","other"),links=[["구체화한다","other"]]))
@@ -186,34 +215,38 @@ class SkillFlowTest(unittest.TestCase):
         self.assertEqual(k.query(m,"work","d2", details=True)["edges"],
                          [dict(origin="d2", relation="적용한다", target="work")])
         m["notes"][-1]["approval"]=""
-        with self.assertRaises(ValueError):
-            k.query(m,"회의",approved=True)
+        returned = []
+        with self.assertRaisesRegex(ValueError, "approval evidence required"):
+            returned.extend(x["id"] for x in k.query(m, "회의", approved=True))
+        self.check_map("council-proof", "rejected before result", 0, returned.count("d2"))
 
     def test_f_pl_28_ac4_milestone(self):
         m=example()
-        for i in "ab":
-            row=tracked("pkg-"+i,"package","work",slug="ship-"+i,ledger="team/docs#"+i)
+        for i in ("1","2"):
+            row=tracked("pkg-"+i,"package","work",slug="ship-"+i,ledger="team/docs#"+i,
+                        feature="F-"+i,issue="app#"+i)
             row["title"]="출고 확인"
             m=flow.transfer(m,event("milestone",row))
-        self.assertIsNone(flow.resolve([m],"출고 확인")["selected"])
-        other=dict(m,id="other")
-        self.assertIsNone(flow.resolve([m,other],"ship-a")["selected"])
-        self.assertEqual(flow.resolve([m,other],"ship-a","shop")["selected"][1],"team/docs#a")
         renamed=flow.transfer(m,event("milestone",dict(row,title="새 이름")))
-        self.assertEqual(flow.resolve([renamed],"새 이름"),flow.resolve([m],"ship-b"))
+        evidence.packages(self, m, renamed)
         with self.assertRaises(ValueError):
             flow.transfer(m,event("milestone",dict(row,slug="bad-change")))
 
     def test_f_pl_28_ac5_design(self):
         m=example()
+        m["notes"].append(tracked("api","api","work"))
         for i in "ab":
             repo=self.repo(i)
             feature=tracked("feature-"+i,"feature","work",aliases=[i+"#7",i+"-AC1"])
             feature["links"]=[["구체화한다","work"]]
             m=flow.transfer(m,event("design",feature))
             repo["files"]={"src/order.py":{"id":"code-"+i,"links":[["구현한다",feature["id"]]]}}
+            meta = repo["files"]["src/order.py"]
+            meta["links"].append(["호출한다","api"])
+            meta["call_evidence"] = {"api":"return send_order()"}
             m["repos"].append(repo)
         p,graph=notes.load(m,{})
+        evidence.design(self, m, graph)
         self.assertEqual(len(notes.lookup(graph,"check")),2)
         for i in "ab":
             target="code-"+i
@@ -244,6 +277,7 @@ class SkillFlowTest(unittest.TestCase):
             self.assertIn("확인", line)
 
     def test_f_pl_28_ac6_links(self):
+        evidence.links(self, example, subject, tracked)
         repo=self.repo("a")
         self.m["repos"]=[repo]
         self.assertEqual([x[0] for x in sources.inventory(repo,[])],["src/order.py"])
@@ -269,6 +303,7 @@ class SkillFlowTest(unittest.TestCase):
         notes.load(dict(example(),notes=[]),{})
 
     def test_f_pl_28_ac7_colors(self):
+        evidence.colors(self, example, tracked)
         repos={str(i):"repo"+str(i) for i in range(15)}
         first=paint._palette(repos,{})
         self.assertEqual(len(set(first.values())),15)
@@ -350,7 +385,7 @@ class SkillFlowTest(unittest.TestCase):
         self.assertEqual(notes.route(graph, "work", "caller"), ["work", "api", "caller"])
 
     def check_map(self, prefix, case, expected, actual):
-        print(prefix, json.dumps(dict(case=case, expected=expected, actual=actual), ensure_ascii=False))
+        print(prefix, json.dumps(dict(case=case, expected=expected, actual=actual), ensure_ascii=False), flush=True)
         self.assertEqual(actual, expected)
 
     def check_map_controls(self, graph, files, state):
@@ -363,6 +398,10 @@ class SkillFlowTest(unittest.TestCase):
                     sum(c["file"].removeprefix("map/") not in files for c in nodes),
                     sum(paint._overlaps(a, b) for idx, a in enumerate(nodes) for b in nodes[idx+1:])]
         self.check_map("map-path", "normal", [0,0,0], metrics(graph, cards))
+        for board in state["maps"].values():
+            content=json.loads(files[board])
+            all_cards=[n for n in content["nodes"] if n["type"]=="file"]
+            self.check_map("map-path", ["all boards",board], [0,0,0], metrics(graph,all_cards))
         hub = deepcopy(graph)
         hub["home"]["links"].extend(["참조한다", i] for i in hub if i != "home")
         self.check_map("map-inject", "hub", [1,0,0], metrics(hub, cards))
@@ -375,13 +414,68 @@ class SkillFlowTest(unittest.TestCase):
         overlap[1].update(x=cards[0]["x"], y=cards[0]["y"])
         self.check_map("map-inject", "overlap", [0,0,1], metrics(graph, overlap))
 
-    def check_route_controls(self, graph):
-        wanted = ["p/a", "p/afeature", "p/aproof"]
-        observed = ["p/"+i for i in notes.route(graph, "a", "aproof")]
-        self.check_map("map-path", "scoped", wanted, observed)
-        for case, bad in (("other-project", ["p/a", "q/afeature", "p/aproof"]),
-                          ("other-work", ["p/a", "p/r1", "p/b", "p/bfeature", "p/bproof"])):
-            self.check_map("map-inject", case, True, bad != observed)
+    def check_path_policy(self):
+        # Directed input edges, independent expected node order, both input orders.
+        chains = [
+            ("direct-code", "F1:W I2:F1 T:I2 I2~W T~W", "W F1 I2"),
+            ("direct-test", "F1:W I2:F1 T:I2 I2~W T~W", "W F1 I2 T"),
+            ("shorter-feature", "F1:W I2:F1 T:I2 I2~W T~W T:F1", "W F1 T"),
+            ("crossed-ids", "F1:W I2:F1 T:I2 F2:W I1:F2 T:I1", "W F1 I2 T"),
+            ("lexical-ids", "F10:W I2:F10 T:I2 F2:W I1:F2 T:I1", "W F10 I2 T"),
+            ("shared-W", "F1:W I2:F1 F2:V I2:F2", "W F1 I2"),
+            ("shared-V", "F1:W I2:F1 F2:V I2:F2", "V F2 I2"),
+            ("no-feature", "I2~W", "W I2"),
+            ("incomplete", "F1:W I2~W", "W I2"),
+            ("more-evidence", "I1~W I2~W T~I1 T:I2", "W I2 T"),
+            ("equal-evidence", "I1~W I2~W T:I1 T:I2", "W I1 T"),
+            ("reference-only", "F1:W I2~F1", "W F1 I2"),
+            ("crossed-fallback", "F1~W F2~W I4~F1 I3~F2 T~I4 T~I3", "W F1 I4 T"),
+            ("fallback-shortest", "I1~W I2~W T~I1 T:I2 T~W", "W T"),
+            ("other-scope", "I2~W F2:V I2:F2 T:F2", ""),
+            ("disconnected", "I2@R", ""),
+            ("membership", "I1~W I1@R I2@R", ""),
+        ]
+        for case, edges, answer in chains:
+            graph = policy_graph(edges)
+            expected = answer.split()
+            a, b = (expected[0], expected[-1]) if expected else ("W", "T" if case == "other-scope" else "I2")
+            for order in ("original", "reversed"):
+                for src, dest, want in [(a, b, expected), (b, a, expected[::-1])]:
+                    actual = notes.route(graph, src, dest)
+                    self.check_map("map-path", [case, order, src, dest], want, actual)
+                    self.check_edges(graph, want, actual, case)
+                graph = {i: dict(row, links=row["links"][::-1]) for i,row in reversed(graph.items())}
+
+    def check_edges(self, graph, wanted, actual, case):
+        pairs = {frozenset(pair) for pair in zip(wanted, wanted[1:])}
+        expected = sorted((i, v, j) for i, row in graph.items() for v,j in row["links"]
+                          if frozenset((i,j)) in pairs and v != "소속")
+        observed = sorted((e["origin"], e["relation"], e["target"])
+                          for e in notes.describe(graph, actual)["edges"])
+        self.check_map("map-path", case+"-directions", expected, observed)
+
+    def check_route_controls(self, graph, foreign):
+        wanted = ["a", "afeature", "aproof"]
+        def observe(data, case, mismatch, scope=None):
+            actual = (notes.route(data, "a", "aproof") if scope is None
+                      else notes.path_in(data, "a", "aproof", notes.index(data), scope))
+            self.check_map("map-inject" if mismatch else "map-path",
+                           [case, actual], mismatch, int(actual != wanted))
+            self.assertTrue(actual)
+            return actual
+
+        observe(graph, "normal", 0)
+        mixed = deepcopy(graph)
+        mixed["q/afeature"] = dict(deepcopy(foreign["afeature"]), id="q/afeature")
+        mixed["aproof"]["links"] = [["구현한다", "q/afeature"]]
+        self.assertEqual(observe(mixed, "other-project", 1), ["a", "q/afeature", "aproof"])
+
+        # Fault injection at the scope boundary. Production must refuse the same crossing.
+        cross = deepcopy(graph)
+        cross["aproof"]["links"] = [["구현한다", "bfeature"]]
+        self.check_map("map-path", "shared-requirement", [], notes.route(cross, "a", "aproof"))
+        self.assertEqual(observe(cross, "other-work", 1, set(cross)),
+                         ["a", "r1", "b", "bfeature", "aproof"])
         changed = deepcopy(graph)
         changed["d"]["links"].append(["적용한다", "b"])
         self.check_map("map-inject", "extra-decision", ["d","b"], notes.route(changed, "d", "b"))
@@ -390,8 +484,18 @@ class SkillFlowTest(unittest.TestCase):
         changed["a"]["links"].append(["구체화한다", "afeature"])
         edge = notes.describe(changed, ["a", "afeature"])["edges"][0]
         self.check_map("map-inject", "reversed-relation", "a", edge["origin"])
+        control = notes.describe(graph, ["a","afeature"])["edges"][0]
+        self.check_map("map-inject","direction mismatch",1,int(control["origin"]!=edge["origin"]))
+        altered = deepcopy(graph)
+        altered["aproof"]["links"] = [["참조한다", "afeature"]]
+        path = observe(altered, "same-ids", 0)
+        want = notes.describe(graph, wanted)["edges"]
+        got = notes.describe(altered, path)["edges"]
+        self.assertEqual(len(want),len(got))
+        self.check_map("map-inject", ["wrong-verb",want,got], 1, sum(a!=b for a,b in zip(want,got)))
 
     def test_f_pl_28_ac8_map(self):
+        self.check_path_policy()
         self.check_competing_routes()
         m = dict(example(), notes=[tracked("r1", "requirement", "a")])
         for i, title in zip("ab", ("수량 확인", "날짜 확인")):
@@ -405,17 +509,15 @@ class SkillFlowTest(unittest.TestCase):
             m["repos"].append(repo)
         m["notes"].append(dict(tracked("d", "decision", "a", status="채택", approval="ok"),
                                links=[["적용한다","a"],["판단 근거로 삼는다","r1"]]))
-        for project in ("p", "q"):
-            ns, files, state, _ = k.build(dict(m, id=project), {}, "map/", {})
+        projects = {key: k.build(dict(m, id=key), {}, "map/", {}) for key in ("p","q")}
+        self.check_route_controls(projects["p"][0], projects["q"][0])
+        for project, (ns, files, state, _) in projects.items():
             self.check_map_controls(ns, files, state)
-            if project == "p":
-                self.check_route_controls(ns)
             self.assertEqual(notes.route(ns, "bfeature", "d"), [])
             self.assertEqual(notes.route(ns, "d", "bproof"), [])
-            self.assertEqual(notes.route(ns, "a", "d"), ["a","d"])
-            self.assertEqual(notes.route(ns, "d", "a"), ["d","a"])
-            self.assertEqual(notes.route(ns, "d", "b"), [])
-            self.assertEqual(notes.route(ns, "b", "d"), [])
+            for start, end in (("a","d"), ("d","a"), ("d","b"), ("b","d")):
+                self.check_map("map-path", [project, "decision", start, end],
+                               [start,end] if "a" in (start,end) else [], notes.route(ns,start,end))
             self.assertNotIn("d", {card["id"] for card in json.loads(files[state["maps"]["b"]])["nodes"]})
             for i in "ab":
                 wanted = [i, i+"feature", i+"proof"]
@@ -429,6 +531,7 @@ class SkillFlowTest(unittest.TestCase):
             self.assertTrue(all(n[0] == "소속" for n in notes.index(ns)["home"]))
 
     def test_f_pl_28_ac9_close(self):
+        evidence.update(self, example, subject, tracked)
         self.m["notes"].append(subject("untouched","다른 업무"))
         self.apply()
         before=(self.out/"업무/다른 업무.md").read_bytes()
@@ -474,6 +577,7 @@ class SkillFlowTest(unittest.TestCase):
         self.assertIn("현재 미확인", notes.load(self.m,{})[1]["run"]["status"])
 
     def test_f_pl_28_ac10_restore(self):
+        evidence.restore(self, example, subject)
         self.apply()
         before=self.snapshot()
         for extra in [dict(authorized=False),dict(audience="public"),dict(protected=["map/*"])]:
