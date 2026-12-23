@@ -330,13 +330,17 @@ class SkillFlowTest(unittest.TestCase):
         links = [["호출한다", "api"], ["구현한다", "z-feature"], ["구현한다", "a-feature"]]
         repo["files"] = {"src/order.py": dict(id="caller", links=links,
                                               call_evidence={"api": "return send_order()"})}
-        for _ in range(2):
+        direct = tracked("direct", "test", "api")
+        direct["links"].append(["검증한다", "a-feature"])
+        self.m["notes"].append(direct)
+        for case in ("original", "reversed"):
             _, graph = notes.load(self.m, {})
             expected = ["work", "a-feature", "caller"]
             longer = [*expected, "test"]
-            for path in (expected, expected[::-1], longer, longer[::-1]):
+            shorter = ["work", "a-feature", "direct"]
+            for path in (expected, expected[::-1], longer, longer[::-1], shorter, shorter[::-1]):
                 actual = notes.route(graph, path[0], path[-1])
-                print("map-path", json.dumps(dict(expected=path, actual=actual)))
+                print("map-path", json.dumps(dict(case=case, expected=path, actual=actual)))
                 self.assertEqual(actual, path)
             self.assertEqual(notes.route(graph, "caller", "api"), ["caller", "api"])
             links.reverse()
@@ -345,38 +349,84 @@ class SkillFlowTest(unittest.TestCase):
         _, graph = notes.load(self.m, {})
         self.assertEqual(notes.route(graph, "work", "caller"), ["work", "api", "caller"])
 
+    def check_map(self, prefix, case, expected, actual):
+        print(prefix, json.dumps(dict(case=case, expected=expected, actual=actual), ensure_ascii=False))
+        self.assertEqual(actual, expected)
+
+    def check_map_controls(self, graph, files, state):
+        # Use the same observers on the clean graph and one fault at a time.
+        cards = [n for n in json.loads(files[state["maps"]["home"]])["nodes"] if n["type"] == "file"]
+        for card in cards:
+            card.pop("color", None)
+        def metrics(ns, nodes):
+            return [int(len(notes.adjacency(ns)["home"]) == len(ns)-1),
+                    sum(c["file"].removeprefix("map/") not in files for c in nodes),
+                    sum(paint._overlaps(a, b) for idx, a in enumerate(nodes) for b in nodes[idx+1:])]
+        self.check_map("map-path", "normal", [0,0,0], metrics(graph, cards))
+        hub = deepcopy(graph)
+        hub["home"]["links"].extend(["참조한다", i] for i in hub if i != "home")
+        self.check_map("map-inject", "hub", [1,0,0], metrics(hub, cards))
+        missing = deepcopy(cards)
+        missing[0]["file"] = "not-found.md"
+        self.check_map("map-inject", "missing", [0,1,0], metrics(graph, missing))
+        with self.assertRaises(ValueError):
+            k.verify_canvas({"x.canvas": json.dumps(dict(nodes=missing, edges=[]))}, "map/")
+        overlap = deepcopy(cards)
+        overlap[1].update(x=cards[0]["x"], y=cards[0]["y"])
+        self.check_map("map-inject", "overlap", [0,0,1], metrics(graph, overlap))
+
+    def check_route_controls(self, graph):
+        wanted = ["p/a", "p/afeature", "p/aproof"]
+        observed = ["p/"+i for i in notes.route(graph, "a", "aproof")]
+        self.check_map("map-path", "scoped", wanted, observed)
+        for case, bad in (("other-project", ["p/a", "q/afeature", "p/aproof"]),
+                          ("other-work", ["p/a", "p/r1", "p/b", "p/bfeature", "p/bproof"])):
+            self.check_map("map-inject", case, True, bad != observed)
+        changed = deepcopy(graph)
+        changed["d"]["links"].append(["적용한다", "b"])
+        self.check_map("map-inject", "extra-decision", ["d","b"], notes.route(changed, "d", "b"))
+        changed = deepcopy(graph)
+        changed["afeature"]["links"].remove(["구체화한다", "a"])
+        changed["a"]["links"].append(["구체화한다", "afeature"])
+        edge = notes.describe(changed, ["a", "afeature"])["edges"][0]
+        self.check_map("map-inject", "reversed-relation", "a", edge["origin"])
+
     def test_f_pl_28_ac8_map(self):
         self.check_competing_routes()
-        paths=[]
-        for project in ("p","q"):
-            m=dict(example(),id=project)
-            for i in "ab":
-                m["notes"].extend([subject(i),tracked(i+"feature","feature",i),tracked(i+"proof","design",i+"feature")])
-            m["notes"].append(tracked("r1", "requirement", "a"))
-            m["notes"].append(dict(tracked("d", "decision", "a", status="채택", approval="ok"),
-                                   links=[["적용한다","a"],["판단 근거로 삼는다","r1"]]))
-            for row in m["notes"]:
-                if row["id"] in {"a","b"}:
-                    row["links"].append(["요구를 충족한다","r1"])
-            ns,files,state,_=k.build(m,{},"map/",{})
+        m = dict(example(), notes=[tracked("r1", "requirement", "a")])
+        for i, title in zip("ab", ("수량 확인", "날짜 확인")):
+            work = subject(i, title)
+            work["links"].append(["요구를 충족한다", "r1"])
+            feature = tracked(i+"feature", "feature", i)
+            feature["links"] = [["구체화한다", i]]
+            m["notes"].extend([work, feature])
+            repo = self.repo("repo-"+i)
+            repo["files"] = {"src/order.py": dict(id=i+"proof", links=[["구현한다", i+"feature"]])}
+            m["repos"].append(repo)
+        m["notes"].append(dict(tracked("d", "decision", "a", status="채택", approval="ok"),
+                               links=[["적용한다","a"],["판단 근거로 삼는다","r1"]]))
+        for project in ("p", "q"):
+            ns, files, state, _ = k.build(dict(m, id=project), {}, "map/", {})
+            self.check_map_controls(ns, files, state)
+            if project == "p":
+                self.check_route_controls(ns)
             self.assertEqual(notes.route(ns, "bfeature", "d"), [])
             self.assertEqual(notes.route(ns, "d", "bproof"), [])
             self.assertEqual(notes.route(ns, "a", "d"), ["a","d"])
+            self.assertEqual(notes.route(ns, "d", "a"), ["d","a"])
+            self.assertEqual(notes.route(ns, "d", "b"), [])
+            self.assertEqual(notes.route(ns, "b", "d"), [])
             self.assertNotIn("d", {card["id"] for card in json.loads(files[state["maps"]["b"]])["nodes"]})
             for i in "ab":
-                wanted=[i,i+"feature",i+"proof"]
-                for chain in [wanted,wanted[::-1]]:
-                    paths.append(notes.route(ns,chain[0],chain[-1]))
-                    self.assertEqual(paths[-1],chain)
-                self.assertEqual(notes.route(ns,i,("b" if i=="a" else "a")+"proof"),[])
-            self.assertTrue(all(n[0]=="소속" for n in notes.index(ns)["home"]))
-            board=json.loads(files[state["maps"]["home"]])
-            cards=[c for c in board["nodes"] if c["type"]=="file"]
-            self.assertFalse(any(paint._overlaps(a,b) for idx,a in enumerate(cards) for b in cards[idx+1:]))
-            cards[0]["file"]="not-found.md"
-            with self.assertRaises(ValueError):
-                k.verify_canvas({"x.canvas":json.dumps(board)},"map/")
-        self.assertEqual(len(paths),8)
+                wanted = [i, i+"feature", i+"proof"]
+                for chain in [wanted, wanted[::-1]]:
+                    actual = notes.route(ns, chain[0], chain[-1])
+                    self.check_map("map-path", project+"/"+chain[0], chain, actual)
+                    self.assertEqual({(e["origin"],e["relation"],e["target"])
+                                      for e in notes.describe(ns, actual)["edges"]},
+                                     {(i+"feature","구체화한다",i), (i+"proof","구현한다",i+"feature")})
+                self.assertEqual(notes.route(ns, i, ("b" if i == "a" else "a")+"proof"), [])
+            self.assertTrue(all(n[0] == "소속" for n in notes.index(ns)["home"]))
 
     def test_f_pl_28_ac9_close(self):
         self.m["notes"].append(subject("untouched","다른 업무"))
