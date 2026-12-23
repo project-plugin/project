@@ -50,6 +50,16 @@ def policy_graph(edges):
 
 
 class SkillFlowTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.observations = []
+
+    @classmethod
+    def tearDownClass(cls):
+        # Keep unittest's name and outcome on one line for ac_ids.py, even with 2>&1.
+        for row in cls.observations:
+            print(row, flush=True)
+
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
@@ -386,10 +396,8 @@ class SkillFlowTest(unittest.TestCase):
         self.assertEqual(notes.route(graph, "work", "caller"), ["work", "api", "caller"])
 
     def check_map(self, prefix, case, expected, actual):
-        if not getattr(self, "_evidence_started", False):
-            print()
-            self._evidence_started = True
-        print(prefix, json.dumps(dict(case=case, expected=expected, actual=actual), ensure_ascii=False), flush=True)
+        row = json.dumps(dict(case=case, expected=expected, actual=actual), ensure_ascii=False)
+        self.observations.append(f"{prefix} {row}")
         self.assertEqual(actual, expected)
 
     def check_map_controls(self, graph, files, state):
