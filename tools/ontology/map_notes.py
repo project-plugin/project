@@ -222,16 +222,26 @@ def adjacency(notes):
     return adjacent
 
 
+TRACE_RELATIONS = {"구체화한다", "구현한다", "검증한다"}
+
+
 def walk(notes, start, incoming, scope=None):
-    queue, seen = deque([start]), {start: None}
+    """BFS processes every possible shortest parent before visiting its child."""
+    queue = deque([start])
+    best = {start: (0, 0, None)}
     while queue:
         here = queue.popleft()
+        depth, indirect, _ = best[here]
         for verb, other in [*notes[here]["links"], *incoming[here]]:
-            if other in seen or (scope is not None and (verb == "소속" or other not in scope)):
+            if scope is not None and (verb == "소속" or other not in scope):
                 continue
-            seen[other] = here
-            queue.append(other)
-    return seen
+            rank = (depth + 1, indirect + (verb not in TRACE_RELATIONS), here)
+            if other not in best:
+                queue.append(other)
+            elif rank >= best[other]:
+                continue
+            best[other] = rank
+    return {ident: rank[2] for ident, rank in best.items()}
 
 
 def lookup(notes, query, approved=False):
@@ -254,6 +264,10 @@ def describe(notes, path):
 
 
 def route(notes, start, end):
+    # Search from the same endpoint in either direction. Reversing navigation
+    # never reverses the underlying claims returned by describe().
+    if start > end:
+        return route(notes, end, start)[::-1]
     adjacent = adjacency(notes)
     incoming = index(notes)
     scopes = (work_ids(k, notes, adjacent) for k, n in notes.items() if n["type"] == "work")
@@ -261,7 +275,7 @@ def route(notes, start, end):
              for scope in scopes if start in scope and end in scope]
     if end in adjacent[start] and not paths and "work" not in {notes[start]["type"], notes[end]["type"]}:
         return [start, end]
-    return min(filter(bool, paths), key=len, default=[])
+    return min(filter(bool, paths), key=lambda path: (len(path), path), default=[])
 
 
 def path_in(notes, start, end, incoming, scope):
@@ -273,14 +287,6 @@ def path_in(notes, start, end, incoming, scope):
     while cursor is not None:
         path.append(cursor)
         cursor = parents[cursor]
-    # Break shortest-path ties with the declared feature, independently of
-    # traversal direction, input order and incidental API references.
-    if len(path) == 3 and {notes[start]["type"], notes[end]["type"]} == {"work", "code"}:
-        work, code = (start, end) if notes[start]["type"] == "work" else (end, start)
-        features = {i for verb, i in incoming[work] if verb == "구체화한다" and i in scope}
-        implemented = {i for verb, i in notes[code]["links"] if verb == "구현한다"}
-        if shared := features & implemented:
-            path[1] = min(shared)
     return path[::-1]
 
 

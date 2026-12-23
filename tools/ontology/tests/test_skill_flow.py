@@ -320,6 +320,9 @@ class SkillFlowTest(unittest.TestCase):
         repo = self.repo("source")
         self.m["repos"] = [repo]
         self.m["notes"].append(tracked("api", "api", "work"))
+        test = tracked("test", "test", "caller")
+        test["links"] = [["검증한다", "caller"]]
+        self.m["notes"].append(test)
         for name in ("z-feature", "a-feature"):
             feature = tracked(name, "feature", "work")
             feature["links"] = [["구체화한다", "work"]]
@@ -330,7 +333,8 @@ class SkillFlowTest(unittest.TestCase):
         for _ in range(2):
             _, graph = notes.load(self.m, {})
             expected = ["work", "a-feature", "caller"]
-            for path in (expected, expected[::-1]):
+            longer = [*expected, "test"]
+            for path in (expected, expected[::-1], longer, longer[::-1]):
                 actual = notes.route(graph, path[0], path[-1])
                 print("map-path", json.dumps(dict(expected=path, actual=actual)))
                 self.assertEqual(actual, path)
