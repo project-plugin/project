@@ -153,7 +153,10 @@ def packages(t, original, renamed):
         expect = [project, group + "/docs#1", "ship-1"]
         restore_package(t, [renamed, x], "ship-1", expect, project)
         restore_package(t, [renamed, x], expect[1], expect)
+    restore_package(t, [renamed], "출고 확인", None)
     only = dict(renamed, notes=renamed["notes"][-1:])
+    t.check_map("milestone-key", "alias-only scope", [["ship-2", "새 이름", ["출고 확인"]]],
+                [[r["slug"], r["title"], r["aliases"]] for r in only["notes"]])
     for title in ("새 이름", "출고 확인"):
         restore_package(t, [only], title, ["shop", "team/docs#2", "ship-2"])
 
@@ -335,6 +338,9 @@ def monitor_reads(t, m):
     ]
     transport = GitContent()
     with patch.object(sources, "git", transport.git), patch.object(subprocess, "Popen", transport.popen):
+        monitor = (sources.git, subprocess.Popen)
+        t.check_map("links-inject", "before first read: git and subprocess", [True, True],
+                    [sources.git == transport.git, subprocess.Popen == transport.popen])
         transport.write(b"b" * 40)
         t.check_map(
             "links-inject",
@@ -349,9 +355,11 @@ def monitor_reads(t, m):
         t.check_map(
             "links-clean",
             "current open/read and backup open/read",
-            [True, True, 0, 0],
-            [*(v > 0 for v in transport.counts("src/alive.md")), *transport.counts("backup/old.md")],
+            [2, 2, 0, 0],
+            [*transport.counts("src/alive.md"), *transport.counts("backup/old.md")],
         )
+        t.check_map("links-clean", "same monitor after apply and check", True,
+                    monitor == (sources.git, subprocess.Popen))
     published = snapshot(root / "map")
     published.pop(".ontology.json")
     paths = [x.args[0] for x in digests.call_args_list]
@@ -473,7 +481,7 @@ def color_controls(t, rows, palette, config, baseline):
             copy["showOrphans"] = False
         if idx == 3:
             workspace += b"!"
-        t.check_map("colors-inject", ["settings", idx], [idx], changed_parts(baseline, prefs(copy, workspace)))
+        t.check_map("colors-inject", ["other project settings changed indices", idx], [idx], changed_parts(baseline, prefs(copy, workspace)))
 
 
 def duplicate_pairs(palette):
@@ -606,6 +614,12 @@ def colors(t, example, tracked):
                 for i, (_, target, layers) in rows.items()
                 if any(deviations(target, layers))
             }
+            t.check_map("colors-stable", [label, "graph/cards/legend errors"], [0, 0, 0],
+                        [sum(err[j] for err in errors.values()) for j in range(3)])
+            t.check_map("colors-stable", [label, "other project rules"], [rule("other-one/"), rule("other-two/")],
+                        json.loads((root / GRAPH).read_bytes())["colorGroups"][:2])
+            if label == "17":
+                t.check_map("colors-stable", "first HSL(0,65%,55%)", "#D74242", palette["r17"])
             t.check_map(
                 "colors-stable",
                 [label, "pairs, layer errors, preference changes"],
@@ -750,7 +764,7 @@ def recovery_controls(t, files, source):
         edited[name] = flip(files[name])
     t.check_map(
         "restore-inject",
-        "byte edits",
+        "byte edits: source changed, changed publication paths",
         [True, sorted([home, GRAPH])],
         [flip(source) != source, differences(files, edited)],
     )

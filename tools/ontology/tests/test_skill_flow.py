@@ -387,8 +387,7 @@ class SkillFlowTest(unittest.TestCase):
             shorter = ["work", "a-feature", "direct"]
             for path in (expected, expected[::-1], longer, longer[::-1], shorter, shorter[::-1]):
                 actual = notes.route(graph, path[0], path[-1])
-                print("map-path", json.dumps(dict(case=case, expected=path, actual=actual)))
-                self.assertEqual(actual, path)
+                self.check_map("map-path", case, path, actual)
             self.assertEqual(notes.route(graph, "caller", "api"), ["caller", "api"])
             links.reverse()
             self.m["notes"].reverse()
@@ -526,6 +525,8 @@ class SkillFlowTest(unittest.TestCase):
         self.check_route_controls(projects["p"][0], projects["q"][0])
         for project, (ns, files, state, _) in projects.items():
             self.check_map_controls(ns, files, state)
+            self.check_map("map-path", [project, "color keys in route input"], [],
+                           [key for n in ns.values() for key in n if "color" in key or "palette" in key])
             self.assertEqual(notes.route(ns, "bfeature", "d"), [])
             self.assertEqual(notes.route(ns, "d", "bproof"), [])
             for start, end in (("a","d"), ("d","a"), ("d","b"), ("b","d")):
