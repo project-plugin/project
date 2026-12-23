@@ -44,7 +44,15 @@ def register(config, names):
     return manifest
 
 
+def access(manifest):
+    require(manifest.get("authorized") is True and manifest.get("security") in ("internal", "restricted")
+            and manifest.get("audience") == manifest["security"], "source access or audience unconfirmed")
+    require(isinstance(manifest["protected"], list) and
+            all(isinstance(p, str) and p for p in manifest["protected"]), "invalid protection rules")
+
+
 def transfer(manifest, event):
+    access(manifest)
     require(manifest["id"] == event["project"], "wrong project")
     stage = event["stage"]
     row = event["note"]
@@ -70,6 +78,7 @@ def resolve(manifests, value, project=None):
     for m in manifests:
         if project and m["id"] != project:
             continue
+        access(m)
         for n in m["notes"]:
             if n["type"] == "package" and value in [n["title"], n["slug"], n["ledger"], *n.get("aliases", [])]:
                 hits.append([m["id"], n["ledger"], n["slug"]])

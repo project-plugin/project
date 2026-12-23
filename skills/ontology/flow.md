@@ -47,7 +47,7 @@ note는 전체 행으로 갱신한다. 기존 관계·이름·원본 키는 읽�
   "src/order.py": {
     "title": "출고 요청 처리",
     "anchors": [
-      {"id":"quantity-check","type":"code","title":"출고 수량 대조","match":"def check(","aliases":["check"],"links":[["관련된다","dispatch"]]}
+      {"id":"quantity-check","type":"code","title":"출고 수량 대조","match":"def check(","aliases":["check"],"links":[["참조한다","dispatch"]]}
     ]
   }
 }
@@ -55,7 +55,7 @@ note는 전체 행으로 갱신한다. 기존 관계·이름·원본 키는 읽�
 
 ```bash
 python3 tools/ontology/knowledge.py preview --manifest "$M" --vault "$VAULT" --folder "$FOLDER"
-python3 tools/ontology/knowledge.py find --manifest "$M" --name dispatch --to quantity-check
+python3 tools/ontology/knowledge.py find --manifest "$M" --name dispatch --to quantity-check --details
 ```
 
 - 미리보기는 읽기만 한다. 명시적으로 생성 또는 갱신을 요청한 과제에서만 enabled를 true로 설정한다. 종료 단계의 manifest에는 phase를 close로 기록하고 실제 병합이 확인된 경우만 merged를 true로 둔다. 이후 작업의 병합 전에는 반드시 false로 되돌린다.
@@ -66,6 +66,13 @@ python3 tools/ontology/knowledge.py find --manifest "$M" --name dispatch --to qu
 python3 tools/ontology/knowledge.py apply --manifest "$M" --vault "$VAULT" --folder "$FOLDER"
 python3 tools/ontology/knowledge.py check --manifest "$M" --vault "$VAULT" --folder "$FOLDER"
 ```
+
+## 결과 읽기
+
+- `find --to ... --details`는 경로와 각 관계의 실제 출발·도착 키를 보여 준다. 같은 요구가 다른 업무의 채택 근거에 들어 있어도 결정에서 업무로 가는 길은 명시한 적용 관계만 인정한다. ‘이 노트를 참조하는 항목’은 관계에서 다시 계산한 탐색 목록이다.
+- 파일 또는 앵커에서 실제 호출을 확인했다면 `"links":[["호출한다","send"]]`와 `"call_evidence":{"send":"return send_order()"}`를 함께 넣는다. 호출 대상마다 그 파일에서 한 번만 나오는 호출부를 지정한다. 원문을 대조한 위치가 링크로 남는다. 의미와 실제 호출 대상을 사람이 확인하기 전에는 참조로만 표시한다.
+- `preview`의 added, modified, removed는 관리 파일별 증감이다. conflicts가 있으면 게시하지 않는다. proposed_rules는 새 규칙의 제안이다. 개인 규칙이 먼저 일치하는 경우나 판별할 수 없는 질의가 있으면 기존 설정을 백업하고 Obsidian에서 규칙 범위를 확인한다. 이전 관리 규칙을 편집했다면 백업에서 해당 묶음만 복원한 뒤 다시 미리 본다. 보관함을 지우지 않는다.
+- 권한·원본·링크 오류는 처음 발견한 사유와 건수까지만 보고한다. 검토한 입력에서 해당 종류의 근거와 허용 목록을 대조한 뒤 재시도한다. 보호 파일 이름과 입력값은 진단에 노출하지 않는다.
 
 ## 한계
 

@@ -1,6 +1,7 @@
 """F-PL-28 §3.3. Markdown 관계에서 보관함의 그래프 규칙, 범례와 Canvas를 만든다."""
 
 from collections import defaultdict
+from map_sources import InputError
 from colorsys import hls_to_rgb
 from itertools import chain
 import json
@@ -45,7 +46,7 @@ def _palette(repos, saved):
     palette = {}
     for key, color in saved.items():
         if not re.fullmatch("#[0-9a-fA-F]{6}", color) or color.upper() in used:
-            raise ValueError("색상 충돌 · 미리보기에서 고정색 중복 또는 형식을 확인하세요")
+            raise InputError("색상 충돌 · 미리보기에서 고정색 중복 또는 형식을 확인하세요")
         palette[key] = color.upper()
         used.add(color.upper())
     # 사라진 키도 보관한다. 다시 들어오면 같은 색을 사용한다.
@@ -53,7 +54,7 @@ def _palette(repos, saved):
     for key in sorted(repos.keys() - palette.keys()):
         color = next(available, None)
         if not color:
-            raise ValueError("색상 충돌 · 미리보기에서 구현색 부족을 확인하세요")
+            raise InputError("색상 충돌 · 미리보기에서 구현색 부족을 확인하세요")
         palette[key] = color
         used.add(color)
     return palette
@@ -89,7 +90,7 @@ def _rules(state, prefix):
         scopes[scope] = state["colors"][key]
     scopes[prefix + "지도/"] = scopes[prefix + LEGEND] = ROLES["project"][1]
     if any('"' in path or "\\" in path for path in scopes):
-        raise ValueError("그래프 경로 확인 필요")
+        raise InputError("그래프 경로 확인 필요")
     return [
         {"query": f'path:"{path}"', "color": {"a": 1, "rgb": int(scopes[path][1:], 16)}}
         for path in sorted(scopes, key=lambda p: (-len(p), p))
@@ -116,7 +117,7 @@ def first_color(groups, path):
     for rule in groups:
         matches = _matches(rule["query"], path)
         if matches is None:
-            raise ValueError("색상 충돌 · 개인 규칙의 첫 일치색을 미리보기에서 확인하세요")
+            raise InputError("색상 충돌 · 개인 규칙의 첫 일치색을 미리보기에서 확인하세요")
         if matches:
             return f"#{rule['color']['rgb']:06X}"
     return None
@@ -128,10 +129,10 @@ def merge_graph(settings: dict, state: dict, previous: dict | None = None) -> di
     groups = list(settings.get("colorGroups", []))
     if old:
         if old[0] not in groups:
-            raise ValueError("색상 충돌 · 기존 규칙 변경을 미리보기에서 확인하세요")
+            raise InputError("색상 충돌 · 기존 규칙 변경을 미리보기에서 확인하세요")
         start = groups.index(old[0])
         if groups[start:start + len(old)] != old:
-            raise ValueError("색상 충돌 · 기존 규칙 순서를 미리보기에서 확인하세요")
+            raise InputError("색상 충돌 · 기존 규칙 순서를 미리보기에서 확인하세요")
     else:
         start = len(groups)
     groups[start:start + len(old)] = state["rules"]
@@ -139,7 +140,7 @@ def merge_graph(settings: dict, state: dict, previous: dict | None = None) -> di
         actual = first_color(groups, path)
         expected = state["colors"][key]
         if actual != expected:
-            raise ValueError(f"색상 충돌 · 첫 일치색 {actual} · 범례 미리보기 {expected}")
+            raise InputError(f"색상 충돌 · 첫 일치색 {actual} · 범례 미리보기 {expected}")
     return {**settings, "colorGroups": groups}
 
 
@@ -273,19 +274,19 @@ def _prior_cards(before, previous):
         if key.startswith("group:"):
             continue
         if key in old:
-            raise ValueError("지도 카드 중복")
+            raise InputError("지도 카드 중복")
         if key in previous.get("paths", {}):
             if card.get("file") != previous["paths"][key]:
-                raise ValueError("기존 카드 경로 변경 · 지도 확인 필요")
+                raise InputError("기존 카드 경로 변경 · 지도 확인 필요")
             if card.get("color") != previous["colors"][key]:
-                raise ValueError("색상 충돌 · 기존 카드와 범례 미리보기를 확인하세요")
+                raise InputError("색상 충돌 · 기존 카드와 범례 미리보기를 확인하세요")
         old[key] = card
     # 사람이 옮긴 좌표끼리 겹치면 임의로 되돌리지 않는다.
     active = []
     for card in sorted((c for c in old.values() if c["type"] != "group"), key=lambda c: c["y"]):
         active = [c for c in active if c["y"] + c["height"] > card["y"]]
         if any(_overlaps(card, c) for c in active):
-            raise ValueError("기존 지도 카드 겹침")
+            raise InputError("기존 지도 카드 겹침")
         active.append(card)
     return old
 
@@ -294,14 +295,14 @@ def _canvas(notes, ids, state, repos, before, previous):
     old = _prior_cards(before, previous)
     manual = old.keys() - ids - previous.get("paths", {}).keys()
     if any(old[k]["type"] == "file" and old[k]["file"] not in state["paths"].values() for k in manual):
-        raise ValueError("수동 카드의 참조 경로 확인 필요")
+        raise InputError("수동 카드의 참조 경로 확인 필요")
     nodes, cards = _layout(notes, ids, state, repos, old)
     nodes.extend(old[key] for key in sorted(manual))
     edges = list(_edges(notes, cards))
     edges.extend(e for e in before.get("edges", []) if not e["id"].startswith("edge:"))
     live = {n["id"] for n in nodes}
     if any(e["fromNode"] not in live or e["toNode"] not in live for e in edges):
-        raise ValueError("수동 연결의 대상 변경 · 지도 확인 필요")
+        raise InputError("수동 연결의 대상 변경 · 지도 확인 필요")
     return json.dumps({**before, "nodes": nodes, "edges": edges}, ensure_ascii=False, indent=2) + "\n"
 
 
@@ -318,7 +319,7 @@ def render(project: dict, notes: dict[str, dict], previous: dict, prefix: str = 
     files = {LEGEND: _legend(project, palette)}
     for root, path, ids in _views(notes):
         if path in files:
-            raise ValueError("지도 파일명 중복")
+            raise InputError("지도 파일명 중복")
         state["maps"][root] = path
         previous_path = previous.get("maps", {}).get(root, path)
         before = previous.get("canvases", {}).get(previous_path, {})

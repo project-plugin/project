@@ -9,12 +9,16 @@ from unicodedata import normalize
 from urllib.parse import quote
 
 from map_sources import ID, collect, key, require
+from map_flow import access
 
 FOLDERS = dict(project="", repo="저장소", module="모듈", work="업무", requirement="요구",
                feature="기능", package="작업", decision="결정", retro="회고", data="데이터",
                api="인터페이스", design="설계", test="검증", problem="문제", code="구현", unknown="분류 필요")
 ENDS = {
-    "구현한다": ({"code"}, {"feature", "api"}),
+    "구현한다": ({"code"}, {"feature"}),
+    "포함한다": ({"package"}, {"work", "feature"}),
+    "판단 근거로 삼는다": ({"decision"}, {"requirement", "design", "test"}),
+    "관련된다": ({"problem", "retro"}, {"work", "code", "test"}),
     "구체화한다": ({"feature"}, {"work"}),
     "적용한다": ({"decision"}, {"work"}),
     "검증한다": ({"test"}, {"feature", "code"}),
@@ -24,7 +28,7 @@ ENDS = {
     "사용한다": ({"code"}, {"data"}),
     "생성한다": ({"code"}, {"data"}),
 }
-OTHER = {"포함한다", "소속", "판단 근거로 삼는다", "관련된다", "참조한다", "설계상 호출", "검토한다"}
+OTHER = {"소속", "참조한다", "설계상 호출", "검토한다"}
 
 
 def title(value):
@@ -93,8 +97,7 @@ def connect(notes, node, rid, previous):
 def load(manifest, previous):
     project = {k: manifest[k] for k in ("id", "title")}
     require(ID.fullmatch(project["id"]) and previous.get("project", project["id"]) == project["id"])
-    require(manifest.get("security") in ("internal", "restricted") and manifest.get("authorized") is True,
-            "source access or audience unconfirmed")
+    access(manifest)
     notes, repos = {}, {}
     add(notes, dict(id="home", type="project", title=project["title"], status="업무 지도"), previous)
     for repo in manifest["repos"]:
@@ -106,6 +109,7 @@ def load(manifest, previous):
         for node in collect(repo, manifest["protected"]):
             connect(notes, node, rid, previous)
     for row in manifest.get("notes", []):
+        require(not row.get("call_evidence") and row["type"] != "code", "use pinned code for calls")
         if row["type"] == "retro" and row.get("status") != "승인":
             continue
         add(notes, row, previous)
@@ -149,7 +153,9 @@ def edge_ok(a, verb, b):
     else:
         require(verb in OTHER, "unregistered relation")
     if verb == "호출한다":
-        require(a.get("file") and a.get("source") and a.get("call_evidence"), "call evidence missing")
+        sites = a.get("call_evidence", {})
+        require(a.get("file") and a.get("source") and isinstance(sites, dict)
+                and sites.get(b["id"]), "call evidence missing")
 
 
 def index(notes):
@@ -176,12 +182,22 @@ def validate(notes, repos):
     require(len(walk(notes, "home", incoming)) == len(notes), "disconnected component")
 
 
+def permitted(notes, start, here, verb, other):
+    if verb == "소속" or notes[other]["type"] in {"project", "repo", "module"}:
+        return False
+    if notes[start]["type"] == "work" and notes[other]["type"] == "decision":
+        return here == start and verb == "적용한다"
+    if notes[start]["type"] == "decision" and notes[other]["type"] == "work":
+        return here == start and verb == "적용한다"
+    return True
+
+
 def walk(notes, start, incoming, evidence_only=False):
     queue, seen = deque([start]), {start: None}
     while queue:
         here = queue.popleft()
         for verb, other in [*notes[here]["links"], *incoming[here]]:
-            if other in seen or (evidence_only and verb == "소속"):
+            if other in seen or (evidence_only and not permitted(notes, start, here, verb, other)):
                 continue
             seen[other] = here
             queue.append(other)
@@ -197,6 +213,14 @@ def lookup(notes, query, approved=False):
         if query in names and (query not in notes or query == ident):
             matches.append(ident)
     return sorted(matches)
+
+
+def describe(notes, path):
+    steps = []
+    for a, b in zip(path, path[1:]):
+        steps.extend(dict(origin=x, relation=v, target=y) for x, y in ((a,b), (b,a))
+                     for v, dest in notes[x]["links"] if dest == y and v != "소속")
+    return {"path": path, "edges": steps}
 
 
 def route(notes, start, end):
@@ -217,14 +241,24 @@ def link(src, dest, label):
 
 def relations(notes, ident, inputs):
     node = notes[ident]
-    for heading, links in (("관계", node["links"]), ("이 노트를 참조하는 항목", inputs[ident])):
-        if not links:
-            continue
-        yield "\n## "+heading+"\n"
-        for verb, other in sorted(links):
+    if node["links"]:
+        yield "\n## 관계\n"
+    for verb, other in sorted(node["links"]):
+        target = notes[other]
+        label = link(node["path"], target["path"], target["title"])
+        src = node.get("call_evidence", {}).get(other) if verb == "호출한다" else node.get("source")
+        src = src or target.get("source")
+        where = f"[원문]({src})" if src else "지도 등록 정보"
+        level = "확인" if src and verb not in {"설계상 호출", "참조한다"} else "후보"
+        if verb == "소속" or (verb == "참조한다" and node.get("file")):
+            level = "확인"
+        yield f"- {verb} → {label} · {where} · {level}"
+    # Derived navigation, never a second editable relationship or reverse assertion.
+    if inputs[ident]:
+        yield "\n## 이 노트를 참조하는 항목 (자동 목록)\n"
+        for other in sorted({k for _, k in inputs[ident]}):
             target = notes[other]
-            label = link(node["path"], target["path"], target["title"])
-            yield f"- {verb} → {label}" if heading == "관계" else f"- {label} → {verb}"
+            yield "- " + link(node["path"], target["path"], target["title"])
 
 
 def markdown(project, notes, state, old, security):

@@ -31,7 +31,7 @@ def example():
 
 def tracked(i, kind, target, **extra):
     return dict(id=i, type=kind, title=i, source="https://example.invalid/docs/"+i,
-                links=[["관련된다", target]], **extra)
+                links=[["관련된다" if kind == "retro" else "참조한다", target]], **extra)
 
 
 class SkillFlowTest(unittest.TestCase):
@@ -54,8 +54,9 @@ class SkillFlowTest(unittest.TestCase):
         def git(*cmd):
             return subprocess.check_output(["git", "-C", path, *cmd], text=True).strip()
         git("init", "-q")
+        git("remote", "add", "origin", "https://example.invalid/team/"+name+".git")
         (path/"src").mkdir()
-        (path/"src/order.py").write_text("def check():\n    return True\n")
+        (path/"src/order.py").write_text("def check():\n    return send_order()\n")
         (path/"backup").mkdir()
         (path/"backup/old.py").write_text("def deprecated(): pass\n")
         git("add", ".")
@@ -63,6 +64,45 @@ class SkillFlowTest(unittest.TestCase):
             "-c", "commit.gpgSign=false", "commit", "-qm", "sample")
         return dict(key=name, name=name, path=str(path), sha=git("rev-parse", "HEAD"),
                     url="https://example.invalid/team/"+name, include=["*.py"])
+
+    def test_cli_single_work_across_seven_skills(self):
+        repository=self.repo("app")
+        docs=self.root/"docs"
+        docs.mkdir()
+        config=docs/"project.toml"
+        config.write_text('[project]\nname="shop"\n[workspace]\nrepos=["app","docs"]\n'
+                          '[git]\nhost="example.invalid"\nledger_repo="docs"\n'
+                          '[data]\nprotected_globs=["*.private"]\n')
+        f=self.root/"inputs.json"
+        e=self.root/"stage.json"
+        def cli(mode,*args):
+            out=subprocess.check_output([sys.executable,str(Path(k.__file__)),mode,
+                                        "--manifest",f,*args],text=True)
+            return json.loads(out)
+        def record(stage,row,**kw):
+            e.write_text(k.dump(event(stage,row,**kw)))
+            cli("record","--event",e)
+        self.assertFalse(cli("init","--config",config,"--repo","app")["enabled"])
+        data=json.loads(f.read_text())
+        data.update(enabled=True,authorized=True)
+        data["repos"][0].update(include=["src/*.py"],files={"src/order.py":{
+            "id":"handler","links":[["구현한다","quantity"]]}})
+        f.write_text(k.dump(data))
+        record("brief",subject("dispatch"))
+        record("brief",tracked("req","requirement","dispatch",requirement="request/R1"))
+        record("council",dict(tracked("decision","decision","req",status="채택",approval="approved"),
+                             links=[["적용한다","dispatch"],["판단 근거로 삼는다","req"]]))
+        record("milestone",tracked("batch","package","dispatch",slug="check-order",ledger="docs#9"))
+        self.assertEqual(cli("resolve","--name","check-order")["selected"],["shop","docs#9","check-order"])
+        record("design",dict(tracked("quantity","feature","dispatch"),links=[["구체화한다","dispatch"]]))
+        args=("--vault",docs,"--folder","wiki")
+        self.assertGreater(cli("apply",*args)["applied"],0)
+        record("close",tracked("retro","retro","handler",status="승인",approval="confirmed"),merged=True)
+        self.assertGreater(cli("apply",*args)["applied"],0)
+        self.assertEqual(cli("check",*args)["changes"],0)
+        self.assertEqual(cli("find","--name","check","--to","dispatch"),
+                         ["handler","quantity","dispatch"])
+        self.assertEqual(cli("find","--name","req","--to","retro")[0],"req")
 
     def test_f_pl_28_ac1_init(self):
         self.m["enabled"] = False
@@ -81,6 +121,38 @@ class SkillFlowTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.apply()
         self.assertEqual((self.out/"업무 지도.md").read_text(), "edited")
+
+    def test_read_scope(self):
+        for extra in [dict(authorized=False), dict(audience="public")]:
+            m = dict(self.m, **extra)
+            with self.assertRaises(ValueError):
+                k.query(m, "work")
+            with self.assertRaises(ValueError):
+                flow.resolve([m], "work")
+            with self.assertRaises(ValueError):
+                flow.transfer(m, event("brief", subject("other")))
+        preview = self.apply("preview")
+        self.assertEqual(preview["added"], preview["changes"])
+        self.apply()
+        protected = self.out/"업무 지도.md"
+        original = Path.read_bytes
+        def watch(path):
+            self.assertNotEqual(path, protected)
+            return original(path)
+        self.m["protected"] = ["map/업무 지도.md"]
+        with patch.object(Path, "read_bytes", watch), self.assertRaises(ValueError):
+            self.apply()
+
+    def test_canvas_editor_reserialization(self):
+        self.apply()
+        path = self.out/"지도/과제 개요.canvas"
+        data = json.loads(path.read_bytes())
+        path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+        self.assertEqual(self.apply("check")["changes"], 0)
+        next(n for n in data["nodes"] if n["type"] == "file")["x"] -= 600
+        path.write_text(json.dumps(data))
+        self.apply()
+        self.assertEqual(json.loads(path.read_bytes())["nodes"][-2]["x"], data["nodes"][-2]["x"])
 
     def test_f_pl_28_ac2_brief(self):
         m=example()
@@ -104,6 +176,10 @@ class SkillFlowTest(unittest.TestCase):
         self.assertEqual(len(k.query(m,"회의")),3)
         self.assertEqual([x["id"] for x in k.query(m,"회의",approved=True)],["d2"])
         self.assertEqual([t for verb,t in m["notes"][-1]["links"] if verb=="적용한다"],["work"])
+        self.assertEqual(k.query(m,"other","d2"), [])
+        self.assertEqual(k.query(m,"d2","other"), [])
+        self.assertEqual(k.query(m,"work","d2", details=True)["edges"],
+                         [dict(origin="d2", relation="적용한다", target="work")])
         m["notes"][-1]["approval"]=""
         with self.assertRaises(ValueError):
             k.query(m,"회의",approved=True)
@@ -143,10 +219,31 @@ class SkillFlowTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             notes.validate(graph,p["repos"])
 
+    def test_file_and_symbol_call_proof(self):
+        repo = self.repo("source")
+        self.m["repos"] = [repo]
+        self.m["notes"].append(tracked("api", "api", "work"))
+        for anchor in (True, False):
+            meta = dict(id="caller", links=[["호출한다", "api"]])
+            if anchor:
+                meta.update(match="def check(", type="code", title="요청 확인")
+            repo["files"] = {"src/order.py": dict(anchors=[meta]) if anchor else meta}
+            for bad in [True, {}, {"api":"missing"}, {"api":"e"}]:
+                meta["call_evidence"] = bad
+                with self.assertRaises(ValueError):
+                    notes.load(self.m, {})
+            meta["call_evidence"] = {"api": "return send_order()"}
+            ns, files, _, _ = k.build(self.m, {}, "map/", {})
+            line = next(x for x in files[ns["caller"]["path"]].splitlines() if "호출한다" in x)
+            self.assertIn("#L2)", line)
+            self.assertIn("확인", line)
+
     def test_f_pl_28_ac6_links(self):
         repo=self.repo("a")
         self.m["repos"]=[repo]
         self.assertEqual([x[0] for x in sources.inventory(repo,[])],["src/order.py"])
+        with self.assertRaisesRegex(ValueError,"origin"):
+            list(sources.inventory(dict(repo,url="https://example.invalid/other/repo"),[]))
         repo["include"]=["backup/*"]
         with self.assertRaises(ValueError):
             list(sources.read_snapshot(repo,[]))
@@ -158,6 +255,9 @@ class SkillFlowTest(unittest.TestCase):
             self.apply("check")
         for extra in [subject("work"),dict(subject("bad"),links=[["소속","missing"]]),
                       dict(subject("bad"),links=[["구현한다","work"]]),
+                      dict(subject("bad"),links=[["포함한다","work"]]),
+                      dict(subject("bad"),links=[["판단 근거로 삼는다","work"]]),
+                      dict(subject("bad"),links=[["관련된다","work"]]),
                       dict(subject("bad"),links=[]),dict(subject("bad"),type="feature")]:
             with self.subTest(row=extra),self.assertRaises(ValueError):
                 notes.load(dict(example(),notes=[subject("work"),extra]),{})
@@ -195,6 +295,21 @@ class SkillFlowTest(unittest.TestCase):
         self.assertEqual(self.apply("preview")["unknown"],1)
         with self.assertRaises(ValueError):
             self.apply()
+
+    def test_graph_conflict_preview(self):
+        folder = self.root/".obsidian"
+        folder.mkdir()
+        graph = folder/"graph.json"
+        graph.write_text(k.dump({"colorGroups":[{"query":"tag:#todo","color":{"rgb":1}}]}))
+        before = self.snapshot()
+        proposal = self.apply("preview")
+        self.assertEqual(proposal["conflicts"], 1)
+        self.assertTrue(proposal["proposed_rules"])
+        self.assertEqual(proposal["applied"], 0)
+        for mode in ("apply", "check"):
+            with self.assertRaises(ValueError):
+                self.apply(mode)
+        self.assertEqual(before, self.snapshot())
 
     def test_f_pl_28_ac8_map(self):
         paths=[]

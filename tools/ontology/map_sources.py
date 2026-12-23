@@ -14,13 +14,16 @@ EXCLUDED = re.compile(r"(^|/)([.]|wiki|backup|backups|archive|vendor|node_module
 KINDS = {"briefs": "requirement", "meetings": "design", "adr": "decision", "plans": "package",
          "concepts": "data", "contracts": "api", "decisions": "decision", "design": "feature"}
 ID = re.compile(r"[a-zA-Z0-9][\w.-]{0,119}")
-TOKEN = re.compile(r"(?<![\w-])F-[A-Z0-9]+-\d+(?:-AC\d+)?\b")
 LIMIT = 1024 * 1024
+
+
+class InputError(ValueError):
+    """Only fixed, non-sensitive diagnostics may reach the CLI."""
 
 
 def require(ok, reason="invalid input"):
     if not ok:
-        raise ValueError(reason)
+        raise InputError(reason)
 
 
 def key(*parts):
@@ -56,6 +59,8 @@ def allowed(name, globs):
 def inventory(repo, globs):
     root = safe_dir(repo["path"])
     require(plain(root / ".git") and (root / ".git").is_dir(), "use a registered checkout")
+    require(git(root,"remote","get-url","origin").decode().strip().removesuffix(".git") ==
+            repo["url"].rstrip("/"), "origin does not match source")
     require(re.fullmatch("[0-9a-f]{40}", repo["sha"]), "pin a full Git commit")
     require(git(root, "cat-file", "-t", repo["sha"]) == b"commit\n")
     patterns = repo["include"]
@@ -127,6 +132,19 @@ def source(repo, path, line):
     return f'{base}/-/blob/{repo["sha"]}/{quote(path)}#L{line}'
 
 
+def call_sites(repo, path, text, meta):
+    targets = {dest for verb, dest in meta.get("links", []) if verb == "호출한다"}
+    evidence = meta.get("call_evidence", {})
+    require(isinstance(evidence, dict) and targets == evidence.keys(), "call evidence missing")
+    sites = {}
+    for dest, match in evidence.items():
+        require(isinstance(match, str) and match.strip() and text.count(match) == 1,
+                "missing or ambiguous call site")
+        line = text[:text.index(match)].count("\n") + 1
+        sites[dest] = source(repo, path, line)
+    return sites
+
+
 def entry(repo, path, text):
     rid = repo["key"]
     meta = repo.get("files", {}).get(path, {})
@@ -151,6 +169,7 @@ def entry(repo, path, text):
     attrs = {k:meta[k] for k in ("slug", "ledger", "approval", "run", "tested_sha", "requirement") if k in meta}
     return dict(**attrs, id=meta.get("id", "src-"+key(rid, path)), title=title, type=typ, repo=rid,
                 aliases=aliases, symbols=list(symbols), file=path, source=source(repo, path, 1),
+                call_evidence=call_sites(repo, path, text, meta),
                 summary=meta.get("summary", ""), links=list(meta.get("links", [])),
                 status=meta.get("status", "실행 미확인" if typ == "test" else "원본 확인"))
 
@@ -161,6 +180,7 @@ def anchors(repo, path, text, parent):
         require(anchor and text.count(anchor) == 1, "source anchor missing or ambiguous")
         line = text[:text.index(anchor)].count("\n") + 1
         data = {k: v for k, v in item.items() if k != "match"}
+        data["call_evidence"] = call_sites(repo, path, text, item)
         yield dict(data, source=source(repo, path, line), repo=repo["key"], file=path,
                    links=[*item.get("links", []), ["소속", parent]])
 
@@ -173,7 +193,8 @@ def collect(repo, globs):
         row["_refs"] = set(candidates(path, text))
         records.append(row)
         records.extend(anchors(repo, path, text, row["id"]))
-    require(set(repo.get("files", {})) <= seen, "missing or excluded source")
+    missing = len(set(repo.get("files", {})) - seen)
+    require(not missing, f"missing or excluded source · {missing}")
     cross_reference(records)
     yield from records
 
