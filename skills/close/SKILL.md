@@ -5,6 +5,8 @@ description: 워크 패키지 8~9단계 입구. Draft 해제 뒤 사용자 merge
 
 # 8~9. merge·회고 입구
 
+지도 사용 과제에서 병합 뒤 [변경 근거와 회고](../ontology/flow.md)를 갱신한다. 승인한 회고만 넣고 재실행 차이를 확인한다.
+
 진입 절차와 단계 파일 링크만 둔다. 규칙은 단계 파일에 있다(옮겨 적지 않음).
 
 1. 과제 설정(`git config project.config`, 없으면 `../docs/project.toml`)과 `~/.config/project/models.toml`을 읽는다.

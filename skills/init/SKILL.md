@@ -5,6 +5,8 @@ description: 새 과제 초기 셋팅(설정·docs 기본 문서·지시 파일�
 
 # 새 과제 초기 셋팅
 
+지도 생성도 요청했다면 승인한 저장소만 [공통 지도 초기화](../ontology/flow.md)에 등록한다. 기존 위키에는 쓰지 않는다.
+
 [Plugin 헌법](../../AGENTS.md)의 시작 순서 예외를 적용한다. workspace와 문서 저장소 폴더를 먼저 묻는다. workspace 후보는 현재 폴더, 문서 저장소 후보는 그 안에 있으면 `docs`다. [README의 설치 안내](../../README.md#새-과제에-붙이기)대로 Plugin clone은 workspace 밖 어디에 있어도 된다.
 
 - Plugin clone 폴더(`<Plugin>`)는 사용자가 툴에 Plugin을 설치할 때 쓴 폴더다(Claude Code는 `~/.claude/plugins/known_marketplaces.json`의 `project` 항목 `installLocation`이 후보). 모르면 사용자에게 묻는다. 툴 캐시(`~/.claude/plugins/cache/…`)의 도구는 부르지 않는다. 도구는 자기가 든 clone을 Plugin으로 쓰고, git clone이 아니면 `Plugin이 git clone 아님`으로 멈춘다.

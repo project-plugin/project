@@ -5,6 +5,8 @@ description: 워크 패키지 1단계 입구. 착수안 컨펌 뒤 기능 명세
 
 # 1. 설계 입구
 
+지도 사용 과제는 [설계 인계](../ontology/flow.md)에 업무·도메인·기능과 AC를 연결한다. 구현 예정과 확인된 코드를 구분한다.
+
 진입 절차와 단계 파일 링크만 둔다. 규칙은 단계 파일에 있다(옮겨 적지 않음).
 
 1. 과제 설정(`git config project.config`, 없으면 `../docs/project.toml`)과 `~/.config/project/models.toml`을 읽는다.
